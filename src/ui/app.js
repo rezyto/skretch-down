@@ -21,8 +21,15 @@ const EXT = {tools: {}, onRebuild: [], downHooks: [], moveHooks: [], keys: {}};
 let model = K.create();
 let undoStack = [], redoStack = [], lastOp = null;
 const snapJ = () => JSON.stringify(model);
-function save() { try { localStorage.setItem(KEY, snapJ()); } catch (e) {} hotSnap(); }
-function commit(base) { undoStack.push(base); if (undoStack.length > 200) undoStack.shift(); redoStack = []; save(); updUndo(); }
+let saveWarned = 0;
+function save() {
+  // definições de componentes sem instâncias não precisam de ir para o disco (o histórico guarda as suas próprias cópias)
+  try { if (K.purgeDefs) K.purgeDefs(model); } catch (e) {}
+  try { localStorage.setItem(KEY, snapJ()); }
+  catch (e) { if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }
+  hotSnap();
+}
+function commit(base) { undoStack.push(base); if (undoStack.length > 200) undoStack.shift(); redoStack = []; clearSel(); save(); updUndo(); }
 function updUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
 function undo() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
 function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); model = JSON.parse(redoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
@@ -620,7 +627,7 @@ function pushDown(x, y, inf) {
   if (st) { pushCommit(st.d); return; }
   const h = hitFace(x, y); if (!h) return;
   const thr = K.throughTargets(model, h.fi);
-  st = {kind: 'push', base: snapJ(), fi: h.fi, p0: h.p, n: h.n, s0: lineParamFromRay(setRay(x, y), h.p, h.n), y0: y, x0: x, d: 0, thr};
+  st = {kind: 'push', base: snapJ(), baseV: model.v.map(p => p.slice()), fi: h.fi, p0: h.p, n: h.n, s0: lineParamFromRay(setRay(x, y), h.p, h.n), y0: y, x0: x, d: 0, thr};
   setHL([]); hint('Arrasta, toca para terminar, ou escreve a distância'); vlabel('ex. 2,7');
 }
 function pushApply(d) {
@@ -635,9 +642,8 @@ function pushHover(x, y) {
   let tag = '';
   const ppm = pxPerM(st.p0);
   // encaixar na altura de pontos existentes
-  const base = JSON.parse(st.base);
   let best = null;
-  base.v.forEach(p => { const sp = scr(p); if (!sp.ok) return; const dd = Math.hypot(sp.x - x, sp.y - y); if (dd < 18 && (!best || dd < best.dd)) best = {p, dd}; });
+  (st.baseV || JSON.parse(st.base).v).forEach(p => { const sp = scr(p); if (!sp.ok) return; const dd = Math.hypot(sp.x - x, sp.y - y); if (dd < 18 && (!best || dd < best.dd)) best = {p, dd}; });
   st.raw = d;
   if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; snapPt.geometry.setFromPoints([T3(best.p)]); snapPt.material.color.set(0x2f9e44); snapPt.visible = true; }
   else {
@@ -841,7 +847,7 @@ function toolDown(x, y, finger) {
     clearSel(); lastOp = null; commit(base); rebuild(); setHL([]);
   } else if (tool === 'paint') {
     const h = hitFace(x, y); if (!h) return;
-    const base = snapJ(); model.f[h.fi].c = paintColor; lastOp = null; commit(base); rebuild();
+    const base = snapJ(); model.f[h.fi].c = paintColor; delete model.f[h.fi].mat; lastOp = null; commit(base); rebuild();
   }
   if (st) { st.x0 = x; st.y0 = y; st.moved = false; }
 }
@@ -908,7 +914,7 @@ function applyValue(txt) {
   if (!nums.length || nums.some(isNaN)) { toast('Escreve números, ex. 4;3 ou 2,7 ou 270cm'); return; }
   const a = nums[0], b = nums[1] ?? nums[0];
   if (st && EXT.tools[st.kind] && EXT.tools[st.kind].value) { EXT.tools[st.kind].value(nums); return; }
-  if (!st && lastOp && EXT.tools[lastOp.type] && EXT.tools[lastOp.type].revalue) { EXT.tools[lastOp.type].revalue(nums, lastOp); return; }
+  if (!st && lastOp && EXT.tools[lastOp.type] && EXT.tools[lastOp.type].revalue) { undoStack.pop(); EXT.tools[lastOp.type].revalue(nums, lastOp); return; }
   if (st) {
     if (st.kind === 'rect') { rectCommit(a * (Math.sign(st.du) || 1), b * (Math.sign(st.dv) || 1), true); return; }
     if (st.kind === 'push') { pushCommit(a * (Math.sign(st.d || st.raw || 1))); return; }
@@ -1164,10 +1170,18 @@ function start(d) {
   d = d || {};
   let m = d.model;
   if (!m) { try { const s = localStorage.getItem(KEY) || localStorage.getItem(KEY1) || localStorage.getItem(KEY0); if (s) m = JSON.parse(s); } catch (e) {} }
-  model = K.migrate(m || K.create());
+  try { model = K.migrate(m || K.create()); } catch (e) { console.warn(e); model = K.create(); }
   if (d.cam) { camera.position.set(...d.cam.p); target.set(...d.cam.t); }
   if (d.fingerDraws) $('fingerBtn').click();
-  applyTheme(); resize(); rebuild(); setTool(d.tool || 'line'); updUndo();
+  applyTheme(); resize();
+  try { rebuild(); }
+  catch (e) {
+    // projeto guardado estragado: guardar uma cópia à parte e arrancar com um projeto vazio (em vez de a app ficar presa)
+    console.warn(e);
+    try { localStorage.setItem(KEY + '.estragado', localStorage.getItem(KEY) || ''); } catch (er) {}
+    model = K.create(); rebuild(); setTimeout(() => toast('O projeto guardado estava danificado. Começou um projeto novo (cópia guardada à parte).'), 0);
+  }
+  setTool(d.tool || 'line'); updUndo();
   if (!d.cam) { const box = modelBox(); const s = box.getBoundingSphere(new THREE.Sphere()); target.copy(s.center); camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(Math.max(12, s.radius * 3))); }
   req(); hotSnap();
 }

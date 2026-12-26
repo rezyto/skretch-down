@@ -93,14 +93,22 @@ function geoEdges(geo) {
   });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3)); return g;
 }
+// impressão digital barata da geometria: depois de desfazer, um id de definição (d7…) pode ser reutilizado
+// por outra geometria com o mesmo n.º de vértices/faces e os mesmos parâmetros (ex.: rodapé de outra divisão)
+function geoHash(geo) {
+  let h = 0;
+  for (let i = 0; i < geo.v.length; i++) { const p = geo.v[i]; h = (h * 31 + Math.round(p[0] * 1e4) * 3 + Math.round(p[1] * 1e4) * 7 + Math.round(p[2] * 1e4) * 11) | 0; }
+  for (let i = 0; i < geo.f.length; i++) { const f = geo.f[i]; h = (h * 17 + f.o.length + (f.h ? f.h.length * 5 : 0)) | 0; if (f.c) for (let k = 0; k < f.c.length; k++) h = (h * 33 + f.c.charCodeAt(k)) | 0; }
+  return h;
+}
 function defGeom(id, def) {
-  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + (def.geo.f[0] && def.geo.f[0].c);
+  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo);
   let c = defCache.get(id);
   if (!c || c.key !== key) { if (c) { c.g.dispose(); c.e.dispose(); } c = {key, g: geoTris(def.geo), e: geoEdges(def.geo)}; defCache.set(id, c); }
   return c;
 }
 function drawInsts() {
-  while (instGroup.children.length) instGroup.remove(instGroup.children[0]);
+  while (instGroup.children.length) { const c = instGroup.children.pop(); if (c.userData.own && c.geometry) c.geometry.dispose(); }
   const m = A.model; if (!m.inst) return;
   m.inst.forEach(it => {
     const def = m.defs && m.defs[it.def]; if (!def || !def.geo) return;
@@ -110,9 +118,11 @@ function drawInsts() {
     instGroup.add(mesh, ed);
     if (selInst.has(it.id)) {
       const bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
-      const bh = new THREE.Box3Helper(bb, 0x1c64d1); bh.material = selBoxMat; bh.matrixAutoUpdate = false; bh.matrix.copy(M); bh.renderOrder = 6; instGroup.add(bh);
+      const bh = new THREE.Box3Helper(bb, 0x1c64d1); bh.material.dispose(); bh.material = selBoxMat; bh.userData.own = true; bh.matrixAutoUpdate = false; bh.matrix.copy(M); bh.renderOrder = 6; instGroup.add(bh);
     }
   });
+  // definições que já não existem no modelo: libertar a geometria da cache
+  if (defCache.size > 64) defCache.forEach((c, id) => { if (!m.defs || !m.defs[id]) { c.g.dispose(); c.e.dispose(); defCache.delete(id); } });
   // faces com material (chão): camada com textura
   drawMaterials();
   selBar();
@@ -364,8 +374,8 @@ $('libPlace').onclick = () => {
   if (editInst) {
     const it = instById(editInst); if (!it) return;
     const base = A.snapJ(), def = A.model.defs[it.def];
-    let built; try { built = curItem.build(curParams); } catch (e) { A.toast('Medidas inválidas'); return; }
-    const nd = K.defFromGeo(A.model, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
+    let built; try { built = buildCur(); } catch (e) { A.toast('Medidas inválidas'); return; }
+    const nd = defForCur(built);
     it.def = nd; if (K.moveInst) K.moveInst(A.model, it.id, it.T);
     A.lastOp = null; A.commit(base); A.rebuild(); A.toast('Medidas aplicadas'); return;
   }
@@ -375,7 +385,20 @@ A.registerTool({id: 'library', key: 'o', hint: 'Escolhe um objeto da biblioteca'
 
 /* ================= Colocar ================= */
 let ghost = null, ghostT = null, ghostRot = 0;
-function clearGhost() { if (ghost) { scene.remove(ghost); ghost.children.forEach(c => c.geometry && c.geometry.dispose()); ghost = null; } }
+function clearGhost() { if (ghost) { scene.remove(ghost); ghost.children.forEach(c => { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); ghost = null; } }
+// o objeto paramétrico só é reconstruído quando o item ou as medidas mudam (não a cada movimento da caneta)
+let builtCache = null;
+function buildCur() {
+  const key = curItem.id + ':' + JSON.stringify(curParams);
+  if (!builtCache || builtCache.key !== key) builtCache = {key, built: curItem.build(curParams)};
+  return builtCache.built;
+}
+// reutilizar a definição de um objeto igual (mesmo gerador e medidas) em vez de duplicar a geometria a cada colocação
+function defForCur(built) {
+  const m = A.model, pj = JSON.stringify(curParams);
+  for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.gen === curItem.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.cut || null) === JSON.stringify(built.cut || null)) return id; }
+  return K.defFromGeo(m, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
+}
 function placementAt(x, y, built) {
   const box = built.box || null;
   const g = built.geo, bb = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
@@ -410,7 +433,7 @@ A.registerTool({
   activate() {
     if (!curItem) { setTimeout(() => A.setTool('library'), 0); return; }
     ghostRot = 0; clearGhost();
-    let built; try { built = curItem.build(curParams); } catch (e) { return; }
+    let built; try { built = buildCur(); } catch (e) { return; }
     ghost = new THREE.Group(); const gm = geoTris(built.geo);
     ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0xe8590c})));
     ghost.matrixAutoUpdate = false; ghost.visible = false; scene.add(ghost);
@@ -419,17 +442,17 @@ A.registerTool({
   cancel() { clearGhost(); $('placeBar').style.display = 'none'; },
   move(x, y) {
     if (!ghost) return;
-    let built; try { built = curItem.build(curParams); } catch (e) { return; }
+    let built; try { built = buildCur(); } catch (e) { return; }
     const pl = placementAt(x, y, built); if (!pl) { ghost.visible = false; A.req(); return; }
     ghostT = pl; ghost.matrix.fromArray(pl.T); ghost.visible = true;
     A.chip(x, y, pl.onWall ? 'na parede' : 'no chão'); A.req();
   },
   down(x, y) {
-    let built; try { built = curItem.build(curParams); } catch (e) { A.toast('Medidas inválidas'); return; }
+    let built; try { built = buildCur(); } catch (e) { A.toast('Medidas inválidas'); return; }
     const pl = placementAt(x, y, built) || ghostT; if (!pl) return;
     const base = A.snapJ();
     if (!K.defFromGeo || !K.place) { A.toast('Os componentes ainda não estão no motor'); return; }
-    const defId = K.defFromGeo(A.model, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
+    const defId = defForCur(built);
     const id = K.place(A.model, defId, pl.T);
     if (built.cut && pl.onWall && K.openingForInst) {
       const r = K.openingForInst(A.model, id);
@@ -476,6 +499,7 @@ function matTexture(mat) {
   texCache.set(mat.id, t); return t;
 }
 const matGroup = new THREE.Group(); scene.add(matGroup);
+const matMatCache = new Map(); // um material por textura (antes criava-se um novo a cada rebuild e nunca era libertado)
 function drawMaterials() {
   while (matGroup.children.length) { const c = matGroup.children.pop(); c.geometry.dispose(); }
   const lib = L(); if (!lib || !lib.materials) return;
@@ -490,7 +514,9 @@ function drawMaterials() {
       t.tris.forEach(tri => { const a = m.v[tri[0]], b = m.v[tri[1]], c = m.v[tri[2]]; const ord = dot(cross(sub(b, a), sub(c, a)), t.n) < 0 ? [tri[0], tri[2], tri[1]] : tri; ord.forEach(i => { const p = m.v[i]; pos.push(...p); nor.push(...t.n); uv.push(dot(p, u) / sc, dot(p, v) / sc); }); });
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({map: matTexture(mat), polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5}));
+    let mm = matMatCache.get(mat.id);
+    if (!mm) { mm = new THREE.MeshLambertMaterial({map: matTexture(mat), polygonOffset: true, polygonOffsetFactor: -0.5, polygonOffsetUnits: -0.5}); matMatCache.set(mat.id, mm); }
+    const mesh = new THREE.Mesh(g, mm);
     matGroup.add(mesh);
   });
 }
@@ -554,4 +580,6 @@ function doorGaps(pts) {
 
 /* arranque */
 A.rebuild();
+// para o atualizador: o pacote só é confirmado se a app chegou aqui (verificação extra ao three.js e aos erros)
+if (window.SkretchPlatform) window.SkretchPlatform.healthCheck = () => !!window.SkretchApp && !!A.model;
 }

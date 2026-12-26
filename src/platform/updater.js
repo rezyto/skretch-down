@@ -19,6 +19,7 @@
   var WEB_ASSET = 'web.zip';
   var APK_ASSET = 'skretch-down.apk';
   var FAILED_KEY = 'skretch.update.failed';
+  var PENDING_KEY = 'skretch.update.pending'; // versão web acabada de instalar, ainda por confirmar
   var TIMEOUT_MS = 8000;
 
   var doc = root.document;
@@ -238,6 +239,7 @@
     return U.download(opts).then(function (bundle) {
       ui.progress(100, 'A instalar… a app vai reiniciar.');
       try { handle && handle.remove && handle.remove(); } catch (e) {}
+      storageSet(PENDING_KEY, rel.version);
       return U.set({ id: bundle.id }); // recarrega a app já na versão nova
     }).catch(function (e) {
       log('download web falhou', e);
@@ -311,7 +313,8 @@
         if (!current || cmp(rel.version, current) <= 0) return (P.lastCheck = { status: 'current', release: rel });
         var failed = storageGet(FAILED_KEY) || [];
         if (failed.indexOf(rel.version) >= 0) return (P.lastCheck = { status: 'skipped', reason: 'falhou antes', release: rel });
-        var needsNative = !!(rel.minNative && P.nativeVersion && cmp(rel.minNative, P.nativeVersion) > 0);
+        // Sem saber a versão nativa, não arriscar um pacote web que pode precisar de plugins novos.
+        var needsNative = !!(rel.minNative && (!P.nativeVersion || cmp(rel.minNative, P.nativeVersion) > 0));
         if (!needsNative && !rel.webUrl && rel.apkUrl) needsNative = true;
         if (!opts.silent) offer(rel, needsNative);
         return (P.lastCheck = { status: needsNative ? 'native' : 'web', release: rel });
@@ -325,8 +328,11 @@
   }
 
   // ---------- arranque ----------
+  // O ouvinte de erros é posto JÁ, ao carregar este ficheiro (antes de kernel/app/features correrem),
+  // para que um erro no código da app durante o arranque conte e o pacote não seja confirmado.
   var bootErrors = 0;
   function onBootError() { bootErrors++; }
+  try { if (root.addEventListener) root.addEventListener('error', onBootError); } catch (e) {}
 
   function whenLoaded() {
     return new Promise(function (resolve) {
@@ -337,11 +343,14 @@
 
   function notifyReady() {
     // Pacote saudável = página carregou, three.js existe e não houve erros fatais no arranque.
-    var healthy = typeof P.healthCheck === 'function' ? !!P.healthCheck() : (!!root.THREE && bootErrors === 0);
+    // P.healthCheck (opcional, definido pela app) é uma verificação EXTRA, não substitui as outras.
+    var extra = true;
+    try { extra = typeof P.healthCheck === 'function' ? !!P.healthCheck() : true; } catch (e) { extra = false; }
+    var healthy = !!root.THREE && bootErrors === 0 && extra;
     if (!healthy) { log('arranque com erros: não confirmo o pacote (volta atrás sozinho)'); return Promise.resolve(false); }
     var U = plugin('CapacitorUpdater');
     if (!U || !U.notifyAppReady) return Promise.resolve(false);
-    return U.notifyAppReady().then(function () { return true; }).catch(function () { return false; });
+    return U.notifyAppReady().then(function () { storageSet(PENDING_KEY, null); return true; }).catch(function () { return false; });
   }
 
   var initPromise = null;
@@ -355,7 +364,6 @@
           if (root.location && root.location.protocol === 'file:') return Promise.resolve({ native: false, version: P.version });
           return readLocalVersion().then(function () { return { native: false, version: P.version }; });
         }
-        if (root.addEventListener) root.addEventListener('error', onBootError);
         return loadCore().then(function () {
           var U = plugin('CapacitorUpdater');
           // Lembrar versões que falharam (o plugin voltou atrás), para não voltar a oferecê-las.
@@ -374,6 +382,14 @@
           return Promise.all([readLocalVersion(), nativeP]);
         }).then(function (r) {
           P.nativeVersion = r[1] || null;
+          // Se instalámos uma versão web e agora corre uma mais antiga, o plugin voltou atrás:
+          // marcar essa versão como falhada (o evento updateFailed pode ter sido emitido antes de o ouvirmos).
+          var pend = storageGet(PENDING_KEY);
+          if (pend && P.version && cmp(P.version, pend) < 0) {
+            var list = storageGet(FAILED_KEY) || [];
+            if (list.indexOf(pend) < 0) { list.push(pend); storageSet(FAILED_KEY, list.slice(-10)); }
+            storageSet(PENDING_KEY, null);
+          }
           return whenLoaded();
         }).then(function () {
           // dar um instante para a app arrancar antes de avaliar a saúde

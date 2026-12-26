@@ -218,6 +218,45 @@ const json = (o, status = 200) => ({ ok: status < 400, status, json: async () =>
     t('download falhou: mostra erro', env.modal() && env.modal().textContent.includes('Não foi possível atualizar'));
   }
 
+  // 11. (revisão) Erro no código da app ANTES de init() (ex.: app.js rebenta ao carregar) → não confirma
+  {
+    const env = makeEnv({ api: () => json(release('0.3.0')) });
+    env.w.dispatchEvent(new env.w.ErrorEvent('error', { message: 'app.js rebentou' }));
+    await env.P.init();
+    t('erro no arranque da app antes do init: notifyAppReady NÃO chamado', env.calls.ready === 0);
+  }
+  // 12. (revisão) healthCheck da app é verificação extra (não esconde a falta do three.js)
+  {
+    const env = makeEnv({ api: () => json(release('0.3.0')) });
+    delete env.w.THREE; env.P.healthCheck = () => true;
+    await env.P.init();
+    t('healthCheck=true não esconde arranque estragado', env.calls.ready === 0);
+  }
+  // 13. (revisão) Pacote instalado e depois revertido pelo plugin → versão marcada como falhada
+  {
+    const env = makeEnv({ localVersion: '0.3.0', api: () => json(release('0.4.0', { minNative: '0.3.0' })) });
+    env.w.localStorage.setItem('skretch.update.pending', JSON.stringify('0.4.0'));
+    const res = await env.P.init();
+    const failed = JSON.parse(env.w.localStorage.getItem('skretch.update.failed') || '[]');
+    t('reversão detetada: 0.4.0 em falhadas', failed.includes('0.4.0'));
+    t('reversão detetada: não volta a oferecer', res.update.status === 'skipped' && !env.modal());
+  }
+  // 14. (revisão) Pacote novo arrancou bem → pendente limpo
+  {
+    const env = makeEnv({ localVersion: '0.4.0', api: () => json(release('0.4.0')) });
+    env.w.localStorage.setItem('skretch.update.pending', JSON.stringify('0.4.0'));
+    await env.P.init();
+    t('arranque bom: pendente limpo', JSON.parse(env.w.localStorage.getItem('skretch.update.pending')) === null && env.calls.ready === 1);
+  }
+  // 15. (revisão) Versão nativa desconhecida + minNative → não aplica pacote web às cegas
+  {
+    const env = makeEnv({ api: () => json(release('0.4.0', { minNative: '0.3.0' })) });
+    env.w.capacitorExports.registerPlugin('App').getInfo = async () => { throw new Error('x'); };
+    env.w.capacitorExports.registerPlugin('CapacitorUpdater').current = async () => ({});
+    const res = await env.P.init();
+    t('nativa desconhecida: pede APK', res.update.status === 'native');
+  }
+
   console.log(`${ok} passaram, ${bad} falharam`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); console.log(`${ok} passaram, ${bad + 1} falharam`); process.exit(1); });
