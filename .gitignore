@@ -8,3 +8,11 @@ android/build/
 keystore.properties
 __pycache__/
 tests/**/shots/
+# artefactos da release (criados no GitHub Actions)
+/web.zip
+/skretch-down.apk
+/release-notes.md
+/version.json
+# segredos
+GITHUB-SECRETS.txt
+*.p12
