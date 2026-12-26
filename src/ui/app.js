@@ -1056,7 +1056,24 @@ function endPtr(e) {
   if (e.pointerId === toolPtr) { toolPtr = null; setLoupe(null); toolUp(e.clientX, e.clientY); }
 }
 cv.addEventListener('pointerup', endPtr);
-cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('pointercancel', e => {
+  // o sistema cancelou o toque (gesto do Android, chamada...): cancelar, nunca confirmar
+  const p = ptrs.get(e.pointerId);
+  if (p && !p.nav && e.pointerId === toolPtr) { ptrs.delete(e.pointerId); toolPtr = null; setLoupe(null); if (st && st.moved) cancelTool(); return; }
+  endPtr(e);
+});
+/* botão Voltar do Android: fecha painéis ou cancela a ferramenta em vez de sair da app */
+try { history.pushState({skretch: 1}, ''); } catch (e) {}
+addEventListener('popstate', () => {
+  const open = [...document.querySelectorAll('.sheet.show, #pad.show')];
+  if (open.length) open.forEach(el => el.classList.remove('show'));
+  else if (st) cancelTool();
+  else if (tool !== 'select') setTool('select');
+  else if (backArmed) { const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (App && App.exitApp) App.exitApp(); return; }
+  else { backArmed = true; toast('Toca outra vez em Voltar para sair'); setTimeout(() => { backArmed = false; }, 2000); }
+  try { history.pushState({skretch: 1}, ''); } catch (e) {}
+});
+let backArmed = false;
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); } });
 cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; zoomAt(Math.exp(e.deltaY * 0.0015), pivotAt(e.clientX, e.clientY)); }, {passive: false});
 function doubleTap(x, y) {

@@ -100,8 +100,8 @@ jobs:
             echo "signed=release" >> "$GITHUB_OUTPUT"
             echo "APK assinado com a chave de release."
           else
-            echo "signed=debug" >> "$GITHUB_OUTPUT"
-            echo "::warning::Segredos da chave em falta: o APK vai ser assinado com uma chave de debug (ver docs/PLATFORM.md)."
+            echo "::error::Faltam os 4 segredos da chave de assinatura (ver docs/PLATFORM.md). A release não é publicada: um APK com chave de debug não atualizaria a app instalada."
+            exit 1
           fi
 
       - name: Construir o APK
