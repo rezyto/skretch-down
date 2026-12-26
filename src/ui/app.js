@@ -40,7 +40,7 @@ camera.position.set(9, 8, 11);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72));
 const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(6, 12, 8); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xffffff, 0.18); sun2.position.set(-8, 4, -6); scene.add(sun2);
-const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.transparent = true; grid.material.opacity = 0.6; scene.add(grid);
+const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.transparent = true; grid.material.opacity = 0.6; grid.position.y = -0.002; scene.add(grid);
 [[[-500, 0, 0], [500, 0, 0], AX[0].c], [[0, 0, -500], [0, 0, 500], AX[1].c], [[0, 0, 0], [0, 500, 0], AX[2].c]].forEach(([a, b, c]) => {
   scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([T3(a), T3(b)]), new THREE.LineBasicMaterial({color: c})));
 });
@@ -1177,7 +1177,7 @@ window.SkretchApp = {
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
   get sel() { return sel; }, get lock() { return lock; },
-  snapJ, commit, rebuild, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
+  setLock, snapJ, commit, rebuild, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },

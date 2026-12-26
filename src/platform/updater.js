@@ -352,6 +352,7 @@
         P.isNative = isNativePlatform();
         if (!P.isNative) {
           // Browser normal: só lê a versão local, sem rede externa nem plugins.
+          if (root.location && root.location.protocol === 'file:') return Promise.resolve({ native: false, version: P.version });
           return readLocalVersion().then(function () { return { native: false, version: P.version }; });
         }
         if (root.addEventListener) root.addEventListener('error', onBootError);

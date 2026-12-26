@@ -262,22 +262,22 @@ A.registerTool({
     const s = A.st, anchor = s && s.pts ? s.pts[s.pts.length - 1] : null;
     const inf = A.inferAt(x, y, finger, anchor); if (!inf) return;
     let p = inf.p.slice();
-    if (!s) { p[1] = Math.abs(p[1]) < 1e-6 ? 0 : p[1]; A.st = {kind: 'wall', pts: [p], y0: p[1]}; $('doneBtn').style.display = 'flex'; A.hint('Toca no ponto seguinte. Fecha no início para fazer uma divisão'); A.vlabel(); return; }
-    p[1] = s.y0;
+    if (!s) { p[1] = Math.abs(p[1]) < 1e-6 ? 0 : p[1]; A.st = {kind: 'wall', pts: [p], yb: p[1]}; $('doneBtn').style.display = 'flex'; A.hint('Toca no ponto seguinte. Fecha no início para fazer uma divisão'); A.vlabel(); return; }
+    p[1] = s.yb;
     this.addPt(p);
   },
   addPt(p) {
     const s = A.st;
     if (dist(p, s.pts[s.pts.length - 1]) < 1e-6) { this.finish(false); return; }
     if (s.pts.length >= 3 && dist(p, s.pts[0]) < 1e-6) { this.finish(true); return; }
-    s.pts.push(p); A.setLock && null;
+    s.pts.push(p); A.setLock(null);
     wallPreview(s.pts, false); A.hint('Continua, fecha no início, ou toca em Concluir'); A.vlabel(A.fmt(dist(s.pts[s.pts.length - 2], p)));
   },
   move(x, y, pressed, finger, inf) {
     const s = A.st;
     if (!s) { A.clearFx(); if (inf) { A.showInf(inf); A.chip(x, y, A.chipText(inf)); } A.req(); return; }
     if (!inf) return;
-    const p = [inf.p[0], s.y0, inf.p[2]]; s.cur = p;
+    const p = [inf.p[0], s.yb, inf.p[2]]; s.cur = p;
     wallPreview([...s.pts, p], false); A.showInf(inf, s.pts[s.pts.length - 1]);
     const l = dist(s.pts[s.pts.length - 1], p); A.vlabel(A.fmt(l)); A.chip(x, y, A.fmt(l) + ' m' + (A.chipText(inf) ? ' · ' + A.chipText(inf) : '')); A.req();
   },
