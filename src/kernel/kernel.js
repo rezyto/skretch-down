@@ -15,15 +15,20 @@
   const dist = (a, b) => len(sub(a, b));
   const ek = (a, b) => a < b ? a + '_' + b : b + '_' + a;
 
-  function create() { return {v: [], e: [], f: [], g: []}; }
+  function create() { return {v: [], e: [], f: [], g: [], defs: {}, inst: [], meta: {version: 3, units: 'm', settings: {}, seq: 1}}; }
   function migrate(m) {
     if (!m || !Array.isArray(m.v)) return create();
-    m.f = (m.f || []).map(f => ({o: f.o, h: f.h || [], c: f.c || '#f4f1ea'}));
+    m.f = (m.f || []).map(f => { const g = {o: f.o, h: f.h || [], c: f.c || '#f4f1ea'}; if (f.mat) g.mat = f.mat; return g; });
     if (!Array.isArray(m.e)) {
       const s = new Set(); m.e = [];
       m.f.forEach(f => [f.o, ...f.h].forEach(L => L.forEach((a, i) => { const b = L[(i + 1) % L.length], k = ek(a, b); if (!s.has(k)) { s.add(k); m.e.push([a, b]); } })));
     }
     m.g = m.g || [];
+    // versão 3: componentes (defs/inst) e meta
+    if (!m.defs || typeof m.defs !== 'object' || Array.isArray(m.defs)) m.defs = {};
+    if (!Array.isArray(m.inst)) m.inst = [];
+    const meta = m.meta && typeof m.meta === 'object' ? m.meta : {};
+    m.meta = Object.assign({}, meta, {version: 3, units: meta.units || 'm', settings: Object.assign({}, meta.settings || {}), seq: Math.max(meta.seq || 1, 1)});
     return m;
   }
 
@@ -236,7 +241,8 @@
       let s = match ? match.s : (opts.hint ? (Math.sign(dot(opts.hint, n)) || 1) : 1);
       let o = k.c.slice(), h = k.holes.map(x => x.c.slice());
       if (s < 0) { o.reverse(); h = h.map(L => L.reverse()); }
-      made.push({o, h, c: match ? match.f.c : (opts.color || '#f4f1ea')});
+      const nf = {o, h, c: match ? match.f.c : (opts.color || '#f4f1ea')}; if (match && match.f.mat) nf.mat = match.f.mat;
+      made.push(nf);
     });
     oldIdx.sort((a, b) => b - a).forEach(i => m.f.splice(i, 1));
     m.f.push(...made);
@@ -366,6 +372,7 @@
       recomputePlane(m, planeOf(m, G), {newKeys: keys, voids: opposite ? [ip] : []});
     }
   }
+  function withMat(g, f) { if (f && f.mat) g.mat = f.mat; return g; }
   function pushPull(m, fi, d) {
     if (Math.abs(d) < 1e-6 || !m.f[fi]) return {ok: false};
     const ef = edgeFaces(m), f = m.f[fi], n = faceNormal(m, f), loops = loopsOf(f);
@@ -400,12 +407,12 @@
     // contornos que esticam: mover já os vértices
     L2.forEach((L, li) => { if (stretch[li]) L.forEach(i => { m.v[i] = add(m.v[i], off); }); });
     const sides = [];
-    L2.forEach((L, li) => { if (stretch[li]) return; L.forEach((a, i) => { const j = (i + 1) % L.length, T = top[li]; sides.push({o: [a, L[j], T[j], T[i]], h: [], c: f.c}); }); });
+    L2.forEach((L, li) => { if (stretch[li]) return; L.forEach((a, i) => { const j = (i + 1) % L.length, T = top[li]; sides.push(withMat({o: [a, L[j], T[j], T[i]], h: [], c: f.c}, f)); }); });
     // arestas novas (partem arestas existentes onde se cruzam)
     L2.forEach((L, li) => { if (stretch[li]) return; const T = top[li]; L.forEach((a, i) => { addEdge(m, m.v[a], m.v[T[i]]); addEdge(m, m.v[T[i]], m.v[T[(i + 1) % T.length]]); }); });
-    const cap = {o: top[0], h: top.slice(1), c: f.c};
+    const cap = withMat({o: top[0], h: top.slice(1), c: f.c}, f);
     const fIdx = m.f.indexOf(f);
-    if (keepBase) { m.f[fIdx] = {o: L2[0].slice().reverse(), h: L2.slice(1).map(L => L.slice().reverse()), c: f.c}; }
+    if (keepBase) { m.f[fIdx] = withMat({o: L2[0].slice().reverse(), h: L2.slice(1).map(L => L.slice().reverse()), c: f.c}, f); }
     else m.f.splice(fIdx, 1);
     m.f.push(cap, ...sides);
     refineLoops(m, [cap, ...sides]);
@@ -464,6 +471,6 @@
     tidy(m);
   }
 
-  const K = {closedComponent, refineLoops, TOL, PTOL, create, migrate, weld, addEdge, addLines, updateFaces, recomputePlane, pushPull, throughTargets, eraseFace, eraseEdge, moveVerts, faceNormal, planeOf, basis, newell, loopsOf, edgeFaces, interiorPoint, inRegion, isPlanar, tidy, ek, v3: {sub, add, mul, dot, cross, len, norm, dist}};
+  const K = {resolveCoincident, faceInterior3, segParam, closedComponent, refineLoops, TOL, PTOL, create, migrate, weld, addEdge, addLines, updateFaces, recomputePlane, pushPull, throughTargets, eraseFace, eraseEdge, moveVerts, faceNormal, planeOf, basis, newell, loopsOf, edgeFaces, interiorPoint, inRegion, isPlanar, tidy, ek, v3: {sub, add, mul, dot, cross, len, norm, dist}};
   if (typeof module !== 'undefined' && module.exports) module.exports = K; else root.Kernel = K;
 })(typeof self !== 'undefined' ? self : this);
