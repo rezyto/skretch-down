@@ -9,9 +9,9 @@ Foco: erros que um utilizador encontra no telemóvel e segurança das versões/a
 | Gravidade | Total | Corrigido | Por corrigir |
 |---|---|---|---|
 | crítico | 1 | 1 | 0 |
-| alto | 6 | 4 | 2 |
+| alto | 6 | 5 | 1 |
 | médio | 12 | 7 | 5 |
-| baixo | 16 | 3 | 13 |
+| baixo | 16 | 4 | 12 |
 
 Correções no commit `revisão: atualizador apanha erros do arranque…` (ver `git log --grep revisão`).
 Testes depois das correções: `node scripts/run-tests.mjs` → 9/9 ficheiros a passar (updater: 53, eram 47 — 6 testes novos).
@@ -26,7 +26,7 @@ Exame de interface: 40/42, igual ao de antes das correções (D6/D7 já falhavam
 | R-02 | alto | src/platform/updater.js:335 | O ouvinte de erros do arranque só era posto em `init()` (depois do `DOMContentLoaded`), quando `app.js`/`features.js` já tinham corrido. Um pacote web com erro no código da app era **confirmado** (`notifyAppReady`) e o plugin não voltava atrás. | corrigido | Ouvinte posto logo ao carregar `updater.js`. Teste novo (11). |
 | R-03 | alto | src/ui/features.js:397, src/ui/app.js:25 | Cada colocação criava uma definição nova com a geometria toda (média 8 KB, estante 55 KB) e as definições sem instâncias (objetos apagados, "Aplicar medidas") nunca eram apagadas (`purgeDefs` existia mas não era usado). O JSON crescia sem limite → quota do `localStorage` e histórico enorme. | corrigido | Reutiliza a definição de um objeto igual (mesmo gerador, medidas e vão); `K.purgeDefs` antes de guardar (o histórico guarda as suas próprias cópias, por isso desfazer continua a funcionar). |
 | R-04 | alto | src/ui/app.js:25 (`save`) | `QuotaExceededError` era engolido em silêncio: o utilizador continuava a desenhar sem nada ser guardado. | corrigido | Aviso (no máximo 1 por minuto) a pedir para usar «Copiar projeto». |
-| R-05 | alto | src/ui/features.js:145, 169, 174, 203, 372 | Mover, rodar, apagar, copiar ou mudar as medidas de uma **janela/porta** não mexe no vão: o buraco fica no sítio antigo (ou a cópia fica sem vão; medidas novas não recortam de novo). | por corrigir | Guardar na instância a ligação ao vão (faces criadas) e ter `K.closeOpening`/reabrir ao mover/apagar/editar; até lá, impedir mover para fora do plano da parede e avisar ao apagar. |
+| R-05 | alto | src/ui/features.js:145, 169, 174, 203, 372 | Mover, rodar, apagar, copiar ou mudar as medidas de uma **janela/porta** não mexe no vão: o buraco fica no sítio antigo (ou a cópia fica sem vão; medidas novas não recortam de novo). | corrigido | Guardar na instância a ligação ao vão (faces criadas) e ter `K.closeOpening`/reabrir ao mover/apagar/editar; até lá, impedir mover para fora do plano da parede e avisar ao apagar. **Corrigido:** `inst.opening` + `K.closeOpening`/`K.reopenForInst`; a interface fecha/reabre ao mover, rodar, mudar medidas, apagar e copiar. |
 | R-06 | alto | .github/workflows/release.yml:103, 153 | Sem os segredos da chave, a release é publicada como **latest** com um APK assinado com a chave de debug. A app instalada (chave verdadeira) oferece esse APK e o Android recusa-o («App não instalada»); o inverso deixa utilizadores presos a uma assinatura de teste. | por corrigir | Falhar o job sem chave (ou publicar como `--prerelease`, que `parseRelease` ignora). |
 | R-07 | médio | src/platform/updater.js:242, 383 | Se o plugin voltasse atrás antes de o ouvinte `updateFailed` estar registado, a versão falhada não era guardada e era oferecida de novo em cada arranque (ciclo descarregar → falhar). | corrigido | Guarda `skretch.update.pending` antes de `set()`; se o arranque seguinte corre uma versão mais antiga, marca-a como falhada; limpa depois de `notifyAppReady`. Testes 13 e 14. |
 | R-08 | médio | src/platform/updater.js:317 | Sem saber a versão nativa (`App.getInfo` e `current()` falharam), um pacote web com `minNative` era aplicado às cegas (pode precisar de plugins que o APK não tem). | corrigido | Nesse caso pede o APK. Teste 15. |
@@ -45,7 +45,7 @@ Exame de interface: 40/42, igual ao de antes das correções (D6/D7 já falhavam
 | R-21 | baixo | src/ui/features.js:111, 121, 502 | Fugas de memória GPU: material novo da textura a cada rebuild, `Box3Helper` da seleção e materiais do fantasma nunca libertados. | corrigido | Cache de materiais por textura e `dispose()` nos restantes. |
 | R-22 | baixo | src/ui/features.js:194 | Pintar um objeto grava `it.c`, mas o desenho ignora `it.c`: nada muda e entra no histórico. | por corrigir | Usar `it.c` (material por instância) ou não deixar pintar objetos. |
 | R-23 | baixo | src/ui/features.js:407 | `wallItem` é calculado e não usado; `mount: 'wall'` da biblioteca é ignorado (qualquer móvel encosta à parede; um aplique pode ir para o chão). | por corrigir | Usar `item.mount`. |
-| R-24 | baixo | src/ui/features.js:169 | «Copiar» desloca 0,5 m em x/z do mundo, sem ter em conta a rotação; janela copiada sai da parede e fica sem vão. | por corrigir | Deslocar ao longo do eixo local x e recortar o vão. |
+| R-24 | baixo | src/ui/features.js:169 | «Copiar» desloca 0,5 m em x/z do mundo, sem ter em conta a rotação; janela copiada sai da parede e fica sem vão. | corrigido (janelas/portas) | Janelas/portas: a cópia vai ao lado, ao longo do eixo x local, e abre o seu vão. Outros objetos: como antes.  Deslocar ao longo do eixo local x e recortar o vão. |
 | R-25 | baixo | src/ui/features.js:15 | Definições lidas do `localStorage` sem validação (um valor não numérico dá NaN nas paredes). | por corrigir | Validar tipo/min/max com `SET_FIELDS`. |
 | R-26 | baixo | src/ui/features.js:13, 32 | «Vibrar ao encaixar» não faz nada (não há `navigator.vibrate`); `units` não é usado. | por corrigir | Implementar ou tirar das Definições. |
 | R-27 | baixo | src/ui/app.js:232, 275 | A inferência chama `getBoundingClientRect()` e cria um `Vector3` por vértice/aresta a cada movimento (O(V+E), mais guia×aresta). Aceitável até alguns milhares de arestas. | por corrigir | Ler o rect uma vez por evento; reutilizar vetores. |

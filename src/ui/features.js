@@ -142,15 +142,28 @@ const instById = id => (A.model.inst || []).find(i => i.id === id);
 /* matrizes */
 const M4 = T => new THREE.Matrix4().fromArray(T);
 function instCenterBase(it) { const def = A.model.defs[it.def]; const bb = def.box || [[0, 0, 0], [0, 0, 0]]; const c = new THREE.Vector3((bb[0][0] + bb[1][0]) / 2, bb[0][1], (bb[0][2] + bb[1][2]) / 2); return c.applyMatrix4(M4(it.T)); }
+/* vão das janelas/portas: segue o objeto. O motor fecha o vão antigo, abre o novo e centra a caixilharia na parede */
+let holeWarn = null;
+const lowFirst = t => t ? t[0].toLowerCase() + t.slice(1) : t;
+function followHole(it, T0) {
+  const def = A.model.defs[it.def];
+  if (!K.reopenForInst || !def || (!def.cut && !it.opening)) return;
+  const r = K.reopenForInst(A.model, it.id, T0 ? {T: T0} : {});
+  // só avisa se havia vão (um objeto que nunca abriu vão pode andar à vontade fora das paredes)
+  if (r && r.ok === false && (r.closed || !('closed' in r))) holeWarn = r.closed ? 'Vão fechado: ' + lowFirst(r.reason || 'não consegui abrir o vão aqui.') : (r.reason || 'Não consegui mexer no vão');
+}
+function closeHole(it) {
+  const def = A.model.defs[it.def];
+  if (!K.closeOpening || !def || (!def.cut && !it.opening)) return;
+  const r = K.closeOpening(A.model, it.id);
+  if (r && r.ok === false) holeWarn = r.reason;
+}
 function rotateInst(it, ang) {
-  const c = instCenterBase(it);
+  const T0 = it.T.slice(), c = instCenterBase(it);
   const R = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z).multiply(new THREE.Matrix4().makeRotationY(ang)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
   it.T = R.multiply(M4(it.T)).toArray();
   if (K.moveInst) K.moveInst(A.model, it.id, it.T);
-}
-function translateInst(it, d) {
-  it.T = new THREE.Matrix4().makeTranslation(d[0], d[1], d[2]).multiply(M4(it.T)).toArray();
-  if (K.moveInst) K.moveInst(A.model, it.id, it.T);
+  followHole(it, T0);
 }
 
 /* barra de ações para componentes selecionados */
@@ -163,15 +176,25 @@ function selBar() {
 }
 function withSel(fn, msg) {
   const ids = [...selInst].filter(id => instById(id)); if (!ids.length) return;
-  const base = A.snapJ(); ids.forEach(id => fn(instById(id))); A.lastOp = null; A.commit(base); A.rebuild(); if (msg) A.toast(msg);
+  const base = A.snapJ(); holeWarn = null; ids.forEach(id => fn(instById(id))); A.lastOp = null; A.commit(base); A.rebuild();
+  if (holeWarn) A.toast(holeWarn); else if (msg) A.toast(msg);
 }
 $('instRot').onclick = () => withSel(it => rotateInst(it, Math.PI / 2), 'Rodado 90°');
 $('instCopy').onclick = () => withSel(it => {
-  const T = new THREE.Matrix4().makeTranslation(0.5, 0, 0.5).multiply(M4(it.T)).toArray();
+  const def = A.model.defs[it.def];
+  let T;
+  if (def && def.cut) {
+    // janela/porta: ao lado, ao longo da parede (eixo x do objeto), com o seu próprio vão
+    const w = def.box[1][0] - def.box[0][0] + 0.3, d = new THREE.Vector3(1, 0, 0).transformDirection(M4(it.T)).multiplyScalar(w);
+    T = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z).multiply(M4(it.T)).toArray();
+  } else T = new THREE.Matrix4().makeTranslation(0.5, 0, 0.5).multiply(M4(it.T)).toArray();
   const nid = K.place ? K.place(A.model, it.def, T) : null;
-  if (nid) { selInst.delete(it.id); selInst.add(nid); }
+  if (nid) {
+    selInst.delete(it.id); selInst.add(nid);
+    if (def && def.cut && it.opening && K.openingForInst) { const r = K.openingForInst(A.model, nid); if (r && r.ok === false) holeWarn = 'Copiado sem vão: ' + lowFirst(r.reason); }
+  }
 }, 'Copiado');
-$('instDel').onclick = () => withSel(it => { if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); }, 'Apagado');
+$('instDel').onclick = () => withSel(it => { closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); }, 'Apagado');
 $('instEdit').onclick = () => {
   const ids = [...selInst].filter(id => instById(id)); if (ids.length !== 1) return;
   const it = instById(ids[0]), def = A.model.defs[it.def], item = def && L() && L().items.find(i => i.id === def.gen);
@@ -189,8 +212,8 @@ A.EXT.downHooks.push((tool, x, y) => {
   const pi = pickInst(x, y); if (!pi || pi.dist > faceDist(x, y) + 1e-6) { if (tool === 'select') { selInst.clear(); drawInsts(); } return false; }
   const it = instById(pi.id); if (!it) return false;
   if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa a barra para rodar, copiar ou apagar' : 'Toca num objeto, face ou aresta'); return true; }
-  if (tool === 'erase') { const base = A.snapJ(); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); return true; }
-  if (tool === 'rotate') { const base = A.snapJ(); rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast('Rodado 90°'); return true; }
+  if (tool === 'erase') { const base = A.snapJ(); holeWarn = null; closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); if (holeWarn) A.toast(holeWarn); return true; }
+  if (tool === 'rotate') { const base = A.snapJ(); holeWarn = null; rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Rodado 90°'); return true; }
   if (tool === 'paint') { const base = A.snapJ(); const def = A.model.defs[it.def]; it.c = $('palette').querySelector('.on') ? $('palette').querySelector('.on').style.background : null; A.lastOp = null; A.commit(base); A.rebuild(); return true; }
   if (tool === 'move') {
     const inf = A.inferAt(x, y, false, null);
@@ -211,8 +234,10 @@ function moveInstCommit(delta) {
   A.st = null; A.clearFx(); A.chip(0, 0, '');
   if (len(s.delta) < 1e-6) { A.model = JSON.parse(s.base); A.rebuild(); return; }
   const it = instById(s.id); if (it && K.moveInst) K.moveInst(A.model, s.id, it.T);
+  // durante o arrasto o vão fica onde estava; só aqui se fecha o antigo e se abre o novo
+  holeWarn = null; if (it) followHole(it, s.T0);
   A.lastOp = {type: 'moveInst', base: s.base, id: s.id, T0: s.T0, u: norm(s.delta)}; A.commit(s.base); A.rebuild();
-  A.hint('Movido. Escreve outro valor para corrigir'); A.vlabel(A.fmt(len(s.delta)));
+  A.hint('Movido. Escreve outro valor para corrigir'); A.vlabel(A.fmt(len(s.delta))); if (holeWarn) A.toast(holeWarn);
 }
 A.EXT.moveHooks.push((tool, x, y, pressed) => {
   const s = A.st; if (!s || s.kind !== 'moveInst') return false;
@@ -226,7 +251,7 @@ A.EXT.moveHooks.push((tool, x, y, pressed) => {
 A.registerTool({id: 'moveInst', label: 'Distância', anchor: () => A.st && A.st.from,
   up() { moveInstCommit(); },
   value(nums) { const s = A.st, u = len(s.delta) > 1e-9 ? norm(s.delta) : (A.lock ? A.lock.u : [1, 0, 0]); moveInstCommit(mul(u, nums[0])); },
-  revalue(nums, L0) { A.model = JSON.parse(L0.base); const it = instById(L0.id); if (!it) return; it.T = new THREE.Matrix4().makeTranslation(...mul(L0.u, nums[0])).multiply(M4(L0.T0)).toArray(); A.commit(L0.base); A.rebuild(); }
+  revalue(nums, L0) { A.model = JSON.parse(L0.base); const it = instById(L0.id); if (!it) return; it.T = new THREE.Matrix4().makeTranslation(...mul(L0.u, nums[0])).multiply(M4(L0.T0)).toArray(); holeWarn = null; followHole(it, L0.T0); A.commit(L0.base); A.rebuild(); if (holeWarn) A.toast(holeWarn); }
 });
 
 /* ================= Rodar ================= */
@@ -377,7 +402,8 @@ $('libPlace').onclick = () => {
     let built; try { built = buildCur(); } catch (e) { A.toast('Medidas inválidas'); return; }
     const nd = defForCur(built);
     it.def = nd; if (K.moveInst) K.moveInst(A.model, it.id, it.T);
-    A.lastOp = null; A.commit(base); A.rebuild(); A.toast('Medidas aplicadas'); return;
+    holeWarn = null; followHole(it);
+    A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Medidas aplicadas'); return;
   }
   A.setTool('place');
 };
@@ -456,27 +482,12 @@ A.registerTool({
     const id = K.place(A.model, defId, pl.T);
     if (built.cut && pl.onWall && K.openingForInst) {
       const r = K.openingForInst(A.model, id);
-      if (r && r.ok === false) A.toast(r.reason || 'Não consegui abrir o vão');
-      else centreInWall(id, pl);
+      if (r && r.ok === false) A.toast(r.reason || 'Não consegui abrir o vão');   // o motor centra a caixilharia na parede
     }
     A.lastOp = null; A.commit(base); A.rebuild();
     A.toast(curItem.name + ' colocado'); A.chip(0, 0, '');
   }
 });
-function centreInWall(id, pl) {
-  // depois de abrir o vão, centra a caixilharia na espessura da parede
-  const it = instById(id); if (!it || !pl.onWall) return;
-  const n = pl.onWall.n, o = A3(new THREE.Vector3().setFromMatrixPosition(M4(it.T)));
-  const pOut = sub(o, mul(n, pl.depth / 2));          // ponto na face exterior da parede
-  let thick = null;
-  A.model.f.forEach(f => {
-    const fn = K.faceNormal(A.model, f); if (dot(fn, n) > -0.999) return;
-    const d0 = -dot(sub(A.model.v[f.o[0]], pOut), n);
-    if (d0 > 0.01 && d0 < 1.2 && (thick == null || d0 < thick)) thick = d0;
-  });
-  if (thick == null) return;
-  translateInst(it, mul(n, -thick / 2 - pl.depth / 2));
-}
 $('placeRot').onclick = () => { ghostRot += Math.PI / 2; A.toast('Rodado 90°'); };
 $('placeEdit').onclick = () => { if (curItem) openItem(curItem, curParams); };
 $('placeDone').onclick = () => A.setTool('select');
