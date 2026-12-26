@@ -1,7 +1,7 @@
 // corre todos os testes do motor (e os antigos tests/ktest*.js) e soma os resultados
 const {execFileSync} = require('child_process');
 const path = require('path');
-const files = ['../ktest.js', '../ktest2.js', 'components.test.js', 'walls.test.js', 'openings.test.js', 'perf.test.js'];
+const files = ['../ktest.js', '../ktest2.js', 'components.test.js', 'walls.test.js', 'openings.test.js', 'openings-follow.test.js', 'perf.test.js'];
 let ok = 0, bad = 0;
 for (const f of files) {
   let out;

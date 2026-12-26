@@ -46,8 +46,9 @@
     if (!probes.every(inR)) return fail('O vão sobrepõe outra abertura.');
     const inside = q => q[0] > u0 + 1e-6 && q[0] < u1 - 1e-6 && q[1] > v0 + 1e-6 && q[1] < v1 - 1e-6;
     if ([fr.outer, ...fr.holes].some(L => L.some(inside))) return fail('O vão cruza outra abertura ou aresta.');
-    const snap = snapshot(m);
+    const snap = snapshot(m), before = m.v.slice();
     const C = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(q => fr.to3(q[0], q[1]));
+    const had = p => before.some(q => K.v3.dist(q, p) < K.TOL);
     K.addLines(m, C, true, {hint: fr.n});
     // a face nova do vão
     const ctr = fr.to3(um, vm);
@@ -62,11 +63,25 @@
     if (oi < 0) { restore(m, snap); return fail('Não consegui desenhar o vão nesta face.'); }
     if (depth === 'through') {
       const tt = K.throughTargets(m, oi);
-      if (!tt.length) { restore(m, snap); return fail('Não encontrei a face de trás da parede (o vão tem de caber numa única face do outro lado).'); }
-      const d = tt[0].d;
+      // só a face de trás da própria parede: a primeira face paralela atrás do centro do vão tem de ser a do alvo
+      const nf = K.faceNormal(m, m.f[oi]), p0 = m.v[m.f[oi].o[0]];
+      let near = -Infinity;
+      m.f.forEach((g, gi) => {
+        if (gi === oi || dot(K.faceNormal(m, g), nf) > -1 + 1e-6) return;
+        const dg = dot(sub(m.v[g.o[0]], p0), nf); if (dg > -1e-6 || dg <= near) return;
+        const {u, v} = K.basis(nf), to2 = q => [dot(q, u), dot(q, v)];
+        if (K.inRegion(to2(ctr), g.o.map(i => to2(m.v[i])), (g.h || []).map(L => L.map(i => to2(m.v[i]))))) near = dg;
+      });
+      if (!tt.length || Math.abs(tt[0].d - near) > 1e-6) { restore(m, snap); return fail('Não encontrei a face de trás da parede (o vão tem de caber numa única face do outro lado).'); }
+      const d = tt[0].d, bf = m.f[tt[0].gi], bc = {c: bf.c}, fc = {c: m.f[oi].c};
+      if (bf.mat) bc.mat = bf.mat;
+      if (m.f[oi].mat) fc.mat = m.f[oi].mat;
       const r = K.pushPull(m, oi, d);
       if (!r.ok || !r.through) { restore(m, snap); return fail('Não foi possível atravessar a parede.'); }
-      return {ok: true, through: true, depth: -d};
+      const back = C.map(p => add(p, mul(fr.n, d)));
+      // dados para fechar o vão mais tarde (K.closeOpening): só números, sobrevive ao JSON
+      const rec = {n: fr.n.slice(), front: C.map(p => p.slice()), back, depth: -d, pre: [...C, ...back].map(had), c: [fc, bc]};
+      return {ok: true, through: true, depth: -d, record: rec};
     }
     const dd = +depth;
     if (!(dd > 0)) { restore(m, snap); return fail('Profundidade inválida.'); }
@@ -77,9 +92,10 @@
 
   /* K.openingForInst(m, instId): abre na parede o vão definido em defs[...].cut.
      No referencial local da instância o vão é x ∈ [−w/2, w/2], y ∈ [sill, sill+h], no plano das costas z = box.min.z. */
-  function openingForInst(m, instId) {
+  function openingForInst(m, instId, opts = {}) {
     const it = K.getInst && K.getInst(m, instId);
     if (!it) return fail('Objeto não encontrado.');
+    if (it.opening) return fail('Este objeto já tem um vão aberto (fecha-o primeiro).');
     const def = m.defs[it.def];
     if (!def || !def.cut) return fail('Este objeto não abre vão na parede.');
     const {w, h} = def.cut, sill = def.cut.sill || 0;
@@ -96,10 +112,13 @@
       const n = K.faceNormal(m, f);
       if (Math.abs(dot(n, front)) < 1 - 1e-6) return;
       const s = dot(sub(m.v[f.o[0]], pc), front); // distância (ao longo da frente) das costas ao plano da face
-      if (s < -0.5 || s > span + 1e-3) return;
+      const al = dot(n, front) > 0;
+      if (s < -0.5 || s > span + (al ? 0.3 : 1e-3)) return;
       const fr = faceFrame(m, fi);
       if (!K.inRegion(fr.toUV(pc), fr.outer, fr.holes)) return;
-      const rank = Math.abs(s) <= 1e-3 ? (dot(n, front) > 0 ? 0 : 1) : (s >= 0 ? 2 : 3);
+      // 0/1: face onde as costas encostam; 2: face da parede do lado da frente (caixilharia metida na espessura,
+      // como fica depois de centrar); 3: atrás das costas; 4: face virada para dentro que corta a caixa
+      const rank = Math.abs(s) <= 1e-3 ? (al ? 0 : 1) : s < 0 ? 3 : al ? 2 : 4;
       cands.push({fi, s, rank});
     });
     if (!cands.length) return fail('O objeto não está encostado a nenhuma parede.');
@@ -111,13 +130,187 @@
       const u0 = Math.min(...Q.map(q => q[0])), v0 = Math.min(...Q.map(q => q[1]));
       const uw = Math.max(...Q.map(q => q[0])) - u0, vh = Math.max(...Q.map(q => q[1])) - v0;
       const r = cutOpening(m, c.fi, {u0, v0, w: uw, h: vh}, 'through');
-      if (r.ok) return Object.assign(r, {inst: instId});
+      if (r.ok) {
+        it.opening = r.record; delete r.record;
+        if (opts.centre !== false) centreInWall(m, it, def, r.depth);
+        return Object.assign(r, {inst: instId});
+      }
       last = r;
       if (c.rank <= 1) break; // a face onde encosta não serve: não tentar outras
     }
     return last;
   }
 
-  Object.assign(K, {faceFrame, cutOpening, openingForInst});
+  /* centra a caixilharia na espessura da parede onde o vão foi aberto (só a desloca ao longo da sua frente) */
+  function centreInWall(m, it, def, thick) {
+    const op = it.opening, M = K.M4, n = op.n;
+    const zm = (def.box[0][2] + def.box[1][2]) / 2, sill = def.cut.sill || 0;
+    const pc = M.applyToPoint(it.T, [0, sill + def.cut.h / 2, zm]);
+    const s = -thick / 2 - dot(sub(pc, op.front[0]), n);
+    if (Math.abs(s) < 1e-7) return;
+    it.T = M.clean(M.multiply(M.translation(n[0] * s, n[1] * s, n[2] * s), it.T));
+  }
+
+  /* ---- fechar um vão ---- */
+  const findV = (m, p) => { for (let i = 0; i < m.v.length; i++) if (K.v3.dist(m.v[i], p) < K.TOL) return i; return -1; };
+  // há alguma face que contém o ponto p (no seu plano)?
+  function covered(m, p, n) {
+    return m.f.some(f => {
+      const pl = K.planeOf(m, f);
+      if (n && Math.abs(dot(pl.n, n)) < 1 - 1e-6) return false;
+      if (Math.abs(dot(pl.n, p) - pl.d) > 1e-5) return false;
+      const {u, v} = K.basis(pl.n), to2 = q => [dot(q, u), dot(q, v)];
+      return K.inRegion(to2(p), f.o.map(i => to2(m.v[i])), (f.h || []).map(L => L.map(i => to2(m.v[i]))));
+    });
+  }
+  // vértice de grau 2 entre duas arestas alinhadas: junta as arestas e tira o vértice dos contornos
+  function dissolve(m, vi) {
+    const inc = [];
+    m.e.forEach((e, i) => { if (e[0] === vi || e[1] === vi) inc.push(i); });
+    if (inc.length !== 2) return false;
+    const [a, b] = inc.map(i => m.e[i][0] === vi ? m.e[i][1] : m.e[i][0]);
+    if (a === b || m.e.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a))) return false;
+    const r = K.segParam(m.v[vi], m.v[a], m.v[b]);
+    if (r.d > 1e-7 || r.t <= 0 || r.t >= 1) return false;
+    m.e = m.e.filter((e, i) => !inc.includes(i));
+    m.e.push([a, b]);
+    m.f.forEach(f => { f.o = f.o.filter(x => x !== vi); f.h = (f.h || []).map(L => L.filter(x => x !== vi)); });
+    return true;
+  }
+  // instância antiga (sem registo): procura um vão aberto que coincida com o recorte de T
+  function inferOpening(m, it, T) {
+    const def = m.defs[it.def]; if (!def || !def.cut) return null;
+    const {w, h} = def.cut, sill = def.cut.sill || 0, zb = def.box[0][2], M = K.M4;
+    const W = [[-w / 2, sill, zb], [w / 2, sill, zb], [w / 2, sill + h, zb], [-w / 2, sill + h, zb]].map(p => M.applyToPoint(T, p));
+    const front = norm(M.applyToDir(T, [0, 0, 1]));
+    const seen = [];
+    for (const f of m.f) {
+      const pl = K.planeOf(m, f);
+      if (Math.abs(dot(pl.n, front)) < 1 - 1e-6) continue;
+      if (Math.abs(dot(sub(W[0], m.v[f.o[0]]), pl.n)) > 0.6) continue;
+      if (seen.some(q => Math.abs(dot(q.n, pl.n) - 1) < 1e-6 && Math.abs(q.d - pl.d) < 1e-5)) continue;
+      seen.push(pl);
+      const C = W.map(p => sub(p, mul(pl.n, dot(p, pl.n) - pl.d)));
+      const ci = C.map(p => findV(m, p));
+      if (ci.some(i => i < 0)) continue;
+      const ctr = mul(add(C[0], C[2]), 0.5);
+      if (covered(m, ctr)) continue;
+      // aresta da ombreira: do canto 0 para dentro da parede (−n)
+      let depth = null;
+      m.e.forEach(([a, b]) => {
+        const o = a === ci[0] ? b : b === ci[0] ? a : -1; if (o < 0) return;
+        const d = sub(m.v[o], C[0]), l = K.v3.len(d);
+        if (l > 1e-4 && dot(d, pl.n) < -l * (1 - 1e-6)) depth = l;
+      });
+      if (depth == null) continue;
+      const B = C.map(p => sub(p, mul(pl.n, depth)));
+      if (B.some(p => findV(m, p) < 0)) continue;
+      return {n: pl.n, front: C, back: B, depth, pre: [false, false, false, false, false, false, false, false]};
+    }
+    return null;
+  }
+  function doClose(m, op) {
+    const F = op.front, B = op.back, n = op.n;
+    if ([...F, ...B].some(p => findV(m, p) < 0)) return fail('O vão já não está onde foi aberto (a parede mudou).');
+    const o = F[0], uL = K.v3.len(sub(F[1], F[0])), vL = K.v3.len(sub(F[3], F[0])), dL = K.v3.len(sub(B[0], F[0]));
+    const uN = norm(sub(F[1], F[0])), vN = norm(sub(F[3], F[0])), dN = norm(sub(B[0], F[0]));
+    const co = p => { const q = sub(p, o); return [dot(q, uN) / uL, dot(q, vN) / vL, dot(q, dN) / dL]; };
+    const eps = [K.TOL / uL, K.TOL / vL, K.TOL / dL];
+    const inBox = p => co(p).every((x, k) => x > -eps[k] && x < 1 + eps[k]);
+    const at = (x, k, val) => Math.abs(x - val) < eps[k];
+    if (covered(m, add(mul(add(F[0], F[2]), 0.5), mul(n, 0)), n)) return {ok: true, closed: false, reason: 'O vão já estava fechado.'};
+    // 1. tirar as faces do vão (ombreiras, padieira, peitoril)
+    const had = [false, false, false, false]; // u=0, u=1, v=0, v=1
+    m.f = m.f.filter(f => {
+      const P = K.loopsOf(f).flat().map(i => m.v[i]);
+      if (!P.every(inBox)) return true;
+      const Q = P.map(co);
+      for (let k = 0; k < 4; k++) {
+        const ax = k < 2 ? 0 : 1, val = k % 2;
+        if (Q.every(q => at(q[ax], ax, val))) { had[k] = true; return false; }
+      }
+      return true;
+    });
+    // 2. garantir as 12 arestas da caixa do vão
+    const boxE = [[F[0], F[1]], [F[1], F[2]], [F[2], F[3]], [F[3], F[0]], [B[0], B[1]], [B[1], B[2]], [B[2], B[3]], [B[3], B[0]], [F[0], B[0]], [F[1], B[1]], [F[2], B[2]], [F[3], B[3]]];
+    boxE.forEach(([p, q]) => K.addEdge(m, p, q));
+    const fi = F.map(p => findV(m, p)), bi = B.map(p => findV(m, p));
+    // 3. tampas: frente, trás e os lados do vão que não tinham face (soleira de uma porta)
+    const pending = [
+      {L: fi, n, c: op.c && op.c[0]},
+      {L: bi, n: mul(n, -1), c: op.c && op.c[1]},
+    ];
+    const sides = [[fi[0], fi[3], bi[3], bi[0]], [fi[1], fi[2], bi[2], bi[1]], [fi[0], fi[1], bi[1], bi[0]], [fi[3], fi[2], bi[2], bi[3]]];
+    const sideN = [mul(uN, -1), uN, mul(vN, -1), vN];
+    sides.forEach((L, k) => {
+      if (had[k]) return;
+      const ctr = mul(L.map(i => m.v[i]).reduce(add), 0.25);
+      if (covered(m, ctr)) return;
+      pending.push({L, n: sideN[k], c: null});
+    });
+    const caps = pending.map(({L, n: cn, c}) => {
+      let lp = L.slice();
+      if (dot(K.newell(m, lp), cn) < 0) lp.reverse();
+      const d = dot(cn, m.v[lp[0]]), set = new Set(lp);
+      // cor da face vizinha no mesmo plano e virada para o mesmo lado
+      const nb = m.f.find(f => K.loopsOf(f).some(Lq => Lq.some(i => set.has(i))) && dot(K.faceNormal(m, f), cn) > 1 - 1e-6 && Math.abs(dot(cn, m.v[f.o[0]]) - d) < 1e-5);
+      const src = nb || c || {c: '#f4f1ea'};
+      const f = {o: lp, h: [], c: src.c || '#f4f1ea'}; if (src.mat) f.mat = src.mat;
+      return f;
+    });
+    m.f.push(...caps);
+    K.refineLoops(m, caps);
+    // 4. juntar cada tampa às faces vizinhas do mesmo plano (mesma cor e orientação)
+    caps.forEach(cap => {
+      if (!m.f.includes(cap)) return;
+      const cn = K.faceNormal(m, cap), d = dot(cn, m.v[cap.o[0]]);
+      const keys = new Set(); K.loopsOf(cap).forEach(L => L.forEach((a, i) => keys.add(K.ek(a, L[(i + 1) % L.length]))));
+      const nbs = m.f.filter(f => f !== cap && dot(K.faceNormal(m, f), cn) > 1 - 1e-6 && Math.abs(dot(cn, m.v[f.o[0]]) - d) < 1e-5 &&
+        K.loopsOf(f).some(L => L.some((a, i) => keys.has(K.ek(a, L[(i + 1) % L.length])))));
+      if (nbs.length) K.mergeCoplanar(m, [cap, ...nbs]);
+    });
+    // 5. arestas da caixa que ficaram sem faces; vértices dos cantos que ficaram a meio de uma aresta
+    const ef = K.edgeFaces(m);
+    const onBoxEdge = (a, b) => {
+      const pa = m.v[a], pb = m.v[b]; if (!inBox(pa) || !inBox(pb)) return false;
+      const q = co(mul(add(pa, pb), 0.5));
+      return q.filter((x, k) => at(x, k, 0) || at(x, k, 1)).length >= 2;
+    };
+    m.e = m.e.filter(([a, b]) => (ef.get(K.ek(a, b)) || []).length > 0 || !onBoxEdge(a, b));
+    [...fi, ...bi].forEach((vi, k) => { if (!(op.pre && op.pre[k])) dissolve(m, vi); });
+    K.tidy(m);
+    if (!m.f.every(f => K.isPlanar(m, f))) return fail('Fechar o vão deixava faces tortas.');
+    return {ok: true, closed: true};
+  }
+
+  /* K.closeOpening(m, instId, {T?}): volta a pôr a parede inteira onde estava o vão desta instância.
+     opts.T: posição antiga, para instâncias sem registo (modelos antigos). Um erro deixa o modelo como estava. */
+  function closeOpening(m, instId, opts = {}) {
+    const it = K.getInst && K.getInst(m, instId);
+    if (!it) return fail('Objeto não encontrado.');
+    const op = it.opening || inferOpening(m, it, opts.T || it.T);
+    if (!op) return {ok: true, closed: false};
+    const snap = snapshot(m);
+    let r;
+    try { r = doClose(m, op); } catch (e) { r = fail('Não consegui fechar o vão.'); }
+    if (!r.ok) { restore(m, snap); return r; }
+    delete it.opening;
+    return r;
+  }
+
+  /* K.reopenForInst(m, instId, {T?}): fecha o vão antigo e abre-o onde a instância está agora (T ou def mudaram).
+     Se não der para abrir, a parede fica fechada e devolve {ok:false, reason, closed}. */
+  function reopenForInst(m, instId, opts = {}) {
+    const it = K.getInst && K.getInst(m, instId);
+    if (!it) return fail('Objeto não encontrado.');
+    const c = closeOpening(m, instId, opts);
+    if (!c.ok) return c;
+    const def = m.defs[it.def];
+    if (!def || !def.cut) return {ok: true, closed: !!c.closed, opened: false};
+    const r = openingForInst(m, instId, opts);
+    return Object.assign(r, {closed: !!c.closed, opened: !!r.ok});
+  }
+
+  Object.assign(K, {faceFrame, cutOpening, openingForInst, closeOpening, reopenForInst});
   if (typeof module !== 'undefined' && module.exports) module.exports = K;
 })(typeof self !== 'undefined' ? self : this);

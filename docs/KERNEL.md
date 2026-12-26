@@ -35,7 +35,9 @@ A geometria solta (`v/e/f`) é pegajosa; as instâncias nunca se colam a ela.
 | `K.purgeDefs(m)` | Apaga definições sem instâncias |
 | `K.walls(m, pts, {thickness=0.15, height=2.7, align, closed, color}) → {ok, faces, floor, outer, inner, reason}` | Paredes. `align`: `center`, `left`, `right` e, só em fechadas, `inside`/`outside` (a linha desenhada é a face exterior/interior) |
 | `K.cutOpening(m, faceIdx, {u0, v0, w, h}, depth='through'\|metros) → {ok, through, depth, reason}` | Vão retangular. `'through'` atravessa até à face paralela de trás; um número faz um nicho |
-| `K.openingForInst(m, instId) → {ok, ...}` | Abre o vão de `defs[..].cut` na parede onde a instância encosta |
+| `K.openingForInst(m, instId, {centre=true}) → {ok, ...}` | Abre o vão de `defs[..].cut` na parede onde a instância encosta, guarda `inst.opening` e centra a caixilharia na espessura da parede |
+| `K.closeOpening(m, instId, {T?}) → {ok, closed}` | Fecha o vão desta instância (parede volta a ficar cheia, com as cores). `T`: posição antiga, para instâncias sem registo |
+| `K.reopenForInst(m, instId, {T?}) → {ok, closed, opened, reason}` | Fecha e volta a abrir (depois de mover, rodar ou mudar a definição). Se não der para abrir, a parede fica fechada e `ok:false` |
 | `K.faceFrame(m, fi)` · `K.faceAtXZ(m, y, [x,z], up?)` · `K.mergeCoplanar(m, faces)` | Auxiliares |
 
 Os erros vêm como `{ok:false, reason:'texto em pt-PT'}`. Um erro em `cutOpening` deixa o modelo como estava.
@@ -43,8 +45,17 @@ Os erros vêm como `{ok:false, reason:'texto em pt-PT'}`. Um erro em `cutOpening
 ### Vão de uma instância (`cut`)
 No referencial local da instância o vão é x ∈ [−w/2, w/2], y ∈ [sill, sill + h] (sill = 0 por omissão), no plano das costas z = `box.min.z`.
 A origem local fica no chão, por isso uma janela com peitoril de 0,9 m tem a caixilharia em y = 0,9 na sua `geo`.
-A parede escolhida é, por esta ordem: a face paralela que coincide com as costas (até 1 mm), a que corta a caixa da instância,
-ou a mais próxima até 0,5 m atrás. O centro do vão tem de cair dentro dessa face.
+A parede escolhida é, por esta ordem: a face paralela que coincide com as costas (até 1 mm), a face virada para o mesmo lado
+que a frente até 0,3 m à frente da caixa (caixilharia metida na espessura), a mais próxima até 0,5 m atrás, ou a face virada
+para dentro que corta a caixa. O centro do vão tem de cair dentro dessa face, e o vão só atravessa até à face de trás da própria parede.
+
+### O vão segue a janela (`inst.opening`)
+`openingForInst` guarda na instância `opening = {n, front:[4 pontos], back:[4 pontos], depth, pre:[8 bool], c:[{c,mat},{c,mat}]}`
+(só números: passa pelo JSON, guardar, desfazer). `closeOpening` tira as faces do vão, tapa a frente, as costas e os lados
+sem face (a soleira de uma porta), junta as tampas às faces vizinhas do mesmo plano com a mesma cor (`mergeCoplanar`), apaga as
+arestas da caixa que ficaram soltas e tira os cantos que ficaram a meio de uma aresta (se não existiam antes do recorte).
+A parede fica com a mesma topologia e área que tinha antes do vão. Se a parede mudou entretanto (vértices dos cantos já não
+existem), dá erro e deixa o modelo como estava.
 
 ## Paredes: como funciona
 Limpa a linha (pontos repetidos e colineares), desvia-a para os dois lados (meia-esquadria, chanfro se o ângulo for menor que ~29°),
@@ -55,7 +66,7 @@ geometria pegajosa. Os topos e as bases que ficam partidos são unidos numa só 
 ## Limitações
 - Linhas que voltam para trás sobre si mesmas (180°) e paredes mais grossas que um troço dão erro.
 - Ângulos muito agudos no lado de dentro mantêm a meia-esquadria (pode passar além de um troço muito curto).
-- O vão é geometria: mover ou apagar a janela não fecha o buraco (usar Desfazer). Um vão tem de caber numa só face de cada lado
+- Mexer na parede depois de abrir o vão (push/pull, mover vértices) invalida `inst.opening`: fechar dá erro e o buraco fica. Um vão tem de caber numa só face de cada lado
   (não pode atravessar uma junta em T nem um canto).
 - Paredes de alturas diferentes em T juntam-se bem; paredes que se cruzam com topos a alturas diferentes não foram testadas a fundo.
 - O chão interior partilha arestas com a base das paredes (3 faces por aresta). É esperado; os testes de "fechado" excluem o chão.
