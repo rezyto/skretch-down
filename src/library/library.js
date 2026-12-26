@@ -276,7 +276,7 @@
   const CH = {w: 0.45, d: 0.5, h: 0.9, ext: 0.38};
   function tableChairs(p) {
     const m = p.seats === 8 ? 3 : p.seats / 2;
-    return {m, ends: p.seats === 8};
+    return {m, ends: p.seats === 8, cw: Math.min(CH.w, p.width / m - 0.04)};
   }
   def({
     id: 'mesa-jantar', name: 'Mesa de jantar', cat: 'mesas',
@@ -284,8 +284,8 @@
       ch('base', 'Pés', ['Quatro pernas', 'Painéis']), col('color', 'Cor da madeira', C.oak), col('color2', 'Cor das cadeiras (assento)', C.fabricDark)],
     dims: p => {
       if (p.chairs !== 'Sim') return {};
-      const {m, ends} = tableChairs(p);
-      const wx = Math.max(p.width / 2, p.width / 2 - p.width / (2 * m) + CH.w / 2, ends ? p.width / 2 + CH.ext : 0);
+      const {ends} = tableChairs(p);
+      const wx = ends ? p.width / 2 + CH.ext : p.width / 2;
       return {w: 2 * wx, d: p.depth + 2 * CH.ext, h: Math.max(p.height, CH.h)};
     },
     make: p => {
@@ -301,13 +301,13 @@
         g.box(-lx + s / 2, lx - s / 2, h - t - 0.08, h - t, lz + s / 2 - 0.03, lz + s / 2 - 0.01, c);
       }
       if (p.chairs === 'Sim') {
-        const {m, ends} = tableChairs(p), ch_ = chairGeo(CH.w, CH.d, CH.h, c, p.color2), off = CH.ext - CH.d / 2;
+        const {m, ends, cw} = tableChairs(p), ch_ = chairGeo(cw, CH.d, CH.h, c, p.color2), off = CH.ext - CH.d / 2;
         for (let i = 0; i < m; i++) {
           const x = -w / 2 + (i + 0.5) * w / m;
           g.merge(ch_, 2, x, d / 2 + off);
           g.merge(ch_, 0, x, -d / 2 - off);
         }
-        if (ends) { g.merge(ch_, 1, -w / 2 - off, 0); g.merge(ch_, 3, w / 2 + off, 0); }
+        if (ends) { const ce = chairGeo(Math.min(CH.w, d - 0.1), CH.d, CH.h, c, p.color2); g.merge(ce, 1, -w / 2 - off, 0); g.merge(ce, 3, w / 2 + off, 0); }
       }
       return g;
     }
@@ -788,13 +788,15 @@
     params: [W(0.38, 0.34, 0.45), D(0.65, 0.55, 0.72), H(0.8, 0.7, 0.9), col('color', 'Cor', C.ceramic)],
     make: p => {
       const g = new G(), w = p.width, d = p.depth, h = p.height, c = p.color, td = 0.17;
-      g.box(-w / 2, w / 2, 0.4, h - 0.01, -d / 2, -d / 2 + td, c);
+      g.box(-w / 2, w / 2, 0.42, h - 0.01, -d / 2, -d / 2 + td, c);
+      g.box(-w * 0.4, w * 0.4, 0.38, 0.42, -d / 2 + 0.01, -d / 2 + td, c);
       g.cyl('y', 0, -d / 2 + td / 2, 0.025, 0.025, h - 0.01, h, C.inox, 12);
       const rz = (d - td - 0.02) / 2, zc = d / 2 - rz;
       g.cyl('y', 0, zc, w * 0.3, rz * 0.6, 0, 0.3, c, 16, 1.3);
       g.cyl('y', 0, zc, w * 0.47, rz, 0.3, 0.38, c, 16);
       g.cyl('y', 0, zc, w * 0.46, rz * 0.97, 0.38, 0.41, shadeHex(c, -0.04), 16);
-      g.box(-0.1, 0.1, 0.3, 0.4, -d / 2 + td, zc - rz + 0.05, c);
+      g.box(-w * 0.28, w * 0.28, 0, 0.3, -d / 2 + td - 0.03, zc - rz * 0.3, c);
+      g.box(-w * 0.4, w * 0.4, 0.3, 0.38, -d / 2 + td - 0.03, zc - rz * 0.5, c);
       return g;
     }
   });
