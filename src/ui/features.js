@@ -392,13 +392,10 @@ function placementAt(x, y, built) {
     const f = A.model.f[h.fi], ys = f.o.map(i => A.model.v[i][1]), y0 = Math.min(...ys);
     const along = norm(cross([0, 1, 0], h.n));
     const s0 = A.roundTo(dot(pos, along), st); pos = add(sub(pos, mul(along, dot(pos, along))), mul(along, s0));
-    if (built.cut) pos[1] = y0 + (built.cut.sill || 0);
-    else if (wallItem) pos[1] = A.roundTo(pos[1], st);
-    else pos[1] = y0;
+    pos[1] = y0;   // a origem dos objetos fica sempre no chão (a altura vem dos parâmetros)
     // pôr as costas (z = -depth/2 local) na face
     pos = add(pos, mul(h.n, depth / 2 + 0.0005 - (bb[0][2] + depth / 2)));
     onWall = {fi: h.fi, n: h.n};
-    if (!wallItem) { pos[1] = y0; }
   } else {
     let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(A.setRay(x, y), 0);
     if (!p) return null;
