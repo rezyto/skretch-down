@@ -139,6 +139,9 @@
     const sL = align === 'left' ? t : align === 'right' ? 0 : t / 2;
     const sR = align === 'left' ? 0 : align === 'right' ? -t : -t / 2;
     const A = offsetPolyline(P, sL, closed), B = offsetPolyline(P, sR, closed);
+    // um contorno desviado não pode inverter nenhum troço (espessura maior que o troço)
+    const flipped = Q => Q.length === P.length && P.some((p, i) => { if (!closed && i === P.length - 1) return false; const j = (i + 1) % P.length; return d2(s2(Q[j], Q[i]), s2(P[j], p)) <= 1e-12; });
+    if (flipped(A) || flipped(B)) return {ok: false, reason: 'As paredes são demasiado grossas para este desenho.'};
     let outer, inner = null;
     if (closed) {
       if (Math.abs(area(A)) >= Math.abs(area(B))) { outer = A; inner = B; } else { outer = B; inner = A; }
