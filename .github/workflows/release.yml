@@ -1,0 +1,154 @@
+# Cria uma versão (GitHub Release) com o APK, o pacote web e o version.json
+# sempre que se envia uma tag vX.Y.Z (ver README: "Lançar uma versão nova").
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Código
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
+
+      - name: A tag bate com a versão do package.json
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          echo "tag=$TAG package.json=$PKG"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::A tag v$TAG não corresponde à versão $PKG do package.json. Usa scripts/bump.mjs antes de criar a tag."
+            exit 1
+          fi
+
+      - name: Testes do motor e da plataforma
+        run: |
+          set -o pipefail
+          for f in tests/ktest.js tests/ktest2.js; do
+            node "$f" | tee "/tmp/$(basename $f).log" | tail -n 1
+            if ! grep -Eq '[0-9]+ passaram, 0 falharam' "/tmp/$(basename $f).log"; then
+              echo "::error::$f tem testes a falhar"; grep FAIL "/tmp/$(basename $f).log" || true; exit 1
+            fi
+          done
+          node scripts/run-tests.mjs
+
+      - name: Construir a app web (www/)
+        run: node scripts/build-web.mjs --release
+
+      - name: Pacote web (web.zip) e version.json
+        id: web
+        run: |
+          (cd www && zip -q -r -X ../web.zip .)
+          SHA="$(sha256sum web.zip | cut -d' ' -f1)"
+          node -e "
+            const fs=require('fs');
+            const v=JSON.parse(fs.readFileSync('www/version.json','utf8'));
+            v.webSha256=process.argv[1];
+            fs.writeFileSync('version.json', JSON.stringify(v,null,2)+'\n');
+          " "$SHA"
+          cat version.json
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Capacitor sync
+        run: npx cap sync android
+
+      - name: Chave de assinatura
+        id: key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KS_ALIAS" ] && [ -n "$KS_KEY_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "SKRETCH_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "SKRETCH_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "SKRETCH_KEY_ALIAS=$KS_ALIAS"
+              echo "SKRETCH_KEY_PASSWORD=$KS_KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "signed=release" >> "$GITHUB_OUTPUT"
+            echo "APK assinado com a chave de release."
+          else
+            echo "signed=debug" >> "$GITHUB_OUTPUT"
+            echo "::warning::Segredos da chave em falta: o APK vai ser assinado com uma chave de debug (ver docs/PLATFORM.md)."
+          fi
+
+      - name: Construir o APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verificar a assinatura do APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          cp "$APK" skretch-down.apk
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -n 1)"
+          if [ -n "$BT" ] && [ -x "${BT}apksigner" ]; then
+            "${BT}apksigner" verify --print-certs skretch-down.apk | head -n 5
+          else
+            echo "apksigner não encontrado; a saltar a verificação"
+          fi
+          ls -la skretch-down.apk web.zip version.json
+
+      - name: Notas da versão
+        env:
+          SIGNED: ${{ steps.key.outputs.signed }}
+          SHA: ${{ steps.web.outputs.sha }}
+        run: |
+          node -e "
+            const fs=require('fs');
+            const v=JSON.parse(fs.readFileSync('version.json','utf8'));
+            let n = (v.notes||'').trim() + '\n\n';
+            n += '### Instalar\n';
+            n += 'No telemóvel Android, descarrega **skretch-down.apk** abaixo e abre-o. Se o Android pedir, autoriza a instalação a partir do browser.\n';
+            n += 'Se já tens a app, ela própria pergunta se queres atualizar quando a abres.\n';
+            if (process.env.SIGNED !== 'release') {
+              n += '\n> ⚠️ **APK de teste (assinado com chave de debug).** Os segredos da chave de assinatura não estão configurados no GitHub. ';
+              n += 'Este APK não pode atualizar por cima de uma versão assinada com a chave verdadeira (nem o contrário): desinstala antes de instalar. Ver docs/PLATFORM.md.\n';
+            }
+            const meta={version:v.version,minNative:v.minNative,webSha256:process.env.SHA};
+            n += '\n<!-- skretch-meta ' + JSON.stringify(meta) + ' -->\n';
+            fs.writeFileSync('release-notes.md', n);
+          "
+          cat release-notes.md
+
+      - name: Criar a release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" skretch-down.apk web.zip version.json \
+            --title "Skretch Down $VER" --notes-file release-notes.md --latest
