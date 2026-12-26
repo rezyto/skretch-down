@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Skretch Down</title>
+<meta name="claude:search" content="Modelador 3D gratuito para telemóvel, ao estilo do SketchUp, pensado para desenhar casas com caneta. Linhas e retângulos que ficam direitos sozinhos nos eixos, push/pull, mover, offset para paredes e fita métrica com guias, com medidas exatas num teclado numérico. A caneta desenha e os dedos rodam e aproximam a vista à volta do ponto tocado.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#16181c);--panel:light-dark(#ffffff,#22252b);--ink:light-dark(#17181a,#eceae4);--quiet:light-dark(#62656b,#a3a6ad);--line:light-dark(#dcd8cf,#363a42);--acc:#e8590c;--acc-ink:#fff;--red:#d63b2f;--green:#2f9e44;--blue:#1c64d1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;font-weight:600;margin:0 auto 0 6px;letter-spacing:-.01em}
+.ib{width:44px;height:44px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:active,.ib.on{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib:disabled{opacity:.35}
+</style>
+<div id="app">
+<header>
+  <h1>Skretch Down</h1>
+  <button class="ib" id="undo" aria-label="Desfazer" title="Desfazer (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/></svg></button>
+  <button class="ib" id="redo" aria-label="Refazer" title="Refazer (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h4"/></svg></button>
+  <button class="ib" id="fitBtn" data-action="fit" aria-label="Ver tudo" title="Ver tudo"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="ib" id="views" aria-label="Vistas" title="Vistas"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></button>
+  <button class="ib" id="menu" aria-label="Projeto" title="Projeto"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</header>
+
+<style>
+#stage{position:relative;overflow:hidden;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;left:8px;right:8px;top:8px;pointer-events:none;display:flex;justify-content:center}
+#hint span{background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13.5px;box-shadow:0 1px 3px rgba(0,0,0,.08);text-align:center}
+#locks{position:absolute;left:8px;top:52px;display:none;flex-direction:column;gap:6px}
+#locks.show{display:flex}
+#locks button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+#locks button i{width:18px;height:4px;border-radius:2px;display:block}
+#locks button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#locks button.on{border:2px solid var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--panel))}
+#chip{position:absolute;pointer-events:none;display:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:3px 8px;font-size:12.5px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;z-index:3}
+#loupe{position:absolute;width:130px;height:130px;border-radius:50%;border:2px solid var(--acc);pointer-events:none;display:none;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#loupe::before,#loupe::after{content:"";position:absolute;background:var(--acc);opacity:.8}
+#loupe::before{left:50%;top:38%;width:1px;height:24%}
+#loupe::after{top:50%;left:38%;height:1px;width:24%}
+#value{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px 5px 5px 12px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+#value label{font-size:12.5px;color:var(--quiet);white-space:nowrap}
+#vcbIn{width:124px;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px;font-variant-numeric:tabular-nums;-webkit-user-select:text;user-select:text}
+#leftBtns{position:absolute;left:8px;bottom:8px;display:flex;gap:6px}
+.fb{height:44px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:0 12px;display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.fb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#doneBtn{display:none;background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+#palette{position:absolute;left:8px;right:8px;bottom:76px;display:none;flex-wrap:wrap;justify-content:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#palette.show{display:flex}
+#palette button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);cursor:pointer}
+#palette button.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+#planBadge{position:absolute;right:8px;top:52px;display:none}
+@media (min-width:700px){nav{grid-template-columns:repeat(9,minmax(0,1fr))}}
+@media (max-width:420px){#fingerBtn span{display:none}#vcbIn{width:118px}#value label{display:none}}
+</style>
+<div id="stage">
+  <div id="hint" data-role="hint"><span id="hintTx">Escolhe uma ferramenta em baixo</span></div>
+  <div id="locks" role="group" aria-label="Bloquear direção">
+    <button data-lock="0" aria-label="Bloquear no eixo vermelho" title="Eixo vermelho"><i style="background:var(--red)"></i></button>
+    <button data-lock="1" aria-label="Bloquear no eixo verde" title="Eixo verde"><i style="background:var(--green)"></i></button>
+    <button data-lock="2" aria-label="Bloquear no eixo azul (vertical)" title="Eixo azul"><i style="background:var(--blue);width:4px;height:18px"></i></button>
+    <button data-lock="cur" aria-label="Bloquear a direção atual" title="Bloquear a direção atual"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+  </div>
+  <button class="fb" id="planBadge">Sair da planta</button>
+  <div id="chip"></div>
+  <div id="loupe"></div>
+  <div id="leftBtns">
+    <button class="fb" id="fingerBtn" aria-pressed="false" title="O que faz um dedo"><svg viewBox="0 0 24 24"><path d="M9 11V5a2 2 0 0 1 4 0v6"/><path d="M13 10a2 2 0 0 1 4 0v2"/><path d="M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L4 14a2 2 0 0 1 3.4-2L9 14"/></svg><span id="fingerTx">Dedo: navegar</span></button>
+    <button class="fb" id="doneBtn">Concluir</button>
+  </div>
+  <div id="palette" role="group" aria-label="Cores"></div>
+  <form id="value" autocomplete="off"><label for="vcbIn" id="vcbLb">Medida</label><input id="vcbIn" inputmode="none" enterkeyhint="done" placeholder="—" aria-label="Medida"></form>
+</div>
+
+<style>
+nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}
+nav::-webkit-scrollbar{display:none}
+nav button{min-height:48px;border:0;border-radius:12px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--quiet);cursor:pointer;padding:0 2px}
+nav button svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{background:var(--acc);color:var(--acc-ink)}
+</style>
+<nav id="tools" aria-label="Ferramentas">
+  <button data-tool="select"><svg viewBox="0 0 24 24"><path d="m5 3 14 8-6 2-3 6Z"/></svg>Selecionar</button>
+  <button data-tool="line"><svg viewBox="0 0 24 24"><path d="M4 20 20 4"/><circle cx="4" cy="20" r="1.6"/><circle cx="20" cy="4" r="1.6"/></svg>Linha</button>
+  <button data-tool="rect"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>Retângulo</button>
+  <button data-tool="push"><svg viewBox="0 0 24 24"><path d="M4 16h16v4H4z"/><path d="M12 13V3"/><path d="m8 7 4-4 4 4"/></svg>Push/Pull</button>
+  <button data-tool="move"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Mover</button>
+  <button data-tool="offset"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><rect x="7" y="8" width="10" height="8"/></svg>Offset</button>
+  <button data-tool="tape"><svg viewBox="0 0 24 24"><path d="M3 15 15 3l6 6L9 21Z"/><path d="m7 11 2 2M10 8l2 2M13 5l2 2"/></svg>Fita</button>
+  <button data-tool="paint"><svg viewBox="0 0 24 24"><path d="M19 11 11 3 4 10l8 8Z"/><path d="M4 10h15"/><path d="M20 15s2 2.5 2 4a2 2 0 0 1-4 0c0-1.5 2-4 2-4Z"/></svg>Pintar</button>
+  <button data-tool="erase"><svg viewBox="0 0 24 24"><path d="m7 21-4-4L14 6l6 6-7 9Z"/><path d="M7 21h13"/></svg>Apagar</button>
+</nav>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.show{display:flex}
+.sheet>div{background:var(--panel);width:min(520px,100%);border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:8px;max-height:90vh;overflow:auto}
+.sheet h2{font-size:17px;margin:0 0 4px}
+.sheet .row{min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:left;padding:0 14px;cursor:pointer;display:flex;align-items:center}
+.sheet p{margin:0;color:var(--quiet);font-size:13.5px}
+.sheet textarea{width:100%;height:110px;font:12px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:8px;-webkit-user-select:text;user-select:text}
+#pad{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--panel);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));display:none;box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+#pad.show{display:block}
+#padDisp{display:inline-block;min-width:80px;margin-left:8px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums;background:var(--bg)}
+#padTop{display:flex;justify-content:space-between;align-items:center;padding:0 4px 6px;font-size:13px;color:var(--quiet)}
+#padGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:520px;margin:0 auto}
+#padGrid button{height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:18px;font-weight:500;cursor:pointer}
+#padGrid button.ok{grid-column:span 3;background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+#toast{position:fixed;left:50%;top:118px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:13.5px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:92vw;text-align:center}
+#toast.show{opacity:1}
+</style>
+<div id="pad" role="dialog" aria-label="Teclado de medidas">
+  <div id="padTop"><span><span id="padLb">Escreve a medida em metros (ou cm, mm)</span> <b id="padDisp"></b></span><button class="ib" id="padClose" aria-label="Fechar teclado"><svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="padGrid"></div>
+</div>
+<div class="sheet" id="viewSheet"><div>
+  <h2>Vistas</h2>
+  <button class="row" data-view="plan">Planta (de cima, sem rodar)</button>
+  <button class="row" data-view="iso">Perspetiva</button>
+  <button class="row" data-view="top">Cima</button>
+  <button class="row" data-view="front">Frente</button>
+  <button class="row" data-view="right">Lado direito</button>
+  <button class="row" data-view="fit">Ver tudo</button>
+</div></div>
+<div class="sheet" id="menuSheet"><div>
+  <h2>Projeto</h2>
+  <p>Fica guardado automaticamente neste aparelho.</p>
+  <button class="row" id="mNew">Novo projeto</button>
+  <button class="row" id="mGuides">Apagar todas as guias</button>
+  <button class="row" id="mCopy">Copiar projeto (texto, para cópia de segurança)</button>
+  <button class="row" id="mObj">Copiar modelo OBJ (para outras apps 3D)</button>
+  <label class="row">Abrir ficheiro de projeto (.json)<input type="file" id="mFile" accept=".json,application/json,text/plain" hidden></label>
+  <textarea id="mPaste" placeholder="Ou cola aqui o texto de um projeto"></textarea>
+  <button class="row" id="mLoad">Carregar texto colado</button>
+  <p>Gestos: um dedo roda à volta do ponto tocado, dois dedos aproximam e deslocam, toque duplo vê tudo, toque com dois dedos desfaz, com três refaz.</p>
+</div></div>
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="kernel/kernel.js"></script>
+<script src="ui/app.js"></script>
+</body>
+</html>

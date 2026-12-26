@@ -1,0 +1,44 @@
+A1   FAIL             o modelo saiu do ecrã durante a órbita
+A2   FAIL             salto brusco de 17° na direção da vista
+A3   FAIL             o ponto sob a pinça fugiu 34 px (máx 12)
+A4   PASS             chão segue os dedos (12.0 px)
+A5   PASS             modelo enquadrado (80% do ecrã) — 1 toque(s)
+A6   PASS             modelo visível (tamanho 1.1% do ecrã) depois de 6 pans + 4 pinças; botão de recentrar com 1 toque no ecrã principal: sim
+B1   PASS             arestas alinhadas (desvio máx 0.000°), 2.5000×2.5000 m
+B2   PASS             desvio máx 0.000°, 6.0000×6.0000 m
+B3   PASS             face 3.0000×4.0000 m (pedido 4×3)
+B4   PASS             "4,5;3,25" → 3.2500×4.5000; "2,7" → y 0.0000…2.7000
+B5   PASS             "450cm;325cm" → 3.2500×4.5000; "270cm" → altura 2.7000; "300mm" no topo → altura 3.0000, 6 faces
+B6   PASS             1 face(s), 2.0000×5.0000 (pedido 5×2)
+B7   PASS             canto mais próximo do vértice a 0.0 mm (pedido exato) — começou a 7 px
+B8   PASS             canto mais próximo do ponto médio a 0.0 mm (pedido exato) — começou a 6 px
+B9   PASS             primeiro canto a 0.0 mm da aresta (pedido exato) — começou a 5 px
+B10  PASS             aresta a 0.00° do eixo vermelho (desenhada a 3°)
+B11  PASS             erro de comprimento 0.0 mm, desvio 0.00°
+C1   PASS             1 face(s), 4.0000×6.0000 no chão
+C2   PASS             y 0.0000…2.7000, 6 faces, sólido fechado: True
+C3   FAIL             não apareceu face 1,2×1,1 na parede da frente
+C4   PASS             porta assente no chão e recortada na parede
+C5   FAIL             a janela continua tapada: 2 face(s) no vão (faces [3, 5])
+C6   PASS             altura 2.700→3.0000, faces 7→7
+C7   PASS             8 vértices a 2,7 m; chão interior 5,6×3,6: sim
+C8   PASS             face de 5 lados criada
+D1   PASS             3× desfazer e 3× refazer repõem o modelo exato
+D2   PASS             7 faces antes, 7 depois de recarregar
+D9   PASS             texto inválido rejeitado sem mexer no modelo
+E1   PASS             412px: ok; 390px: ok
+E2   PASS             412px: ok; 390px: ok
+E3   PASS             campo visível, 555px de desenho, retângulo 4×3 criado [Chrome Android: só o visual viewport encolhe; o browser desloca até ao campo]
+E4   PASS             dicas: "Arrasta ou toca no canto oposto. Ou escreve, ex. 4;3" → "Feito. Usa o Push/Pull para lhe dar altura"
+E5   PASS             inputmode="none"
+E6   PASS             dedo: câmara mexeu, 0 faces; caneta: 1 face(s)
+E7   PASS             todas presentes: ['select', 'line', 'rect', 'push', 'move', 'offset', 'tape', 'paint', 'erase']
+E8   FAIL             0 píxeis mudaram ao pairar a caneta sobre uma face com Push/Pull
+D3   PASS             sem erros na consola
+D4   PASS             22 modelos verificados
+D5   PASS             desvio máximo de planaridade 0.00e+00 m
+D6   PASS             sem duplicados/degenerados/não-manifold
+D7   PASS             normais coerentes
+D8   PASS             sem faces sobrepostas (z-fighting)
+
+NOTA 36/42
