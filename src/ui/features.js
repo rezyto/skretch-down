@@ -305,7 +305,7 @@ A.registerTool({
     const s = A.st;
     if (dist(p, s.pts[s.pts.length - 1]) < 1e-6) { this.finish(false); return; }
     if (s.pts.length >= 3 && dist(p, s.pts[0]) < 1e-6) { this.finish(true); return; }
-    s.pts.push(p); A.setLock(null);
+    s.dir = norm(sub(p, s.pts[s.pts.length - 1])); s.pts.push(p); s.cur = null; A.setLock(null);
     wallPreview(s.pts, false); A.hint('Continua, fecha no início, ou toca em Concluir'); A.vlabel(A.fmt(dist(s.pts[s.pts.length - 2], p)));
   },
   move(x, y, pressed, finger, inf) {
@@ -319,7 +319,7 @@ A.registerTool({
   up() { const s = A.st; if (s && s.cur) this.addPt(s.cur); },
   value(nums) {
     const s = A.st, last = s.pts[s.pts.length - 1];
-    let u = s.cur && dist(s.cur, last) > 1e-9 ? norm(sub(s.cur, last)) : (A.lock ? A.lock.u : [1, 0, 0]);
+    let u = A.lock ? A.lock.u : s.cur && dist(s.cur, last) > 1e-9 ? norm(sub(s.cur, last)) : (s.dir || [1, 0, 0]);
     u = norm([u[0], 0, u[2]]);
     this.addPt(add(last, mul(u, nums[0])));
   },
@@ -355,6 +355,8 @@ function openLib() {
 function openItem(item, params, instId) {
   curItem = item; editInst = instId || null;
   curParams = {}; (item.params || []).forEach(p => { curParams[p.key] = params && params[p.key] != null ? params[p.key] : p.default; });
+  // candeeiros de teto: altura do teto = altura das paredes nas Definições
+  (item.params || []).forEach(p => { if (p.key === 'ceil' && !(params && params.ceil != null)) curParams.ceil = Math.min(p.max ?? 9, Math.max(p.min ?? 0, S.wallHeight)); });
   $('libTitle').textContent = item.name;
   const box = $('libParams'); box.innerHTML = '';
   (item.params || []).forEach(p => {
