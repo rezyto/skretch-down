@@ -4,7 +4,7 @@ const K = window.Kernel, {sub, add, mul, dot, cross, len, norm, dist} = K.v3;
 const $ = id => document.getElementById(id);
 const T3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const A3 = v => [v.x, v.y, v.z];
-const KEY = 'casa3d.model.v2', KEY1 = 'casa3d.model.v1';
+const KEY = 'skretch.model.v3', KEY1 = 'casa3d.model.v2', KEY0 = 'casa3d.model.v1';
 const AX = [
   {name: 'vermelho', d: [1, 0, 0], c: 0xd63b2f},
   {name: 'verde', d: [0, 0, 1], c: 0x2f9e44},
@@ -13,6 +13,9 @@ const COLORS = ['#f4f1ea', '#d9c7a7', '#b5653b', '#8a8f96', '#4f6d7a', '#7a9a5c'
 const STEPS = [0.01, 0.05, 0.1, 0.25, 0.5, 1];
 const fmt = m => (Math.round(m * 1000) / 1000).toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 3});
 const now = () => performance.now();
+
+/* ================= extensões ================= */
+const EXT = {tools: {}, onRebuild: [], downHooks: [], moveHooks: [], keys: {}};
 
 /* ================= modelo e histórico ================= */
 let model = K.create();
@@ -97,6 +100,7 @@ function rebuild() {
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gs, 3));
   guides = new THREE.LineSegments(gg, guideMat); guides.computeLineDistances();
   scene.add(meshF, meshB, lines, guides);
+  EXT.onRebuild.forEach(fn => { try { fn(); } catch (e) { console.warn(e); } });
   drawSel();
   req();
 }
@@ -165,7 +169,7 @@ function pivotAt(x, y, forOrbit) {
   return r.origin.clone().addScaledVector(r.direction, camDist());
 }
 function orbit(dx, dy, P) {
-  const ROT = 0.009;
+  const ROT = 0.009 * ((window.SkretchSettings && window.SkretchSettings.orbit) || 1);
   const yaw = -dx * ROT; let pitch = -dy * ROT;
   const dir = target.clone().sub(camera.position).normalize();
   const elev = Math.asin(Math.max(-1, Math.min(1, dir.y))), lim = 89 * Math.PI / 180;
@@ -262,7 +266,7 @@ let soft = null;          // {axis, since}
 const remembered = [];    // pontos lembrados para alinhamento
 let hoverMem = null;
 function infer(x, y, o = {}) {
-  const R = o.finger ? 1.5 : 1, r = setRay(x, y), A = o.anchor || null;
+  const R = o.finger ? 1.5 : 1, r = setRay(x, y), A = o.anchor || null, SS = window.SkretchSettings || {};
   const pts = [];
   // pontos
   model.v.forEach((p, i) => { const s = scr(p); if (!s.ok) return; const d = Math.hypot(s.x - x, s.y - y); if (d < 16 * R) pts.push({type: 'end', p, d, pr: 1, vi: i}); });
@@ -297,7 +301,7 @@ function infer(x, y, o = {}) {
       const sx = scr(X); if (!sx.ok) return; const d = Math.hypot(sx.x - x, sx.y - y); if (d < 16 * R) pts.push({type: 'int', p: X, d, pr: 3});
     });
   });
-  const vis = pts.filter(c => visible(c.p));
+  const vis = SS.snapPoints === false ? [] : pts.filter(c => visible(c.p));
   vis.sort((a, b) => a.pr - b.pr || a.d - b.d);
   const strong = vis.find(c => c.pr <= 3), onEdge = vis.find(c => c.pr === 4);
   const face = o.noFace ? null : hitFace(x, y);
@@ -307,7 +311,7 @@ function infer(x, y, o = {}) {
   if (A) {
     const sA = scr(A), far = Math.hypot(sA.x - x, sA.y - y) >= 14;
     const dirs = lock ? [{u: lock.u, axis: lock.axis}] : AX.map((a, i) => ({u: a.d, axis: i}));
-    if (far || lock) dirs.forEach(dd => {
+    if ((far && SS.snapAxes !== false) || lock) dirs.forEach(dd => {
       const dd2 = distToScrLine(x, y, A, dd.u);
       const rad = lock ? Infinity : (soft && soft.axis === dd.axis ? 24 : 12) * R;
       if (dd2 < rad && (!axisC || dd2 < axisC.dpx)) {
@@ -428,6 +432,7 @@ function chip(x, y, txt) {
 }
 function setLoupe(x, y) {
   const el = $('loupe');
+  if (x != null && window.SkretchSettings && window.SkretchSettings.loupe === false) x = null;
   if (x == null) { loupe = null; el.style.display = 'none'; req(); return; }
   const r = stage.getBoundingClientRect(), L = 130;
   const cx = x - r.left, cy = y - r.top;
@@ -485,19 +490,21 @@ const LOCK_TOOLS = new Set(['line', 'move', 'tape']);
 function hint(t) { $('hintTx').textContent = t; }
 function setTool(t) {
   cancelTool(); tool = t; setLock(null);
+  if (EXT.tools[t] && EXT.tools[t].activate) EXT.tools[t].activate();
   document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   $('palette').classList.toggle('show', t === 'paint');
-  $('locks').classList.toggle('show', LOCK_TOOLS.has(t));
-  hint(HINTS[t]); vlabel(); setHL([]); clearFx(); req(); hotSnap();
+  $('locks').classList.toggle('show', LOCK_TOOLS.has(t) || !!(EXT.tools[t] && EXT.tools[t].lock));
+  hint(HINTS[t] || (EXT.tools[t] && EXT.tools[t].hint) || ''); vlabel(); setHL([]); clearFx(); req(); hotSnap();
 }
 function cancelTool() {
+  const ex = EXT.tools[tool]; if (ex && ex.cancel) try { ex.cancel(); } catch (e) {}
   if (st && st.base) { model = JSON.parse(st.base); rebuild(); }
   st = null; clearFx(); chip(0, 0, ''); setLoupe(null); $('doneBtn').style.display = 'none';
-  if (HINTS[tool]) hint(HINTS[tool]); vlabel(); req();
+  if (HINTS[tool]) hint(HINTS[tool]); else if (EXT.tools[tool]) hint(EXT.tools[tool].hint || ''); vlabel(); req();
 }
 function vlabel(ph) {
   const k = st ? st.kind : lastOp ? lastOp.type : null;
-  const lb = {line: 'Comprimento', rect: 'Largura;Fundo', push: 'Distância', move: 'Distância', offset: 'Distância', tape: 'Distância'}[k] || 'Medida';
+  const lb = {line: 'Comprimento', rect: 'Largura;Fundo', push: 'Distância', move: 'Distância', offset: 'Distância', tape: 'Distância'}[k] || (EXT.tools[k] && EXT.tools[k].label) || 'Medida';
   $('vcbLb').textContent = lb; $('padLb').textContent = lb + ' — em metros, ou escreve cm / mm';
   $('vcbIn').placeholder = ph || '—';
 }
@@ -796,12 +803,18 @@ function tapeCommit(p, typedLen) {
 
 /* ---------- despacho ---------- */
 let lastHover = null;
+function inferAt(x, y, finger, anchor) {
+  if (lastHover && now() - lastHover.t < 120 && Math.hypot(lastHover.x - x, lastHover.y - y) < 10 && lastHover.inf && lastHover.anchorKey === String(anchor)) return lastHover.inf;
+  return infer(x, y, {anchor, finger});
+}
 function toolDown(x, y, finger) {
+  for (const h of EXT.downHooks) { try { if (h(tool, x, y, finger)) { if (st) { st.x0 = x; st.y0 = y; st.moved = false; } return; } } catch (e) { console.warn(e); } }
+  const ex = EXT.tools[tool];
+  if (ex) { ex.down(x, y, finger); if (st) { st.x0 = x; st.y0 = y; st.moved = false; } return; }
   let inf = null;
   const needInf = ['line', 'rect', 'move', 'tape'].includes(tool);
   if (needInf) {
-    if (lastHover && now() - lastHover.t < 120 && Math.hypot(lastHover.x - x, lastHover.y - y) < 10 && lastHover.inf) inf = lastHover.inf;
-    else inf = infer(x, y, {anchor: anchorOf(), finger});
+    inf = inferAt(x, y, finger, anchorOf());
   }
   if (tool === 'line') lineDown(inf);
   else if (tool === 'rect') rectDown(x, y, inf);
@@ -843,6 +856,7 @@ function guideAt(x, y) {
 }
 function anchorOf() {
   if (!st) return null;
+  if (EXT.tools[st.kind] && EXT.tools[st.kind].anchor) return EXT.tools[st.kind].anchor();
   if (st.kind === 'line') return st.last;
   if (st.kind === 'move') return st.from;
   if (st.kind === 'tape') return st.a;
@@ -850,10 +864,13 @@ function anchorOf() {
 }
 function toolMove(x, y, pressed, finger) {
   if (pressed && st && st.x0 != null && Math.hypot(x - st.x0, y - st.y0) > 10) st.moved = true;
+  for (const h of EXT.moveHooks) { try { if (h(tool, x, y, pressed, finger)) return; } catch (e) { console.warn(e); } }
+  const ex = EXT.tools[tool];
+  if (ex) { const inf = ex.wantsInfer ? infer(x, y, {anchor: anchorOf(), finger}) : null; if (!pressed) lastHover = {x, y, t: now(), inf, anchorKey: String(anchorOf())}; if (ex.move) ex.move(x, y, pressed, finger, inf); return; }
   const needInf = ['line', 'rect', 'move', 'tape'].includes(tool);
   let inf = null;
   if (needInf && !(tool === 'rect' && st)) inf = infer(x, y, {anchor: anchorOf(), finger});
-  if (!pressed) lastHover = {x, y, t: now(), inf};
+  if (!pressed) lastHover = {x, y, t: now(), inf, anchorKey: String(anchorOf())};
   if (tool === 'line') lineHover(x, y, inf);
   else if (tool === 'rect') rectHover(x, y, inf);
   else if (tool === 'push') pushHover(x, y);
@@ -870,6 +887,7 @@ function toolMove(x, y, pressed, finger) {
 }
 function toolUp(x, y) {
   if (!st || !st.moved) return;
+  if (EXT.tools[st.kind] && EXT.tools[st.kind].up) { EXT.tools[st.kind].up(x, y); return; }
   if (st.kind === 'rect') { if (Math.abs(st.du) > 1e-4 && Math.abs(st.dv) > 1e-4) rectCommit(st.du, st.dv); }
   else if (st.kind === 'push') { if (Math.abs(st.d) > 1e-6) pushCommit(st.d); else st.moved = false; }
   else if (st.kind === 'line' && st.cur) lineTo(st.cur.p, st.cur);
@@ -889,6 +907,8 @@ function applyValue(txt) {
   const nums = parseNums(txt.trim());
   if (!nums.length || nums.some(isNaN)) { toast('Escreve números, ex. 4;3 ou 2,7 ou 270cm'); return; }
   const a = nums[0], b = nums[1] ?? nums[0];
+  if (st && EXT.tools[st.kind] && EXT.tools[st.kind].value) { EXT.tools[st.kind].value(nums); return; }
+  if (!st && lastOp && EXT.tools[lastOp.type] && EXT.tools[lastOp.type].revalue) { EXT.tools[lastOp.type].revalue(nums, lastOp); return; }
   if (st) {
     if (st.kind === 'rect') { rectCommit(a * (Math.sign(st.du) || 1), b * (Math.sign(st.dv) || 1), true); return; }
     if (st.kind === 'push') { pushCommit(a * (Math.sign(st.d || st.raw || 1))); return; }
@@ -1114,7 +1134,7 @@ addEventListener('keydown', e => {
   if (k === 'arrowright') { setLock({u: AX[0].d, axis: 0}); return; }
   if (k === 'arrowleft') { setLock({u: AX[1].d, axis: 1}); return; }
   if (k === 'arrowup' || k === 'arrowdown') { setLock({u: AX[2].d, axis: 2}); return; }
-  const map = {l: 'line', r: 'rect', p: 'push', m: 'move', f: 'offset', t: 'tape', b: 'paint', e: 'erase'};
+  const map = Object.assign({l: 'line', r: 'rect', p: 'push', m: 'move', f: 'offset', t: 'tape', b: 'paint', e: 'erase'}, EXT.keys);
   if (map[k]) { setTool(map[k]); return; }
   if (k === 'delete' || k === 'backspace') {
     if (!sel.f.size && !sel.e.size) return; const base = snapJ();
@@ -1143,7 +1163,7 @@ function hotSnap() { try { window.claude?.hot?.snapshot(() => ({model, cam: {p: 
 function start(d) {
   d = d || {};
   let m = d.model;
-  if (!m) { try { const s = localStorage.getItem(KEY) || localStorage.getItem(KEY1); if (s) m = JSON.parse(s); } catch (e) {} }
+  if (!m) { try { const s = localStorage.getItem(KEY) || localStorage.getItem(KEY1) || localStorage.getItem(KEY0); if (s) m = JSON.parse(s); } catch (e) {} }
   model = K.migrate(m || K.create());
   if (d.cam) { camera.position.set(...d.cam.p); target.set(...d.cam.t); }
   if (d.fingerDraws) $('fingerBtn').click();
@@ -1151,6 +1171,18 @@ function start(d) {
   if (!d.cam) { const box = modelBox(); const s = box.getBoundingSphere(new THREE.Sphere()); target.copy(s.center); camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(Math.max(12, s.radius * 3))); }
   req(); hotSnap();
 }
+window.SkretchApp = {
+  EXT, K, THREE, scene, camera, target, COLORS, AX,
+  get model() { return model; }, set model(m) { model = m; },
+  get st() { return st; }, set st(v) { st = v; },
+  get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
+  get sel() { return sel; }, get lock() { return lock; },
+  snapJ, commit, rebuild, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
+  infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
+  fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
+  registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },
+  stage, cv, T3, A3
+};
 window.__casa = {
   get model() { return model; }, camera, target, get tool() { return tool; }, get state() { return st; },
   K, setTool, fit, setView, rebuild, infer, get lock() { return lock; }
