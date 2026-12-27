@@ -1,8 +1,8 @@
 apply plugin: 'com.android.application'
 
 // Versão: mantida por scripts/bump.mjs (não editar à mão).
-def skretchVersionCode = 301
-def skretchVersionName = "0.3.1"
+def skretchVersionCode = 302
+def skretchVersionName = "0.3.2"
 
 // Assinatura de release: android/keystore.properties (local, nunca no git)
 // ou variáveis de ambiente (GitHub Actions). Sem chave, o release fica assinado com a chave de debug.

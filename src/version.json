@@ -1,5 +1,5 @@
 {
-  "version": "0.3.1",
+  "version": "0.3.2",
   "minNative": "0.3.0",
-  "notes": "Novo visual «Estirador»: barras em vidro sobre o modelo, modo escuro cuidado, tablet e DeX numa só fila. Mais fluidez ao mover objetos, empurrar faces e colocar mobília. Histórico mais leve. Objetos de parede (aplique, quadro, espelho, armário superior) só se põem em paredes, à sua altura. Indicador de projeto guardado."
+  "notes": "Visual profissional: interface Normal ou Minimal e tema Claro, Escuro ou Automático. A caneta desenha e os dedos navegam, sem o botão «Dedo»; dois dedos deslocam e fazem zoom. Sensibilidade de toque, deslocar e zoom nas Definições, agora organizadas por secções. Objeto selecionado sempre à vista, com a caixa à medida certa."
 }
