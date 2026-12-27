@@ -218,7 +218,7 @@ function defGeom(id, def) {
 const instObjs = new Map(); // instId -> {c, mesh, ed, bh}
 function dropObjs(o) { instGroup.remove(o.mesh, o.ed); if (o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); } }
 function setObjT(o, T) {
-  for (const ob of [o.mesh, o.ed, o.bh]) { if (!ob) continue; ob.matrix.fromArray(T); ob.matrixWorld.copy(ob.matrix); ob.matrixWorldNeedsUpdate = true; }
+  for (const ob of [o.mesh, o.ed, o.bh]) { if (!ob) continue; ob.matrix.fromArray(T); if (ob.userData.local) ob.matrix.multiply(ob.userData.local); ob.matrixWorld.copy(ob.matrix); ob.matrixWorldNeedsUpdate = true; }
 }
 // mover/rodar um objeto na pré-visualização: só muda a matriz (sem rebuild)
 function setInstT(id, T) { const o = instObjs.get(id); if (o) { setObjT(o, T); A.req(); } }
@@ -239,7 +239,9 @@ function drawInsts(opts) {
       const want = selInst.has(it.id);
       if (want && !o.bh) {
         if (!c.bb) c.bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
-        const bh = new THREE.Box3Helper(c.bb, 0x1c64d1); bh.material.dispose(); bh.material = selBoxMat; bh.userData.own = true; bh.matrixAutoUpdate = false; bh.renderOrder = 6;
+        const bh = new THREE.Box3Helper(c.bb, 0x1c64d1); bh.material.dispose(); bh.material = selBoxMat; bh.userData.own = true; bh.matrixAutoUpdate = false;
+        // o Box3Helper é um cubo ±1: com a matriz manual tem de levar o centro e a meia-medida da caixa (senão desenhava um cubo de 2 m)
+        bh.userData.local = new THREE.Matrix4().compose(c.bb.getCenter(new THREE.Vector3()), new THREE.Quaternion(), c.bb.getSize(new THREE.Vector3()).multiplyScalar(0.5)); bh.renderOrder = 6;
         o.bh = bh; instGroup.add(bh);
       } else if (!want && o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); o.bh = null; }
       setObjT(o, it.T);
@@ -299,7 +301,7 @@ function instAngle(it) { let a = Math.round(Math.atan2(-it.T[2], it.T[0]) * 180 
 let popAt = null;  // ponto do mundo onde se ancora o popover (Minimal)
 function selBar() {
   const bar = $('instBar'); const ids = [...selInst].filter(id => instById(id));
-  if (!ids.length) { bar.style.display = 'none'; popAt = null; return; }
+  if (!ids.length) { bar.style.display = 'none'; popAt = null; shownSel = ''; return; }
   bar.style.display = 'flex';
   const it = instById(ids[0]), def = A.model.defs[it.def], one = ids.length === 1;
   $('instName').textContent = one ? (def ? def.name : 'Objeto') : ids.length + ' objetos';
@@ -325,7 +327,27 @@ function selBar() {
   bar.classList.toggle('multi', !one);
   popAt = A3(instCenterBase(it)); const bb = def && def.box; if (bb) popAt[1] += (bb[1][1] - bb[0][1]);
   placePop();
+  // Normal: ao selecionar um objeto novo que fica tapado pelo inspetor, a vista desliza para o mostrar por cima dele
+  const key = ids.join(',');
+  if (key !== shownSel) { shownSel = key; if (one && document.documentElement.dataset.ui !== 'minimal') keepAbove(bar, it, bb); }
 }
+let shownSel = '';
+function keepAbove(bar, it, bb) {
+  const c = A3(instCenterBase(it)); if (bb) c[1] += (bb[1][1] - bb[0][1]) / 2;
+  requestAnimationFrame(() => requestAnimationFrame(() => {   // depois de o inspetor aparecer e a vista se ajustar
+    const st = A.stage.getBoundingClientRect(), br = bar.getBoundingClientRect();
+    if (bar.style.display === 'none' || br.width < st.width * 0.6) return; // tablet: o inspetor fica de lado, não tapa
+    const top = st.top + 70, bottom = br.top - 40; if (bottom - top < 80) return;
+    const p0 = A.scr(c); if (!p0.ok || (p0.y >= top && p0.y <= bottom)) return;
+    // deslocamento numérico ao longo do «para cima» da câmara: mede quantos píxeis dá 1 unidade e corrige
+    const T = A.THREE, up = new T.Vector3().setFromMatrixColumn(A.camera.matrixWorld, 1), k = A.camera.position.distanceTo(A.target) * 0.01;
+    const mv = s => { const d = up.clone().multiplyScalar(s); A.camera.position.add(d); A.target.add(d); A.camera.updateMatrixWorld(); };
+    mv(k); const p1 = A.scr(c); mv(-k);
+    const ppu = (p1.y - p0.y) / k; if (!p1.ok || Math.abs(ppu) < 1e-6) return;
+    mv(((top + bottom) / 2 - p0.y) / ppu); A.req();
+  }));
+}
+
 // Minimal: o popover segue o objeto quando a vista se mexe
 function placePop() {
   const bar = $('instBar');
@@ -367,7 +389,7 @@ $('instEdit').onclick = () => {
   if (!item) { A.toast('Este objeto não tem medidas editáveis'); return; }
   openItem(item, def.params || {}, it.id);
 };
-$('instExplode').onclick = () => withSel(it => { if (K.explode) { K.explode(A.model, it.id); selInst.delete(it.id); } else A.toast('Ainda não disponível'); }, 'Desagrupado');
+$('instExplode').onclick = () => withSel(it => { if (K.explode) { K.explode(A.model, it.id); selInst.delete(it.id); } else A.toast('Ainda não disponível'); }, 'Separado: agora é geometria solta');
 $('instClose').onclick = () => { selInst.clear(); drawInsts(); A.req(); };
 $('instMove').onclick = () => { A.setTool('move'); A.toast('Toca no objeto e leva-o até ao destino'); };
 
