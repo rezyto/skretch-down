@@ -2,21 +2,46 @@
 # sempre que se envia uma tag vX.Y.Z (ver README: "Lançar uma versão nova").
 name: Release
 
+# Também corre quando a versão muda no main (o próprio GitHub cria a tag).
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['src/version.json', 'package.json', '.github/workflows/release.yml']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      skip: ${{ steps.v.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v$(node -p "require('./package.json').version")"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release $TAG já existe: nada a fazer."; echo "skip=true" >> "$GITHUB_OUTPUT"
+          else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+
   release:
+    needs: check
+    if: needs.check.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      REL_TAG: ${{ needs.check.outputs.tag }}
     steps:
       - name: Código
         uses: actions/checkout@v5
@@ -32,7 +57,7 @@ jobs:
 
       - name: A tag bate com a versão do package.json
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${REL_TAG#v}"
           PKG="$(node -p "require('./package.json').version")"
           echo "tag=$TAG package.json=$PKG"
           if [ "$TAG" != "$PKG" ]; then
@@ -148,6 +173,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" skretch-down.apk web.zip version.json \
+          VER="${REL_TAG#v}"
+          gh release create "$REL_TAG" skretch-down.apk web.zip version.json --target "$GITHUB_SHA" \
             --title "Skretch Down $VER" --notes-file release-notes.md --latest
