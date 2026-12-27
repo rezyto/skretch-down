@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "minNative": "0.3.0",
-  "notes": "Primeira versão instalável: app Android com atualização automática."
+  "notes": "Novo visual «Estirador»: barras em vidro sobre o modelo, modo escuro cuidado, tablet e DeX numa só fila. Mais fluidez ao mover objetos, empurrar faces e colocar mobília. Histórico mais leve. Objetos de parede (aplique, quadro, espelho, armário superior) só se põem em paredes, à sua altura. Indicador de projeto guardado."
 }

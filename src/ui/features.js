@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 
 /* ================= definições ================= */
 const SKEY = 'skretch.settings';
-const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: true, orbit: 1, snapAxes: true, snapPoints: true, theme: 'auto', units: 'm'};
+const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, theme: 'auto', units: 'm'};
 let S = Object.assign({}, DEF_SET);
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
 window.SkretchSettings = S;
@@ -29,7 +29,7 @@ const SET_FIELDS = [
   {k: 'snapAxes', label: 'Prender aos eixos', type: 'bool'},
   {k: 'snapPoints', label: 'Encaixar em pontos e arestas', type: 'bool'},
   {k: 'loupe', label: 'Lupa ao desenhar', type: 'bool'},
-  {k: 'haptics', label: 'Vibrar ao encaixar', type: 'bool'},
+  {k: 'haptics', label: 'Vibrar ao encaixar (precisa da app nova)', type: 'bool'},
   {k: 'orbit', label: 'Velocidade de rodar a vista', type: 'number', step: 0.1, min: 0.3, max: 3},
   {sec: 'Aspeto'},
   {k: 'theme', label: 'Tema', type: 'choice', choices: [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]}
