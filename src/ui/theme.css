@@ -109,6 +109,8 @@ header h1 .ttl{font-size:16px;font-weight:650;letter-spacing:-.015em;white-space
 header h1 small{font-size:12px;font-weight:500;color:var(--sd-ink-2);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   display:flex;align-items:center;gap:5px}
 header h1 small::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--sd-success);flex:none}
+header h1 small.err{color:var(--sd-danger)}
+header h1 small.err::before{background:var(--sd-danger)}
 .brand #menu{margin-left:-4px;color:var(--sd-ink-2)}
 .brand #menu::after{content:"";position:absolute;inset:0;border-radius:inherit}       /* a ilha toda abre o menu */
 .brand #menu:active{background:transparent;transform:none}

@@ -27,8 +27,11 @@ let saveWarned = 0;
 function save() {
   // definições de componentes sem instâncias não precisam de ir para o disco (o histórico guarda as suas próprias cópias)
   try { if (K.purgeDefs) K.purgeDefs(model); } catch (e) {}
-  try { localStorage.setItem(KEY, snapJ()); }
-  catch (e) { if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }
+  // o «Guardado» do topo mostra o estado real (antes ficava sempre verde, mesmo sem espaço para guardar)
+  const ss = document.querySelector('#top h1 small');
+  try { localStorage.setItem(KEY, snapJ()); if (ss && ss.classList.contains('err')) { ss.classList.remove('err'); ss.textContent = 'Guardado'; } }
+  catch (e) { if (ss && !ss.classList.contains('err')) { ss.classList.add('err'); ss.textContent = 'Não guardado'; }
+    if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }
   hotSnap();
 }
 // histórico limitado em passos e em memória (R-16): cada passo é uma cópia completa do JSON.
