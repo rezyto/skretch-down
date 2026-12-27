@@ -17,7 +17,7 @@ const fmt = m => { const x = Math.round(m * 1000) / 1000; return NF ? NF.format(
 const now = () => performance.now();
 
 /* ================= extensões ================= */
-const EXT = {tools: {}, onRebuild: [], downHooks: [], moveHooks: [], keys: {}};
+const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {}};
 
 /* ================= modelo e histórico ================= */
 let model = K.create();
@@ -77,9 +77,10 @@ const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.tra
 const frontMat = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const backMat = new THREE.MeshLambertMaterial({color: 0x9aaabb, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const edgeMat = new THREE.LineBasicMaterial({color: 0x1d1e20});
+const freeEdgeMat = new THREE.LineBasicMaterial({color: 0x1d1e20}); // arestas soltas (sem face): no tema escuro ficam claras para se verem no fundo
 const guideMat = new THREE.LineDashedMaterial({color: 0x6b6f76, dashSize: 0.15, gapSize: 0.1});
 const selEdgeMat = new THREE.LineBasicMaterial({color: 0x1c64d1, depthTest: false});
-let meshF = null, meshB = null, lines = null, guides = null, triFace = [];
+let meshF = null, meshB = null, lines = null, freeLines = null, guides = null, triFace = [];
 const ovMat = c => new THREE.MeshBasicMaterial({color: c, transparent: true, opacity: 0.28, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
 const hl = new THREE.Mesh(new THREE.BufferGeometry(), ovMat(0xe8590c));
 const selMesh = new THREE.Mesh(new THREE.BufferGeometry(), ovMat(0x1c64d1));
@@ -123,7 +124,7 @@ const colorCache = new Map();
 function rgbOf(hex) { let c = colorCache.get(hex); if (!c) { const t = new THREE.Color(hex); c = [t.r, t.g, t.b]; colorCache.set(hex, c); } return c; }
 // buffers novos a cada rebuild (de propósito: reescrever um buffer que a GPU ainda está a usar obriga a esperar por ela)
 function rebuild(opts) {
-  [meshF, meshB, lines, guides].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
+  [meshF, meshB, lines, freeLines, guides].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
   // 1.ª passagem: triângulos (da cache) e contagem; 2.ª: encher os Float32Array sem arrays intermédios
   const V = model.v, FT = new Array(model.f.length);
   let nt = 0;
@@ -144,15 +145,25 @@ function rebuild(opts) {
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   meshF = new THREE.Mesh(g, frontMat); meshB = new THREE.Mesh(g, backMat);
-  const seg = new Float32Array(model.e.length * 6);
-  for (let i = 0; i < model.e.length; i++) { const a = V[model.e[i][0]], b = V[model.e[i][1]], o = i * 6; seg[o] = a[0]; seg[o + 1] = a[1]; seg[o + 2] = a[2]; seg[o + 3] = b[0]; seg[o + 4] = b[1]; seg[o + 5] = b[2]; }
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(seg, 3));
+  // arestas de faces e arestas soltas em camadas separadas (cores diferentes no tema escuro)
+  const onFace = new Set();
+  for (let fi = 0; fi < model.f.length; fi++) { const f = model.f[fi]; const lp = L => { for (let j = 0; j < L.length; j++) { const a = L[j], b = L[(j + 1) % L.length]; onFace.add(a < b ? a * 1048576 + b : b * 1048576 + a); } }; lp(f.o); if (f.h) for (let j = 0; j < f.h.length; j++) lp(f.h[j]); }
+  const seg = new Float32Array(model.e.length * 6), segF = new Float32Array(model.e.length * 6);
+  let ns = 0, nf = 0;
+  for (let i = 0; i < model.e.length; i++) {
+    const ia = model.e[i][0], ib = model.e[i][1], a = V[ia], b = V[ib], free = !onFace.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia);
+    const S = free ? segF : seg, o = (free ? nf++ : ns++) * 6;
+    S[o] = a[0]; S[o + 1] = a[1]; S[o + 2] = a[2]; S[o + 3] = b[0]; S[o + 4] = b[1]; S[o + 5] = b[2];
+  }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(seg.subarray(0, ns * 6), 3));
   lines = new THREE.LineSegments(lg, edgeMat);
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(segF.subarray(0, nf * 6), 3));
+  freeLines = new THREE.LineSegments(fg, freeEdgeMat);
   const gs = [];
   (model.g || []).forEach(gd => { if (gd.d) { const p = gd.p, d = gd.d; gs.push(...add(p, mul(d, -200)), ...add(p, mul(d, 200))); } else { const p = gd.p, s = 0.15; gs.push(p[0] - s, p[1], p[2], p[0] + s, p[1], p[2], p[0], p[1] - s, p[2], p[0], p[1] + s, p[2], p[0], p[1], p[2] - s, p[0], p[1], p[2] + s); } });
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gs, 3));
   guides = new THREE.LineSegments(gg, guideMat); guides.computeLineDistances();
-  scene.add(meshF, meshB, lines, guides);
+  scene.add(meshF, meshB, lines, freeLines, guides);
   EXT.onRebuild.forEach(fn => { try { fn(opts || {}); } catch (e) { console.warn(e); } });
   drawSel();
   req();
@@ -191,6 +202,7 @@ function frame(t) {
     renderer.render(scene, camera);
     camera.clearViewOffset(); renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
   }
+  for (let i = 0; i < EXT.onFrame.length; i++) { try { EXT.onFrame[i](); } catch (e) { console.warn(e); } }
 }
 const ray = new THREE.Raycaster();
 // o retângulo do canvas lido no máximo 1 vez por frame (R-27): getBoundingClientRect força o layout
@@ -1363,16 +1375,19 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.key === 'Shift' && lock && lock.axis == null) setLock(null); });
 
-/* tema */
+/* tema: as cores da vista 3D vêm das variáveis --sd-3d-* do CSS (mudam com o tema e com a interface, sem recarregar) */
 function applyTheme() {
-  const t = document.documentElement.dataset.theme, dark = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  scene.background = new THREE.Color(dark ? 0x1b1e23 : 0xeef1f3);
-  grid.material.color && grid.material.color.set(dark ? 0x3a3f47 : 0xd0cbbf);
-  edgeMat.color.set(dark ? 0xe8e6e1 : 0x1d1e20);
+  const cs = getComputedStyle(document.documentElement), v = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
+  scene.background = new THREE.Color(v('--sd-3d-bg', '#f2f3f5'));
+  const g2 = new THREE.GridHelper(60, 60, new THREE.Color(v('--sd-3d-grid1', '#cfd4db')), new THREE.Color(v('--sd-3d-grid2', '#dfe2e7')));
+  grid.geometry.dispose(); grid.geometry = g2.geometry; grid.material.color.set(0xffffff);
+  edgeMat.color.set(v('--sd-3d-edge', '#1d1e20')); freeEdgeMat.color.set(v('--sd-3d-free', '#1d1e20'));
+  const acc = new THREE.Color(v('--sd-3d-sel', '#1a6fe0')); selEdgeMat.color.copy(acc); selMesh.material.color.copy(acc);
+  EXT.onTheme && EXT.onTheme.forEach(fn => { try { fn(v); } catch (e) {} });
   req();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-new MutationObserver(applyTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(applyTheme, 0));
+new MutationObserver(applyTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'data-ui']});
 
 /* ================= arranque ================= */
 function hotSnap() { try { window.claude?.hot?.snapshot(() => ({model, cam: {p: A3(camera.position), t: A3(target)}, tool})); } catch (e) {} }
@@ -1395,7 +1410,7 @@ function start(d) {
   req(); hotSnap();
 }
 window.SkretchApp = {
-  EXT, K, THREE, scene, camera, target, COLORS, AX,
+  EXT, K, THREE, scene, camera, target, COLORS, AX, setView, applyTheme, get planMode() { return planMode; },
   get model() { return model; }, set model(m) { model = m; },
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },

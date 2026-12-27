@@ -10,26 +10,47 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 
 /* ================= definições ================= */
 const SKEY = 'skretch.settings';
-const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, fingerDrawsWithPen: false, panSpeed: 1, zoomSpeed: 1, invertOrbit: false, invertWheel: false, tapSlop: 8, palmReject: true, dblTapFit: true, zoomToPoint: true, theme: 'auto', units: 'm'};
+const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, fingerDrawsWithPen: false, panSpeed: 1, zoomSpeed: 1, invertOrbit: false, invertWheel: false, tapSlop: 8, palmReject: true, dblTapFit: true, zoomToPoint: true, theme: 'auto', units: 'm',
+  ui: 'normal', density: 'normal', toolLabels: true};
 let S = Object.assign({}, DEF_SET);
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
 window.SkretchSettings = S;
-function saveSet() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} applyTheme(); }
-function applyTheme() { const r = document.documentElement; if (S.theme === 'auto') delete r.dataset.theme; else r.dataset.theme = S.theme; }
+function saveSet() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} applyTheme(); try { dispatchEvent(new CustomEvent('skretch:settings', {detail: S})); } catch (e) {} }
+// aspeto: tema (auto/claro/escuro), interface (normal/minimal), tamanho e nomes das ferramentas — tudo ao vivo, sem recarregar
+function applyTheme() {
+  const r = document.documentElement;
+  if (S.theme === 'light' || S.theme === 'dark') r.dataset.theme = S.theme; else delete r.dataset.theme;
+  r.dataset.ui = S.ui === 'minimal' ? 'minimal' : 'normal';
+  r.dataset.density = ['compact', 'large'].includes(S.density) ? S.density : 'normal';
+  r.dataset.labels = S.toolLabels === false ? 'off' : 'on';
+  const dark = S.theme === 'dark' || (S.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.content = dark ? '#141517' : '#ffffff';
+}
 applyTheme();
+/* Lista das definições (o ecrã é gerado a partir daqui).
+   Campos: k, label, type ('bool' | 'number' | 'range' | 'choice' | 'segmented' | 'info' | 'action'), group (secção),
+   note (texto pequeno por baixo), min/max/step, unit, choices [[valor, texto]…], fmt(v) para o valor mostrado.
+   Também se aceitam entradas antigas {sec: 'Nome'}, que mudam a secção das seguintes. */
+const SET_GROUPS = ['Aparência', 'Desenho', 'Paredes e rodapé', 'Toque e navegação', 'Projeto', 'Sobre'];
+const SEC_ALIAS = {'Aspeto': 'Aparência', 'Paredes': 'Paredes e rodapé', 'Rodapé': 'Paredes e rodapé', 'Navegação': 'Toque e navegação', 'Toque': 'Toque e navegação'};
 const SET_FIELDS = [
-  {sec: 'Paredes'},
-  {k: 'wallHeight', label: 'Altura das paredes (m)', type: 'number', step: 0.05, min: 0.5, max: 10},
-  {k: 'wallThickness', label: 'Espessura das paredes (m)', type: 'number', step: 0.01, min: 0.05, max: 1},
-  {k: 'wallAlign', label: 'Parede em relação à linha', type: 'choice', choices: [['center', 'Ao centro'], ['left', 'À esquerda'], ['right', 'À direita']]},
-  {sec: 'Rodapé'},
-  {k: 'skirtHeight', label: 'Altura do rodapé (m)', type: 'number', step: 0.01, min: 0.02, max: 0.3},
-  {k: 'skirtThickness', label: 'Espessura do rodapé (m)', type: 'number', step: 0.005, min: 0.005, max: 0.05},
+  {sec: 'Aparência'},
+  {k: 'ui', label: 'Interface', type: 'segmented', choices: [['normal', 'Normal'], ['minimal', 'Minimal']], note: 'Minimal: só o modelo e uma coluna de ferramentas, para quem já é experiente'},
+  {k: 'theme', label: 'Tema', type: 'segmented', choices: [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]},
+  {k: 'density', label: 'Tamanho dos ícones e texto', type: 'segmented', choices: [['compact', 'Compacto'], ['normal', 'Normal'], ['large', 'Grande']]},
+  {k: 'toolLabels', label: 'Mostrar nomes das ferramentas', type: 'bool'},
   {sec: 'Desenho'},
+  {k: 'units', label: 'Unidades', type: 'info', value: () => 'Metros', note: 'No teclado de medidas também podes escrever cm ou mm'},
   {k: 'snapAxes', label: 'Prender aos eixos', type: 'bool'},
   {k: 'snapPoints', label: 'Encaixar em pontos e arestas', type: 'bool'},
   {k: 'loupe', label: 'Lupa ao desenhar', type: 'bool'},
-  {k: 'haptics', label: 'Vibrar ao encaixar (precisa da app nova)', type: 'bool'},
+  {k: 'haptics', label: 'Vibrar ao encaixar', type: 'bool', note: 'Precisa da app nova'},
+  {sec: 'Paredes'},
+  {k: 'wallHeight', label: 'Altura das paredes', type: 'number', unit: 'm', step: 0.05, min: 0.5, max: 10},
+  {k: 'wallThickness', label: 'Espessura das paredes', type: 'number', unit: 'm', step: 0.01, min: 0.05, max: 1},
+  {k: 'wallAlign', label: 'Parede em relação à linha', type: 'segmented', choices: [['left', 'À esquerda'], ['center', 'Ao centro'], ['right', 'À direita']]},
+  {k: 'skirtHeight', label: 'Altura do rodapé', type: 'number', unit: 'm', step: 0.01, min: 0.02, max: 0.3},
+  {k: 'skirtThickness', label: 'Espessura do rodapé', type: 'number', unit: 'm', step: 0.005, min: 0.005, max: 0.05},
   {sec: 'Toque e navegação'},
   {k: 'orbit', label: 'Sensibilidade de rotação', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
   {k: 'panSpeed', label: 'Sensibilidade de deslocar', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
@@ -41,33 +62,96 @@ const SET_FIELDS = [
   {k: 'palmReject', label: 'Ignorar a palma da mão', type: 'bool'},
   {k: 'fingerDrawsWithPen', label: 'Desenhar com o dedo quando há caneta', type: 'bool'},
   {k: 'dblTapFit', label: 'Toque duplo para ver tudo', type: 'bool'},
-  {sec: 'Aspeto'},
-  {k: 'theme', label: 'Tema', type: 'choice', choices: [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]}
+  {sec: 'Projeto'},
+  {k: 'pNew', label: 'Novo projeto', type: 'action', run: () => { closeSet(); $('mNew').click(); }},
+  {k: 'pOpen', label: 'Abrir ficheiro de projeto', type: 'action', run: () => $('mFile').click()},
+  {k: 'pCopy', label: 'Copiar projeto (cópia de segurança)', type: 'action', run: () => $('mCopy').click()},
+  {k: 'pObj', label: 'Exportar modelo OBJ', type: 'action', run: () => $('mObj').click()},
+  {k: 'pMore', label: 'Mais opções do projeto', type: 'action', run: () => { closeSet(); $('menuSheet').classList.add('show'); }},
+  {sec: 'Sobre'},
+  {k: 'version', label: 'Versão', type: 'info', value: () => verText()},
+  {k: 'update', label: 'Verificar atualizações', type: 'action', run: checkUpdates},
+  {k: 'reset', label: 'Repor valores de origem', type: 'action', danger: true, run: () => {
+    const keep = {ui: S.ui, theme: S.theme}; Object.assign(S, DEF_SET, keep); saveSet(); buildSettings(); A.toast('Definições repostas'); }}
 ];
+let appVer = null;
+function verText() {
+  const P = window.SkretchPlatform || {};
+  const v = appVer || P.version || '—';
+  return v + (P.nativeVersion && P.nativeVersion !== v ? ' · app ' + P.nativeVersion : '');
+}
+function checkUpdates() {
+  const P = window.SkretchPlatform;
+  if (!P || !P.checkForUpdate) { A.toast('Atualizações indisponíveis aqui'); return; }
+  A.toast('A procurar atualizações…');
+  P.checkForUpdate({force: true}).then(r => {
+    const st = r && r.status;
+    if (st === 'current') A.toast('Tens a versão mais recente');
+    else if (st === 'web' || st === 'native') { /* o atualizador mostra a janela */ }
+    else if (st === 'skipped') A.toast('A última atualização falhou antes; tenta mais tarde');
+    else A.toast('Não consegui verificar (sem rede?)');
+  }).catch(() => A.toast('Não consegui verificar (sem rede?)'));
+}
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+function setFields() {
+  // agrupa por secção (campo group, ou {sec} antigo) e ordena as secções
+  const by = new Map(); let cur = 'Desenho';
+  SET_FIELDS.forEach(f => {
+    if (f.sec) { cur = SEC_ALIAS[f.sec] || f.sec; return; }
+    const g = SEC_ALIAS[f.group] || f.group || cur;
+    if (!by.has(g)) by.set(g, []); by.get(g).push(f);
+  });
+  const order = [...SET_GROUPS.filter(g => by.has(g)), ...[...by.keys()].filter(g => !SET_GROUPS.includes(g))];
+  return order.map(g => [g, by.get(g)]);
+}
+function numText(f, v) { return f.fmt ? f.fmt(v) : A.fmt(v).replace(/(,\d*?)0+$/, '$1').replace(/,$/, '') + (f.unit ? ' ' + f.unit : ''); }
+function setRow(f) {
+  const id = 'set_' + f.k, lab = el('span', 'sLab'); lab.append(el('span', 'sT', f.label)); if (f.note) lab.append(el('small', 'sN', f.note));
+  let row;
+  if (f.type === 'bool') {
+    row = el('label', 'setRow sBool'); const inp = el('input'); inp.type = 'checkbox'; inp.setAttribute('role', 'switch'); inp.id = id; inp.checked = !!S[f.k];
+    inp.onchange = () => { S[f.k] = inp.checked; saveSet(); }; row.append(lab, inp);
+  } else if (f.type === 'segmented') {
+    row = el('div', 'setRow sStack'); lab.id = id + '_l'; const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', lab.id); seg.id = id;
+    f.choices.forEach(([v, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = v; const on = String(S[f.k]) === String(v); b.setAttribute('aria-checked', on); if (on) b.classList.add('on');
+      b.onclick = () => { S[f.k] = v; saveSet(); seg.querySelectorAll('button').forEach(x => { const o = x === b; x.classList.toggle('on', o); x.setAttribute('aria-checked', o); }); }; seg.append(b); });
+    row.append(lab, seg);
+  } else if (f.type === 'range') {
+    row = el('div', 'setRow sStack sRange'); const top = el('div', 'sTop'); const out = el('output', 'sVal', numText(f, S[f.k] ?? f.min)); top.append(lab, out);
+    const inp = el('input'); inp.type = 'range'; inp.id = id; inp.min = f.min; inp.max = f.max; inp.step = f.step || 'any'; inp.value = S[f.k] ?? f.min; inp.setAttribute('aria-label', f.label);
+    const paint = () => inp.style.setProperty('--p', ((inp.value - f.min) / ((f.max - f.min) || 1) * 100) + '%'); paint();
+    inp.oninput = () => { out.textContent = numText(f, +inp.value); paint(); };
+    inp.onchange = () => { S[f.k] = +inp.value; saveSet(); };
+    row.append(top, inp);
+  } else if (f.type === 'choice') {
+    row = el('label', 'setRow'); const inp = el('select'); inp.id = id; f.choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; inp.append(o); }); inp.value = S[f.k];
+    inp.onchange = () => { S[f.k] = inp.value; saveSet(); }; row.append(lab, inp);
+  } else if (f.type === 'info') {
+    row = el('div', 'setRow sInfo'); row.id = id; row.append(lab, el('span', 'sVal', f.value ? f.value() : String(S[f.k] ?? '')));
+  } else if (f.type === 'action') {
+    row = el('button', 'setRow sAct' + (f.danger ? ' danger' : '')); row.type = 'button'; row.id = id; row.append(lab); row.onclick = () => f.run && f.run();
+  } else {
+    row = el('label', 'setRow sNum'); const box = el('span', 'numBox'); const inp = el('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.id = id;
+    if (f.step != null) inp.step = f.step; if (f.min != null) inp.min = f.min; if (f.max != null) inp.max = f.max; inp.value = S[f.k];
+    inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(v)) { S[f.k] = Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v)); inp.value = S[f.k]; saveSet(); } };
+    box.append(inp); if (f.unit) box.append(el('i', '', f.unit)); row.append(lab, box);
+  }
+  return row;
+}
 function buildSettings() {
   const box = $('setBody'); box.innerHTML = '';
-  SET_FIELDS.forEach(f => {
-    if (f.sec) { const h = document.createElement('h3'); h.textContent = f.sec; box.append(h); return; }
-    const row = document.createElement('label'); row.className = 'setRow';
-    const sp = document.createElement('span'); sp.textContent = f.label; row.append(sp);
-    let inp;
-    if (f.type === 'bool') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!S[f.k]; inp.onchange = () => { S[f.k] = inp.checked; saveSet(); }; }
-    else if (f.type === 'choice') { inp = document.createElement('select'); f.choices.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; inp.append(o); }); inp.value = S[f.k]; inp.onchange = () => { S[f.k] = inp.value; saveSet(); }; }
-    else if (f.type === 'range') {
-      inp = document.createElement('input'); inp.type = 'range'; inp.step = f.step; inp.min = f.min; inp.max = f.max; inp.value = S[f.k];
-      const out = document.createElement('output'); out.className = 'setVal'; const show = () => { out.textContent = f.fmt ? f.fmt(+inp.value) : inp.value; }; show();
-      const put = () => { S[f.k] = Math.min(f.max, Math.max(f.min, +inp.value)); show(); };
-      inp.oninput = put; inp.onchange = () => { put(); saveSet(); };
-      sp.append(' ', out);
-    }
-    else { inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = f.step; inp.min = f.min; inp.max = f.max; inp.value = S[f.k]; inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(v)) { S[f.k] = Math.min(f.max, Math.max(f.min, v)); inp.value = S[f.k]; saveSet(); } }; }
-    inp.id = 'set_' + f.k; row.append(inp); box.append(row);
+  setFields().forEach(([g, fs]) => {
+    const sec = el('section', 'setSec'); sec.append(el('h3', '', g));
+    const card = el('div', 'setCard'); fs.forEach(f => { try { card.append(setRow(f)); } catch (e) { console.warn(e); } });
+    sec.append(card); box.append(sec);
   });
-  const reset = document.createElement('button'); reset.className = 'row'; reset.textContent = 'Repor valores de origem';
-  reset.onclick = () => { S = Object.assign(S, DEF_SET); saveSet(); buildSettings(); A.toast('Definições repostas'); };
-  box.append(reset);
 }
-$('settingsBtn').onclick = () => { buildSettings(); $('setSheet').classList.add('show'); };
+function closeSet() { $('setSheet').classList.remove('show'); }
+$('settingsBtn').onclick = () => {
+  buildSettings(); $('setSheet').classList.add('show');
+  if (!appVer && location.protocol !== 'file:') fetch('version.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.version) { appVer = j.version; const r = $('set_version'); if (r) r.querySelector('.sVal').textContent = verText(); } }).catch(() => {});
+};
+$('setClose').onclick = closeSet;
 
 /* ================= componentes: desenho e escolha ================= */
 const instGroup = new THREE.Group(); scene.add(instGroup);
@@ -75,6 +159,8 @@ const defCache = new Map(); // defId -> {key, mesh geometry, edges geometry}
 const instFront = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const instEdge = new THREE.LineBasicMaterial({color: 0x2a2b2e, transparent: true, opacity: 0.55});
 const selBoxMat = new THREE.LineBasicMaterial({color: 0x1c64d1, depthTest: false});
+A.EXT.onTheme.push(v => selBoxMat.color.set(v('--sd-3d-sel', '#1a6fe0')));
+if (A.applyTheme) A.applyTheme();
 const selInst = new Set();
 function geoTris(geo) {
   const pos = [], nor = [], col = [], c = new THREE.Color();
@@ -206,14 +292,54 @@ function rotateInst(it, ang) {
   followHole(it, T0);
 }
 
-/* barra de ações para componentes selecionados */
+/* inspetor do objeto selecionado (#instBar): tabela de propriedades no modo Normal, popover junto ao objeto no Minimal */
+const f2 = x => A.fmt(Math.abs(x) < 5e-4 ? 0 : x).replace('-', '−');
+function instSize(it) { const def = A.model.defs[it.def], bb = (def && def.box) || [[0, 0, 0], [0, 0, 0]]; return [bb[1][0] - bb[0][0], bb[1][2] - bb[0][2], bb[1][1] - bb[0][1]]; }
+function instAngle(it) { let a = Math.round(Math.atan2(-it.T[2], it.T[0]) * 180 / Math.PI); if (a < 0) a += 360; return a % 360; }
+let popAt = null;  // ponto do mundo onde se ancora o popover (Minimal)
 function selBar() {
   const bar = $('instBar'); const ids = [...selInst].filter(id => instById(id));
-  if (!ids.length) { bar.style.display = 'none'; return; }
+  if (!ids.length) { bar.style.display = 'none'; popAt = null; return; }
   bar.style.display = 'flex';
-  const it = instById(ids[0]), def = A.model.defs[it.def];
-  $('instName').textContent = ids.length > 1 ? ids.length + ' objetos' : (def ? def.name : 'Objeto');
+  const it = instById(ids[0]), def = A.model.defs[it.def], one = ids.length === 1;
+  $('instName').textContent = one ? (def ? def.name : 'Objeto') : ids.length + ' objetos';
+  const sz = instSize(it);
+  $('instSub').textContent = one ? f2(sz[0]) + ' × ' + f2(sz[1]) + ' × ' + f2(sz[2]) + ' m' : 'Seleção múltipla';
+  const P = $('instProps'); P.innerHTML = '';
+  if (one) {
+    const row = (k, cells) => { const r = el('div', 'prow'); r.append(el('div', 'k', k)); const v = el('div', 'v'); cells.forEach(c => v.append(c)); r.append(v); P.append(r); };
+    const c3 = (b, val, cls) => { const c = el('div', 'c3'); const t = el('b', cls || '', b); c.append(t, el('span', '', val)); return c; };
+    row('Posição', [c3('X', f2(it.T[12]), 'ax-x'), c3('Y', f2(it.T[14]), 'ax-y'), c3('Z', f2(it.T[13]), 'ax-z')]);
+    row('Tamanho', [c3('L', f2(sz[0])), c3('P', f2(sz[1])), c3('A', f2(sz[2]))]);
+    const rb = el('button', 'pbtn'); rb.type = 'button'; rb.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-rotate"/></svg>+90°'; rb.setAttribute('aria-label', 'Rodar 90°'); rb.onclick = () => $('instRot').click();
+    const ang = el('div', 'c3 one'); ang.append(el('span', '', instAngle(it) + '°'));
+    row('Rotação', [ang, rb]);
+    const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
+    if (cp) {
+      const col = (def.params && def.params[cp.key]) || cp.default || '#999999';
+      const mb = el('button', 'pbtn wide'); mb.type = 'button'; const sw = el('i', 'sw'); sw.style.background = col;
+      mb.append(sw, el('span', '', cp.label || 'Cor'), el('span', 'chev', '›')); mb.onclick = () => $('instEdit').click();
+      row('Material', [mb]);
+    }
+  }
+  bar.classList.toggle('multi', !one);
+  popAt = A3(instCenterBase(it)); const bb = def && def.box; if (bb) popAt[1] += (bb[1][1] - bb[0][1]);
+  placePop();
 }
+// Minimal: o popover segue o objeto quando a vista se mexe
+function placePop() {
+  const bar = $('instBar');
+  if (document.documentElement.dataset.ui !== 'minimal' || !popAt || bar.style.display === 'none') { if (bar.style.left) { bar.style.left = bar.style.top = ''; } return; }
+  const sr = A.stage.getBoundingClientRect(), p = A.scr(popAt), w = bar.offsetWidth, h = bar.offsetHeight, m = 10;
+  let x = p.x - sr.left - w / 2, y = p.y - sr.top - h - 18, below = false;
+  if (!p.ok) { x = (sr.width - w) / 2; y = sr.height - h - 70; }
+  if (y < 70) { y = Math.min(sr.height - h - m, p.y - sr.top + 40); below = true; }
+  const tr = $('tools').getBoundingClientRect(), lo = tr.width && tr.right < sr.left + sr.width / 2 ? tr.right - sr.left + 8 : m;
+  x = Math.max(lo, Math.min(sr.width - w - m, x)); y = Math.max(m, y);
+  bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px'; bar.classList.toggle('below', below);
+  bar.style.setProperty('--ax', Math.round(Math.max(16, Math.min(w - 16, p.x - sr.left - x))) + 'px');
+}
+A.EXT.onFrame.push(placePop);
 function withSel(fn, msg) {
   const ids = [...selInst].filter(id => instById(id)); if (!ids.length) return;
   const base = A.snapJ(); holeWarn = null; ids.forEach(id => fn(instById(id))); A.lastOp = null; A.commit(base); A.rebuild();
@@ -243,6 +369,7 @@ $('instEdit').onclick = () => {
 };
 $('instExplode').onclick = () => withSel(it => { if (K.explode) { K.explode(A.model, it.id); selInst.delete(it.id); } else A.toast('Ainda não disponível'); }, 'Desagrupado');
 $('instClose').onclick = () => { selInst.clear(); drawInsts(); A.req(); };
+$('instMove').onclick = () => { A.setTool('move'); A.toast('Toca no objeto e leva-o até ao destino'); };
 
 /* ganchos: selecionar, apagar, mover e pintar componentes */
 A.EXT.downHooks.push((tool, x, y) => {
