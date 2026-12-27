@@ -11,7 +11,9 @@ const AX = [
   {name: 'azul', d: [0, 1, 0], c: 0x1c64d1}];
 const COLORS = ['#f4f1ea', '#d9c7a7', '#b5653b', '#8a8f96', '#4f6d7a', '#7a9a5c', '#2f3237', '#e9d8a6'];
 const STEPS = [0.01, 0.05, 0.1, 0.25, 0.5, 1];
-const fmt = m => (Math.round(m * 1000) / 1000).toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 3});
+// um só formatador (toLocaleString com opções cria um novo a cada chamada: lento a cada movimento da caneta)
+const NF = (() => { try { return new Intl.NumberFormat('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 3}); } catch (e) { return null; } })();
+const fmt = m => { const x = Math.round(m * 1000) / 1000; return NF ? NF.format(x) : x.toLocaleString('pt-PT', {minimumFractionDigits: 2, maximumFractionDigits: 3}); };
 const now = () => performance.now();
 
 /* ================= extensões ================= */
@@ -29,10 +31,28 @@ function save() {
   catch (e) { if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }
   hotSnap();
 }
-function commit(base) { undoStack.push(base); if (undoStack.length > 200) undoStack.shift(); redoStack = []; clearSel(); save(); updUndo(); }
+// histórico limitado em passos e em memória (R-16): cada passo é uma cópia completa do JSON.
+// O V8 guarda o JSON (texto latino) com 1 byte por carácter, por isso conta-se o comprimento do texto.
+const HIST_MAX = 200, HIST_BYTES = 30 * 1024 * 1024;
+const histBytes = S => { let n = 0; for (let i = 0; i < S.length; i++) n += S[i].length; return n; };
+// tira os passos mais antigos (do fundo da pilha) até caber; fica sempre pelo menos 1
+function trimHist(S) { let n = histBytes(S); while (S.length > 1 && (S.length > HIST_MAX || n > HIST_BYTES)) n -= S.shift().length; }
+function commit(base) { pendingPreview = null; undoStack.push(base); trimHist(undoStack); redoStack = []; clearSel(); save(); updUndo(); }
 function updUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
-function undo() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
-function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); model = JSON.parse(redoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
+function undo() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); trimHist(redoStack); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
+function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); trimHist(undoStack); model = JSON.parse(redoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
+
+// cópia de trabalho para as pré-visualizações (R-14): só a geometria solta é copiada a fundo;
+// definições, instâncias e meta são partilhadas (pushPull/moveVerts/tidy só mexem em v, e, f)
+function cloneGeom(m) {
+  const f = new Array(m.f.length);
+  for (let i = 0; i < m.f.length; i++) { const a = m.f[i], b = Object.assign({}, a); b.o = a.o.slice(); if (a.h) b.h = a.h.map(L => L.slice()); f[i] = b; }
+  return Object.assign({}, m, {v: m.v.map(p => p.slice()), e: m.e.map(e => e.slice()), f, g: (m.g || []).slice()});
+}
+// no máximo 1 atualização da pré-visualização por frame: os movimentos da caneta entre frames juntam-se
+let pendingPreview = null;
+function preview(fn) { pendingPreview = fn; req(); }
+function flushPreview() { const f = pendingPreview; pendingPreview = null; if (f) f(); }
 
 /* ================= cena ================= */
 const stage = $('stage');
@@ -67,47 +87,70 @@ const fx = new THREE.Group(); fx.renderOrder = 8; scene.add(fx); // linhas de in
 const snapPt = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), new THREE.PointsMaterial({color: 0x2f9e44, size: 13, sizeAttenuation: false, depthTest: false}));
 snapPt.renderOrder = 9; snapPt.visible = false; scene.add(snapPt);
 
+/* triangulação com cache por face (R-14): a chave são os índices e as coordenadas dos contornos,
+   por isso só se retriangulam as faces que mudaram. Os triângulos já vêm virados para a normal. */
+const triCache = new Map();
+function faceKey(f) {
+  let k = '';
+  const loop = L => { for (let j = 0; j < L.length; j++) { const i = L[j], p = model.v[i]; k += i + ':' + p[0] + ',' + p[1] + ',' + p[2] + ';'; } k += '|'; };
+  loop(f.o); if (f.h) for (let j = 0; j < f.h.length; j++) loop(f.h[j]);
+  return k;
+}
 function triangulate(f) {
+  const key = faceKey(f), hit = triCache.get(key);
+  if (hit) return hit;
   const n = K.faceNormal(model, f), {u, v} = K.basis(n);
   const p2 = i => { const p = model.v[i]; return new THREE.Vector2(dot(p, u), dot(p, v)); };
   const tris = THREE.ShapeUtils.triangulateShape(f.o.map(p2), (f.h || []).map(L => L.map(p2)));
   const all = [...f.o, ...(f.h || []).flat()];
-  return {n, tris: tris.map(t => t.map(k => all[k]))};
+  const out = {n, tris: tris.map(t => {
+    const tri = t.map(k => all[k]), a = model.v[tri[0]], b = model.v[tri[1]], cc = model.v[tri[2]];
+    return dot(cross(sub(b, a), sub(cc, a)), n) < 0 ? [tri[0], tri[2], tri[1]] : tri;
+  })};
+  if (triCache.size > 20000) triCache.clear();
+  triCache.set(key, out);
+  return out;
 }
 function faceGeom(fis) {
   const pos = [];
-  fis.forEach(fi => { const f = model.f[fi]; if (!f) return; try { triangulate(f).tris.forEach(t => t.forEach(i => pos.push(...model.v[i]))); } catch (e) {} });
+  fis.forEach(fi => { const f = model.f[fi]; if (!f) return; try { triangulate(f).tris.forEach(t => t.forEach(i => { const p = model.v[i]; pos.push(p[0], p[1], p[2]); })); } catch (e) {} });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
 }
-function rebuild() {
+const colorCache = new Map();
+function rgbOf(hex) { let c = colorCache.get(hex); if (!c) { const t = new THREE.Color(hex); c = [t.r, t.g, t.b]; colorCache.set(hex, c); } return c; }
+// buffers novos a cada rebuild (de propósito: reescrever um buffer que a GPU ainda está a usar obriga a esperar por ela)
+function rebuild(opts) {
   [meshF, meshB, lines, guides].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
-  const pos = [], nor = [], col = [], c = new THREE.Color();
-  triFace = [];
-  model.f.forEach((f, fi) => {
-    let t; try { t = triangulate(f); } catch (e) { return; }
-    c.set(f.c || COLORS[0]);
-    t.tris.forEach(tri => {
-      const a = model.v[tri[0]], b = model.v[tri[1]], cc = model.v[tri[2]];
-      const ord = dot(cross(sub(b, a), sub(cc, a)), t.n) < 0 ? [tri[0], tri[2], tri[1]] : tri;
-      ord.forEach(i => { pos.push(...model.v[i]); nor.push(...t.n); col.push(c.r, c.g, c.b); });
-      triFace.push(fi);
-    });
-  });
+  // 1.ª passagem: triângulos (da cache) e contagem; 2.ª: encher os Float32Array sem arrays intermédios
+  const V = model.v, FT = new Array(model.f.length);
+  let nt = 0;
+  for (let fi = 0; fi < model.f.length; fi++) { let t = null; try { t = triangulate(model.f[fi]); } catch (e) {} FT[fi] = t; if (t) nt += t.tris.length; }
+  const pos = new Float32Array(nt * 9), nor = new Float32Array(nt * 9), col = new Float32Array(nt * 9);
+  triFace = new Array(nt);
+  let k = 0, ti = 0;
+  for (let fi = 0; fi < FT.length; fi++) {
+    const t = FT[fi]; if (!t) continue;
+    const c = rgbOf(model.f[fi].c || COLORS[0]), n = t.n;
+    for (const tri of t.tris) {
+      for (let j = 0; j < 3; j++) { const p = V[tri[j]]; pos[k] = p[0]; pos[k + 1] = p[1]; pos[k + 2] = p[2]; nor[k] = n[0]; nor[k + 1] = n[1]; nor[k + 2] = n[2]; col[k] = c[0]; col[k + 1] = c[1]; col[k + 2] = c[2]; k += 3; }
+      triFace[ti++] = fi;
+    }
+  }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   meshF = new THREE.Mesh(g, frontMat); meshB = new THREE.Mesh(g, backMat);
-  const seg = [];
-  model.e.forEach(([a, b]) => seg.push(...model.v[a], ...model.v[b]));
-  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+  const seg = new Float32Array(model.e.length * 6);
+  for (let i = 0; i < model.e.length; i++) { const a = V[model.e[i][0]], b = V[model.e[i][1]], o = i * 6; seg[o] = a[0]; seg[o + 1] = a[1]; seg[o + 2] = a[2]; seg[o + 3] = b[0]; seg[o + 4] = b[1]; seg[o + 5] = b[2]; }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(seg, 3));
   lines = new THREE.LineSegments(lg, edgeMat);
   const gs = [];
   (model.g || []).forEach(gd => { if (gd.d) { const p = gd.p, d = gd.d; gs.push(...add(p, mul(d, -200)), ...add(p, mul(d, 200))); } else { const p = gd.p, s = 0.15; gs.push(p[0] - s, p[1], p[2], p[0] + s, p[1], p[2], p[0], p[1] - s, p[2], p[0], p[1] + s, p[2], p[0], p[1], p[2] - s, p[0], p[1], p[2] + s); } });
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gs, 3));
   guides = new THREE.LineSegments(gg, guideMat); guides.computeLineDistances();
   scene.add(meshF, meshB, lines, guides);
-  EXT.onRebuild.forEach(fn => { try { fn(); } catch (e) { console.warn(e); } });
+  EXT.onRebuild.forEach(fn => { try { fn(opts || {}); } catch (e) { console.warn(e); } });
   drawSel();
   req();
 }
@@ -115,7 +158,7 @@ function rebuild() {
 /* ================= câmara ================= */
 let W = 1, H = 1;
 function resize() {
-  W = stage.clientWidth; H = stage.clientHeight;
+  cvRect = stRect = null; W = stage.clientWidth; H = stage.clientHeight;
   renderer.setSize(W, H, false); camera.aspect = W / Math.max(1, H); camera.updateProjectionMatrix(); req();
 }
 const ro = new ResizeObserver(resize); ro.observe(stage);
@@ -128,6 +171,9 @@ function updCam() {
 let loupe = null, pendingFrame = false, anim = null, inertia = null;
 function req() { if (pendingFrame) return; pendingFrame = true; requestAnimationFrame(frame); }
 function frame(t) {
+  cvRect = stRect = null;
+  // a pré-visualização corre antes de pendingFrame = false: o req() do rebuild não pede outro frame (este já vai desenhar)
+  if (pendingPreview) { try { flushPreview(); } catch (e) { console.warn(e); } }
   pendingFrame = false;
   if (anim) { const k = Math.min(1, (t - anim.t0) / anim.dur), e = 1 - Math.pow(1 - k, 3); camera.position.lerpVectors(anim.p0, anim.p1, e); target.lerpVectors(anim.t0v, anim.t1v, e); if (k >= 1) anim = null; else req(); }
   if (inertia) { const dt = Math.min(40, t - (inertia.t || t)); inertia.t = t; orbit(inertia.vx * dt, inertia.vy * dt, inertia.P); const f = Math.exp(-dt / 180); inertia.vx *= f; inertia.vy *= f; if (Math.hypot(inertia.vx, inertia.vy) < 0.02) inertia = null; else req(); }
@@ -144,8 +190,11 @@ function frame(t) {
   }
 }
 const ray = new THREE.Raycaster();
+// o retângulo do canvas lido no máximo 1 vez por frame (R-27): getBoundingClientRect força o layout
+let cvRect = null;
+function cvr() { return cvRect || (cvRect = cv.getBoundingClientRect()); }
 function setRay(x, y) {
-  const r = cv.getBoundingClientRect();
+  const r = cvr();
   updCam();
   ray.setFromCamera({x: (x - r.left) / r.width * 2 - 1, y: -(y - r.top) / r.height * 2 + 1}, camera);
   return ray.ray;
@@ -229,8 +278,9 @@ function setPlan(on) {
 }
 
 /* ================= ecrã ================= */
+const _sv = new THREE.Vector3();
 function scr(p) {
-  const q = T3(p).project(camera), r = cv.getBoundingClientRect();
+  const q = _sv.set(p[0], p[1], p[2]).project(camera), r = cvr();
   return {x: r.left + (q.x + 1) / 2 * r.width, y: r.top + (1 - q.y) / 2 * r.height, z: q.z, ok: q.z < 1 && q.z > -1};
 }
 function pxPerM(p) {
@@ -402,9 +452,24 @@ function infer(x, y, o = {}) {
 
 /* ================= efeitos visuais ================= */
 function clearFx() { while (fx.children.length) { const c = fx.children.pop(); c.geometry.dispose(); } snapPt.visible = false; }
+// materiais das linhas de pré-visualização: 1 por cor e tipo, reutilizados (antes: 1 novo por linha e por movimento, nunca libertado)
+const fxMats = new Map();
+function fxMat(color, dashed) {
+  const key = color + (dashed ? 'd' : 's');
+  let mat = fxMats.get(key);
+  if (!mat) { mat = dashed ? new THREE.LineDashedMaterial({color, depthTest: false}) : new THREE.LineBasicMaterial({color, depthTest: false}); fxMats.set(key, mat); }
+  if (dashed) { mat.dashSize = camDist() * 0.012; mat.gapSize = camDist() * 0.01; }
+  return mat;
+}
+function setSnapPt(p, color) {
+  const a = snapPt.geometry.attributes.position; a.setXYZ(0, p[0], p[1], p[2]); a.needsUpdate = true; snapPt.geometry.computeBoundingSphere();
+  snapPt.material.color.set(color); snapPt.visible = true;
+}
 function fxLine(a, b, color, dashed, loop) {
-  const g = new THREE.BufferGeometry().setFromPoints((loop ? [...a] : [a, b]).map(T3));
-  const mat = dashed ? new THREE.LineDashedMaterial({color, dashSize: camDist() * 0.012, gapSize: camDist() * 0.01, depthTest: false}) : new THREE.LineBasicMaterial({color, depthTest: false});
+  const P = loop ? a : [a, b], arr = new Float32Array(P.length * 3);
+  for (let i = 0; i < P.length; i++) { arr[i * 3] = P[i][0]; arr[i * 3 + 1] = P[i][1]; arr[i * 3 + 2] = P[i][2]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const mat = fxMat(color, dashed);
   const l = loop ? new THREE.LineLoop(g, mat) : new THREE.Line(g, mat);
   if (dashed) l.computeLineDistances();
   l.renderOrder = 8; fx.add(l); return l;
@@ -412,7 +477,7 @@ function fxLine(a, b, color, dashed, loop) {
 function showInf(inf, A) {
   if (!inf) return;
   if (inf.type && TYPE_COL[inf.type] != null && inf.type !== 'ground' && inf.type !== 'axis' && inf.type !== 'lock') {
-    snapPt.geometry.setFromPoints([T3(inf.p)]); snapPt.material.color.set(TYPE_COL[inf.type]); snapPt.visible = true;
+    setSnapPt(inf.p, TYPE_COL[inf.type]);
   }
   if (A && inf.axis != null) fxLine(A, add(inf.p, mul(inf.u || AX[inf.axis].d, Math.sign(dot(sub(inf.p, A), inf.u || AX[inf.axis].d)) * camDist() * 0.15)), AX[inf.axis].c, true);
   if (inf.align) fxLine(inf.align.q, inf.p, AX[inf.align.axis].c, true);
@@ -428,13 +493,18 @@ function chipText(inf, extra) {
   }
   return parts.filter(Boolean).join(' · ');
 }
+// a etiqueta só é medida quando muda o n.º de letras ou aparece (ler offsetWidth depois de mudar o texto força um layout)
+let chipW = 0, chipH = 0, chipLen = -1, stRect = null;
 function chip(x, y, txt) {
-  const el = $('chip'), r = stage.getBoundingClientRect();
-  if (!txt) { el.style.display = 'none'; return; }
-  el.textContent = txt; el.style.display = 'block';
+  const el = $('chip');
+  if (!txt) { if (el.style.display !== 'none') el.style.display = 'none'; chipLen = -1; return; }
+  if (el.textContent !== txt) el.textContent = txt;
+  if (el.style.display !== 'block') { el.style.display = 'block'; chipLen = -1; }
+  if (txt.length !== chipLen) { chipW = el.offsetWidth; chipH = el.offsetHeight; chipLen = txt.length; }
+  const r = stRect || (stRect = stage.getBoundingClientRect());
   let lx = x - r.left + 22, ly = y - r.top + 22;
-  if (lx + el.offsetWidth > r.width - 6) lx = x - r.left - el.offsetWidth - 22;
-  if (ly + el.offsetHeight > r.height - 60) ly = y - r.top - el.offsetHeight - 22;
+  if (lx + chipW > r.width - 6) lx = x - r.left - chipW - 22;
+  if (ly + chipH > r.height - 60) ly = y - r.top - chipH - 22;
   el.style.left = lx + 'px'; el.style.top = ly + 'px';
 }
 function setLoupe(x, y) {
@@ -505,7 +575,8 @@ function setTool(t) {
 }
 function cancelTool() {
   const ex = EXT.tools[tool]; if (ex && ex.cancel) try { ex.cancel(); } catch (e) {}
-  if (st && st.base) { model = JSON.parse(st.base); rebuild(); }
+  pendingPreview = null;
+  if (st && st.base) { model = st.baseObj || JSON.parse(st.base); rebuild(); }
   st = null; clearFx(); chip(0, 0, ''); setLoupe(null); $('doneBtn').style.display = 'none';
   if (HINTS[tool]) hint(HINTS[tool]); else if (EXT.tools[tool]) hint(EXT.tools[tool].hint || ''); vlabel(); req();
 }
@@ -627,12 +698,15 @@ function pushDown(x, y, inf) {
   if (st) { pushCommit(st.d); return; }
   const h = hitFace(x, y); if (!h) return;
   const thr = K.throughTargets(model, h.fi);
-  st = {kind: 'push', base: snapJ(), baseV: model.v.map(p => p.slice()), fi: h.fi, p0: h.p, n: h.n, s0: lineParamFromRay(setRay(x, y), h.p, h.n), y0: y, x0: x, d: 0, thr};
+  st = {kind: 'push', base: snapJ(), baseObj: cloneGeom(model), baseV: model.v.map(p => p.slice()), fi: h.fi, p0: h.p, n: h.n, s0: lineParamFromRay(setRay(x, y), h.p, h.n), y0: y, x0: x, d: 0, thr};
   setHL([]); hint('Arrasta, toca para terminar, ou escreve a distância'); vlabel('ex. 2,7');
 }
+// a pré-visualização parte de uma cópia de trabalho da geometria (sem JSON.parse do modelo todo) e reconstrói
+// só a geometria solta: os objetos não mudam durante o push/pull
 function pushApply(d) {
-  model = JSON.parse(st.base); st.d = d;
-  const r = K.pushPull(model, st.fi, d); st.res = r; rebuild();
+  if (!st.baseObj) st.baseObj = JSON.parse(st.base);
+  model = cloneGeom(st.baseObj); st.d = d; st.ad = d;
+  const r = K.pushPull(model, st.fi, d); st.res = r; rebuild({geom: true});
 }
 function pushHover(x, y) {
   if (!st) { const h = hitFace(x, y); setHL(h ? [h.fi] : []); chip(x, y, ''); return; }
@@ -645,22 +719,23 @@ function pushHover(x, y) {
   let best = null;
   (st.baseV || JSON.parse(st.base).v).forEach(p => { const sp = scr(p); if (!sp.ok) return; const dd = Math.hypot(sp.x - x, sp.y - y); if (dd < 18 && (!best || dd < best.dd)) best = {p, dd}; });
   st.raw = d;
-  if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; snapPt.geometry.setFromPoints([T3(best.p)]); snapPt.material.color.set(0x2f9e44); snapPt.visible = true; }
+  if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; setSnapPt(best.p, 0x2f9e44); }
   else {
     const t = (st.thr || []).find(t => Math.abs(t.d - d) * ppm < 14);
     if (t) { d = t.d; tag = 'atravessa a parede'; }
     else d = roundTo(d, stepAt(st.p0));
   }
-  if (Math.abs(d - st.d) > 1e-9) pushApply(d);
+  if (Math.abs(d - st.d) > 1e-9) { st.d = d; const s0 = st; preview(() => { if (st === s0) pushApply(s0.d); }); }
   vlabel(fmt(d)); chip(x, y, fmt(d) + ' m' + (tag ? ' · ' + tag : ''));
   req();
 }
 function pushCommit(d) {
-  const s = st; if (Math.abs(d - s.d) > 1e-9 || !s.res) pushApply(d);
+  pendingPreview = null;
+  const s = st; if (s.ad == null || Math.abs(d - s.ad) > 1e-9 || !s.res) pushApply(d);
   st = null; chip(0, 0, ''); clearFx();
-  if (Math.abs(d) < 1e-6) { model = JSON.parse(s.base); rebuild(); hint(HINTS.push); vlabel(); return; }
+  if (Math.abs(d) < 1e-6) { model = s.baseObj || JSON.parse(s.base); rebuild(); hint(HINTS.push); vlabel(); return; }
   lastOp = {type: 'push', base: s.base, fi: s.fi, sign: Math.sign(d) || 1};
-  commit(s.base);
+  commit(s.base); rebuild();
   hint(s.res && s.res.through ? 'Abertura feita. Escreve outro valor para corrigir' : 'Feito. Escreve outro valor para corrigir, ou continua'); vlabel(fmt(d));
 }
 
@@ -673,7 +748,7 @@ function moveDown(x, y, inf) {
     if (pe && (!h || pe.d < 8)) sel.e.add(pe.ei); else if (h) sel.f.add(h.fi); else return;
     drawSel();
   }
-  st = {kind: 'move', phase: 'dest', base: snapJ(), from: inf.p, verts: selVerts(), delta: [0, 0, 0], x0: x, y0: y};
+  st = {kind: 'move', phase: 'dest', base: snapJ(), baseObj: cloneGeom(model), from: inf.p, verts: selVerts(), delta: [0, 0, 0], x0: x, y0: y};
   hint('Leva até ao destino e toca. Ou escreve a distância'); vlabel();
 }
 function moveHover(x, y, inf) {
@@ -682,14 +757,15 @@ function moveHover(x, y, inf) {
   if (!inf) return;
   showInf(inf, st.from);
   st.delta = sub(inf.p, st.from); st.cur = inf;
-  model = JSON.parse(st.base); K.moveVerts(model, st.verts, st.delta); rebuild();
+  const s0 = st; preview(() => { if (st !== s0) return; model = cloneGeom(s0.baseObj); K.moveVerts(model, s0.verts, s0.delta); rebuild({geom: true}); });
   fxLine(st.from, inf.p, 0xe8590c, true);
   vlabel(fmt(len(st.delta))); chip(x, y, fmt(len(st.delta)) + ' m' + (chipText(inf) ? ' · ' + chipText(inf) : ''));
   req();
 }
 function moveCommit(delta) {
+  pendingPreview = null;
   const s = st; st = null; clearFx(); chip(0, 0, '');
-  model = JSON.parse(s.base);
+  model = s.baseObj ? cloneGeom(s.baseObj) : JSON.parse(s.base);
   if (len(delta) < 1e-6) { rebuild(); hint(HINTS.move); return; }
   K.moveVerts(model, s.verts, delta);
   lastOp = {type: 'move', base: s.base, verts: s.verts, u: norm(delta)};
@@ -973,7 +1049,7 @@ function navReset() {
   else nav = null;
 }
 cv.addEventListener('pointerdown', e => {
-  inertia = null; anim = null;
+  inertia = null; anim = null; cvRect = stRect = null;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   if (e.pointerType === 'pen') penNear = now();
   // botão da caneta: bloquear direção
@@ -999,6 +1075,7 @@ cv.addEventListener('pointerdown', e => {
   if (st && (finger || e.pointerType === 'pen') && ['line', 'rect', 'move', 'tape', 'offset'].includes(tool)) setLoupe(e.clientX, e.clientY);
 });
 cv.addEventListener('pointermove', e => {
+  cvRect = stRect = null;
   if (e.pointerType === 'pen') penNear = now();
   const p = ptrs.get(e.pointerId);
   if (!p) { if (e.pointerType !== 'touch' && e.buttons === 0) toolMove(e.clientX, e.clientY, false, false); return; }
@@ -1075,7 +1152,7 @@ addEventListener('popstate', () => {
 });
 let backArmed = false;
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); } });
-cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; zoomAt(Math.exp(e.deltaY * 0.0015), pivotAt(e.clientX, e.clientY)); }, {passive: false});
+cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; cvRect = stRect = null; zoomAt(Math.exp(e.deltaY * 0.0015), pivotAt(e.clientX, e.clientY)); }, {passive: false});
 function doubleTap(x, y) {
   const h = hitFace(x, y);
   if (!h) { fit(); return; }
@@ -1208,7 +1285,7 @@ window.SkretchApp = {
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
   get sel() { return sel; }, get lock() { return lock; },
-  setLock, snapJ, commit, rebuild, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
+  setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },

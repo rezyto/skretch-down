@@ -102,30 +102,53 @@ function geoHash(geo) {
   return h;
 }
 function defGeom(id, def) {
-  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo);
   let c = defCache.get(id);
-  if (!c || c.key !== key) { if (c) { c.g.dispose(); c.e.dispose(); } c = {key, g: geoTris(def.geo), e: geoEdges(def.geo)}; defCache.set(id, c); }
+  // o mesmo objeto de definição que da última vez (nada o mudou): não é preciso calcular a impressão digital
+  if (c && c.def === def) return c;
+  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo);
+  if (!c || c.key !== key) { if (c) { c.g.dispose(); c.e.dispose(); } c = {key, g: geoTris(def.geo), e: geoEdges(def.geo), bb: null}; defCache.set(id, c); }
+  c.def = def;
   return c;
 }
-function drawInsts() {
-  while (instGroup.children.length) { const c = instGroup.children.pop(); if (c.userData.own && c.geometry) c.geometry.dispose(); }
-  const m = A.model; if (!m.inst) return;
-  m.inst.forEach(it => {
-    const def = m.defs && m.defs[it.def]; if (!def || !def.geo) return;
-    const c = defGeom(it.def, def), M = new THREE.Matrix4().fromArray(it.T);
-    const mesh = new THREE.Mesh(c.g, instFront); mesh.matrixAutoUpdate = false; mesh.matrix.copy(M); mesh.userData.inst = it.id;
-    const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false; ed.matrix.copy(M);
-    instGroup.add(mesh, ed);
-    if (selInst.has(it.id)) {
-      const bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
-      const bh = new THREE.Box3Helper(bb, 0x1c64d1); bh.material.dispose(); bh.material = selBoxMat; bh.userData.own = true; bh.matrixAutoUpdate = false; bh.matrix.copy(M); bh.renderOrder = 6; instGroup.add(bh);
-    }
-  });
-  // definições que já não existem no modelo: libertar a geometria da cache
-  if (defCache.size > 64) defCache.forEach((c, id) => { if (!m.defs || !m.defs[id]) { c.g.dispose(); c.e.dispose(); defCache.delete(id); } });
+/* objetos desenhados de forma incremental (R-14): cada instância guarda os seus Object3D e só se criam ou
+   apagam quando a instância aparece, desaparece ou muda de definição; o resto é copiar a matriz */
+const instObjs = new Map(); // instId -> {c, mesh, ed, bh}
+function dropObjs(o) { instGroup.remove(o.mesh, o.ed); if (o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); } }
+function setObjT(o, T) {
+  for (const ob of [o.mesh, o.ed, o.bh]) { if (!ob) continue; ob.matrix.fromArray(T); ob.matrixWorld.copy(ob.matrix); ob.matrixWorldNeedsUpdate = true; }
+}
+// mover/rodar um objeto na pré-visualização: só muda a matriz (sem rebuild)
+function setInstT(id, T) { const o = instObjs.get(id); if (o) { setObjT(o, T); A.req(); } }
+function drawInsts(opts) {
+  // pré-visualização da geometria solta (push/pull, mover vértices): os objetos não mudaram
+  if (!(opts && opts.geom)) {
+    const m = A.model, seen = new Set();
+    (m.inst || []).forEach(it => {
+      const def = m.defs && m.defs[it.def]; if (!def || !def.geo) return;
+      const c = defGeom(it.def, def);
+      let o = instObjs.get(it.id);
+      if (o && o.c !== c) { dropObjs(o); o = null; }
+      if (!o) {
+        const mesh = new THREE.Mesh(c.g, instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id;
+        const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false;
+        o = {c, mesh, ed, bh: null}; instGroup.add(mesh, ed); instObjs.set(it.id, o);
+      }
+      const want = selInst.has(it.id);
+      if (want && !o.bh) {
+        if (!c.bb) c.bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
+        const bh = new THREE.Box3Helper(c.bb, 0x1c64d1); bh.material.dispose(); bh.material = selBoxMat; bh.userData.own = true; bh.matrixAutoUpdate = false; bh.renderOrder = 6;
+        o.bh = bh; instGroup.add(bh);
+      } else if (!want && o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); o.bh = null; }
+      setObjT(o, it.T);
+      seen.add(it.id);
+    });
+    instObjs.forEach((o, id) => { if (!seen.has(id)) { dropObjs(o); instObjs.delete(id); } });
+    // definições que já não existem no modelo: libertar a geometria da cache
+    if (defCache.size > 64) defCache.forEach((c, id) => { if (!m.defs || !m.defs[id]) { c.g.dispose(); c.e.dispose(); defCache.delete(id); } });
+    selBar();
+  }
   // faces com material (chão): camada com textura
   drawMaterials();
-  selBar();
 }
 A.EXT.onRebuild.push(drawInsts);
 const ray = new THREE.Raycaster();
@@ -202,7 +225,7 @@ $('instEdit').onclick = () => {
   openItem(item, def.params || {}, it.id);
 };
 $('instExplode').onclick = () => withSel(it => { if (K.explode) { K.explode(A.model, it.id); selInst.delete(it.id); } else A.toast('Ainda não disponível'); }, 'Desagrupado');
-$('instClose').onclick = () => { selInst.clear(); A.rebuild(); };
+$('instClose').onclick = () => { selInst.clear(); drawInsts(); A.req(); };
 
 /* ganchos: selecionar, apagar, mover e pintar componentes */
 A.EXT.downHooks.push((tool, x, y) => {
@@ -217,6 +240,7 @@ A.EXT.downHooks.push((tool, x, y) => {
   if (tool === 'paint') { const base = A.snapJ(); const def = A.model.defs[it.def]; it.c = $('palette').querySelector('.on') ? $('palette').querySelector('.on').style.background : null; A.lastOp = null; A.commit(base); A.rebuild(); return true; }
   if (tool === 'move') {
     const inf = A.inferAt(x, y, false, null);
+    // durante o arrasto muda-se o T no próprio modelo e só a matriz do objeto; base serve para cancelar e para o histórico
     A.st = {kind: 'moveInst', base: A.snapJ(), id: it.id, T0: it.T.slice(), from: inf ? inf.p : pi.p, delta: [0, 0, 0]};
     A.hint('Leva até ao destino e toca. Ou escreve a distância'); A.vlabel();
     return true;
@@ -224,15 +248,16 @@ A.EXT.downHooks.push((tool, x, y) => {
   return false;
 });
 function moveInstApply(delta) {
-  const s = A.st; A.model = JSON.parse(s.base); const it = instById(s.id); if (!it) return;
-  it.T = new THREE.Matrix4().makeTranslation(delta[0], delta[1], delta[2]).multiply(M4(s.T0)).toArray();
-  s.delta = delta; A.rebuild();
+  const s = A.st, it = instById(s.id); if (!it) return;
+  // T0 com a translação somada (a rotação não muda): sem matrizes novas nem JSON.parse
+  const T = s.T0.slice(); T[12] += delta[0]; T[13] += delta[1]; T[14] += delta[2];
+  it.T = T; s.delta = delta; setInstT(s.id, T);
 }
 function moveInstCommit(delta) {
   const s = A.st; if (!s) return;
   if (delta) moveInstApply(delta);
   A.st = null; A.clearFx(); A.chip(0, 0, '');
-  if (len(s.delta) < 1e-6) { A.model = JSON.parse(s.base); A.rebuild(); return; }
+  if (len(s.delta) < 1e-6) { const it = instById(s.id); if (it) { it.T = s.T0.slice(); setInstT(s.id, it.T); } return; }
   const it = instById(s.id); if (it && K.moveInst) K.moveInst(A.model, s.id, it.T);
   // durante o arrasto o vão fica onde estava; só aqui se fecha o antigo e se abre o novo
   holeWarn = null; if (it) followHole(it, s.T0);
@@ -427,12 +452,19 @@ function defForCur(built) {
   for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.gen === curItem.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.cut || null) === JSON.stringify(built.cut || null)) return id; }
   return K.defFromGeo(m, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
 }
-function placementAt(x, y, built) {
-  const box = built.box || null;
-  const g = built.geo, bb = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+// caixa da geometria do objeto, calculada 1 vez por objeto construído (antes: a cada movimento da caneta)
+const builtBoxes = new WeakMap();
+function builtBox(built) {
+  let bb = builtBoxes.get(built);
+  if (bb) return bb;
+  const g = built.geo; bb = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   g.v.forEach(p => { for (let k = 0; k < 3; k++) { bb[0][k] = Math.min(bb[0][k], p[k]); bb[1][k] = Math.max(bb[1][k], p[k]); } });
+  builtBoxes.set(built, bb);
+  return bb;
+}
+function placementAt(x, y, built) {
+  const bb = builtBox(built);
   const depth = bb[1][2] - bb[0][2];
-  const wallItem = !!built.cut || ['janelas', 'portas'].includes(curItem.cat) || curItem.wall;
   const h = A.hitFace(x, y);
   let pos, ang = ghostRot, onWall = null;
   if (h && Math.abs(h.n[1]) < 0.2) {
