@@ -1086,6 +1086,7 @@ const PEN_KEY = 'skretch.penSeen', PALM_MS = 300, TAP_TOOLS = new Set(['select',
 const tapSlop = () => Math.max(2, +gset('tapSlop', 8) || 8), dblFit = () => !!gset('dblTapFit', true);
 let penSeen = false; try { penSeen = localStorage.getItem(PEN_KEY) === '1'; } catch (e) {}
 let nav = null, toolPtr = null, penNear = 0, penDown = null, lastTap = null, multi = null, fingerSnap = null, twoTapTimer = null, twoTapArmed = false;
+let tapUndone = false, twoTapPre = false; // só dedos: o 1.º dedo do 2.º toque já fez o desfazer pendente (se virar toque duplo com 2 dedos, refaz-se e vê tudo)
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function touches() { return [...ptrs.values()].filter(p => p.nav); }
 function fingersDraw() { return !penSeen || !!(window.SkretchSettings && window.SkretchSettings.fingerDrawsWithPen); }
@@ -1115,6 +1116,13 @@ function dropTouches() {
   for (const [id, p] of [...ptrs]) if (p.type === 'touch') { if (id === toolPtr) { if (!p.pend) cancelFingerOp(); toolPtr = null; fingerSnap = null; } ptrs.delete(id); }
   if (![...ptrs.values()].some(p => p.type === 'mouse')) nav = null; multi = null;
 }
+// toque com 2 dedos à espera de um 2.º toque (ver tudo): se outra coisa começar entretanto, desfaz já, antes dela
+function flushTwoTap() {
+  const pend = !!twoTapTimer || twoTapArmed;
+  if (twoTapTimer) { clearTimeout(twoTapTimer); twoTapTimer = null; }
+  twoTapArmed = false; tapUndone = false; twoTapPre = false;
+  if (pend) undo();
+}
 function startMulti(n, t, moved) {
   if (!multi || now() - multi.t > 300) multi = {t, n, moved: !!moved, max: n}; else { multi.n = n; multi.max = Math.max(multi.max, n); multi.moved = multi.moved || !!moved; }
 }
@@ -1126,7 +1134,7 @@ cv.addEventListener('pointerdown', e => {
     notePen();
     // botão da caneta: bloquear direção
     if (e.button === 2) { toggleLockCurrent(); return; }
-    penDown = e.pointerId; dropTouches(); setLoupe(null);
+    flushTwoTap(); penDown = e.pointerId; dropTouches(); setLoupe(null);
   }
   if (type === 'touch') {
     const palm = gset('palmReject', true) && ((e.width > 35 || e.height > 35) || penDown != null || now() - penNear < PALM_MS);
@@ -1145,13 +1153,15 @@ cv.addEventListener('pointerdown', e => {
     if (!fingersDraw() || fingers.length > 0 || (multi && now() - multi.t < 300 && multi.n > 0)) {
       // dedo de navegação; um dedo que estivesse a usar a ferramenta passa também a navegar
       let t0 = t, moved = false;
+      if (tapUndone) { tapUndone = false; twoTapArmed = true; twoTapPre = true; }
       for (const [id, p] of fingers) if (!p.nav) { moved = moved || Math.hypot(p.x - p.x0, p.y - p.y0) >= tapSlop() || !!(st && st.moved); fingerToNav(p, id); t0 = Math.min(t0, p.t); }
       ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: true, btn: e.button, type, t});
       startMulti(touches().length, t0, moved);
       navReset();
       return;
     }
-    // só dedos: o 1.º dedo usa a ferramenta
+    // só dedos: o 1.º dedo usa a ferramenta (um desfazer pendente do toque com 2 dedos acontece antes da operação)
+    if (twoTapArmed) { flushTwoTap(); tapUndone = true; }
     const pend = TAP_TOOLS.has(tool) && !st;
     ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: false, pend, btn: e.button, type, t});
     toolPtr = e.pointerId;
@@ -1162,6 +1172,7 @@ cv.addEventListener('pointerdown', e => {
     return;
   }
   // caneta ou botão esquerdo do rato
+  if (type === 'mouse') flushTwoTap();
   ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: false, btn: e.button, type, t});
   toolPtr = e.pointerId; fingerSnap = null;
   toolDown(x, y, false);
@@ -1185,8 +1196,11 @@ cv.addEventListener('pointermove', e => {
         if (nav.x0 != null && Math.hypot(x - nav.x0, y - nav.y0) < tapSlop()) { p.x = x; p.y = y; return; }
         nav.started = true; nav.P = nav.mode === 'orbit' ? pivotAt(nav.x0, nav.y0, true) : pivotAt(nav.x0, nav.y0); nav.x = x; nav.y = y; if (multi) multi.moved = true;
       }
-      const dx = x - nav.x, dy = y - nav.y, t = now(), dt = Math.max(1, t - nav.lt);
-      if (nav.mode === 'orbit') { orbit(dx, dy, nav.P); nav.v = [nav.v[0] * 0.7 + 0.3 * dx / dt, nav.v[1] * 0.7 + 0.3 * dy / dt]; }
+      const dx = x - nav.x, dy = y - nav.y, t = now(), dt = Math.max(8, t - nav.lt); // eventos que chegam em rajada (frame lento) não dão um «fling» enorme
+      if (nav.mode === 'orbit') {
+        orbit(dx, dy, nav.P); nav.v = [nav.v[0] * 0.7 + 0.3 * dx / dt, nav.v[1] * 0.7 + 0.3 * dy / dt];
+        const sp = Math.hypot(nav.v[0], nav.v[1]); if (sp > 3) nav.v = [nav.v[0] * 3 / sp, nav.v[1] * 3 / sp];
+      }
       else panK(nav.x, nav.y, x, y, nav.P);
       nav.x = x; nav.y = y; nav.lt = t;
     }
@@ -1222,7 +1236,7 @@ function endPtr(e) {
   if (!p) return;
   if (p.pend) {
     // toque com ferramenta de toque (só dedos): agir no ponto tocado
-    toolPtr = null; fingerSnap = null;
+    toolPtr = null; fingerSnap = null; tapUndone = false;
     const x = p.x0, y = p.y0, dbl = lastTap && now() - lastTap.t < 320 && Math.hypot(lastTap.x - x, lastTap.y - y) < 30;
     if (tool === 'select' && dbl && dblFit() && emptyAt(x, y)) { lastTap = null; fit(); return; }
     toolDown(x, y, true); toolUp(x, y);
@@ -1232,16 +1246,16 @@ function endPtr(e) {
   if (p.nav) {
     const wasNav = nav;
     if (e.pointerType === 'touch' && multi && touches().length === 0) {
-      const dt = now() - multi.t, tap = !multi.moved && dt < 300, armed = twoTapArmed; twoTapArmed = false;
+      const dt = now() - multi.t, tap = !multi.moved && dt < 300, armed = twoTapArmed, armedUndone = twoTapPre; twoTapArmed = false; twoTapPre = false;
       if (tap && multi.max === 2) {
         multi = null; nav = null;
-        if (armed) { fit(); return; } // toque duplo com dois dedos: ver tudo
+        if (armed) { if (armedUndone) redo(); fit(); return; } // toque duplo com dois dedos: ver tudo (anula o desfazer já feito)
         if (!dblFit()) { undo(); return; } // sem toque duplo, desfaz já (sem esperar)
         // toque com dois dedos: desfaz, mas espera um instante por um segundo toque (= ver tudo)
         twoTapTimer = setTimeout(() => { twoTapTimer = null; twoTapArmed = false; undo(); }, 300);
         return;
       }
-      if (armed) undo();
+      if (armed && !armedUndone) undo();
       if (tap) {
         if (multi.max >= 3) { redo(); multi = null; nav = null; return; }
         if (multi.max === 1 && wasNav && !wasNav.started) {
@@ -1257,7 +1271,7 @@ function endPtr(e) {
     else if (e.pointerType === 'mouse') nav = null; else navReset();
     return;
   }
-  if (e.pointerId === toolPtr) { toolPtr = null; fingerSnap = null; setLoupe(null); toolUp(e.clientX, e.clientY); }
+  if (e.pointerId === toolPtr) { toolPtr = null; fingerSnap = null; tapUndone = false; setLoupe(null); toolUp(e.clientX, e.clientY); }
 }
 cv.addEventListener('pointerup', endPtr);
 cv.addEventListener('pointercancel', e => {
@@ -1265,6 +1279,8 @@ cv.addEventListener('pointercancel', e => {
   const p = ptrs.get(e.pointerId);
   if (e.pointerId === penDown) { penDown = null; penNear = now(); }
   if (p && p.pend) { ptrs.delete(e.pointerId); toolPtr = null; return; }
+  // um gesto cancelado pelo sistema nunca conta como toque (não desfaz/refaz/ver tudo) nem deixa inércia
+  if (p && p.nav) { if (multi) multi.moved = true; if (nav) nav.v = [0, 0]; }
   if (p && !p.nav && e.pointerId === toolPtr) {
     ptrs.delete(e.pointerId); toolPtr = null; setLoupe(null);
     if (p.type === 'touch') cancelFingerOp(); else if (st && st.moved) cancelTool();
@@ -1380,7 +1396,7 @@ function applyTheme() {
   const cs = getComputedStyle(document.documentElement), v = (k, d) => (cs.getPropertyValue(k) || '').trim() || d;
   scene.background = new THREE.Color(v('--sd-3d-bg', '#f2f3f5'));
   const g2 = new THREE.GridHelper(60, 60, new THREE.Color(v('--sd-3d-grid1', '#cfd4db')), new THREE.Color(v('--sd-3d-grid2', '#dfe2e7')));
-  grid.geometry.dispose(); grid.geometry = g2.geometry; grid.material.color.set(0xffffff);
+  grid.geometry.dispose(); grid.geometry = g2.geometry; g2.material.dispose(); grid.material.color.set(0xffffff);
   edgeMat.color.set(v('--sd-3d-edge', '#1d1e20')); freeEdgeMat.color.set(v('--sd-3d-free', '#1d1e20'));
   const acc = new THREE.Color(v('--sd-3d-sel', '#1a6fe0')); selEdgeMat.color.copy(acc); selMesh.material.color.copy(acc);
   EXT.onTheme && EXT.onTheme.forEach(fn => { try { fn(v); } catch (e) {} });

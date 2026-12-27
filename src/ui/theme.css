@@ -195,7 +195,6 @@ header h1 small.err::before{background:var(--sd-danger)}
 .fb:active{background:var(--sd-press)}
 #planBadge.fb{background:var(--sd-acc-bg);border-color:var(--sd-acc-line);color:var(--sd-acc-ink);font-weight:600}
 #leftBtns{position:absolute;z-index:3;left:max(10px,var(--safe-l));bottom:calc(var(--under) + 10px);display:flex;gap:8px}
-#fingerBtn{display:none!important}
 #doneBtn{display:none;background:var(--sd-acc-solid);border-color:transparent;color:var(--sd-on-acc);font-weight:600;padding:0 16px 0 12px}
 #doneBtn:active{filter:brightness(.92);background:var(--sd-acc-solid)}
 
