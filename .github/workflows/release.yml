@@ -100,8 +100,6 @@ jobs:
           java-version: '21'
           cache: gradle
 
-      - name: Android SDK
-
       - name: Capacitor sync
         run: npx cap sync android
 
