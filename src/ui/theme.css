@@ -211,7 +211,7 @@ header h1 small.err::before{background:var(--sd-danger)}
 /* ---------------------------------------------------------------- tiras no fundo do modelo: cores, materiais, colocar */
 #palette,#matBar,#placeBar{position:absolute;z-index:4;left:0;right:0;bottom:var(--under);display:none;background:var(--sd-ov);border-top:1px solid var(--sd-line);
   padding:8px max(10px,var(--safe-r)) 8px max(10px,var(--safe-l))}
-#palette.show{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#palette.show{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding-left:6px;padding-right:6px}
 #palette button{width:44px;height:44px;border-radius:var(--r);border:1px solid rgba(0,0,0,.14);cursor:pointer;padding:0}
 #palette button.on{outline:2px solid var(--sd-acc);outline-offset:2px}
 #matBar{gap:4px;overflow-x:auto;scrollbar-width:none}
