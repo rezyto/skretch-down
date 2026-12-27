@@ -477,10 +477,22 @@ function fxLine(a, b, color, dashed, loop) {
 function showInf(inf, A) {
   if (!inf) return;
   if (inf.type && TYPE_COL[inf.type] != null && inf.type !== 'ground' && inf.type !== 'axis' && inf.type !== 'lock') {
-    setSnapPt(inf.p, TYPE_COL[inf.type]);
-  }
+    setSnapPt(inf.p, TYPE_COL[inf.type]); buzz(inf);
+  } else lastBuzz = null;
   if (A && inf.axis != null) fxLine(A, add(inf.p, mul(inf.u || AX[inf.axis].d, Math.sign(dot(sub(inf.p, A), inf.u || AX[inf.axis].d)) * camDist() * 0.15)), AX[inf.axis].c, true);
   if (inf.align) fxLine(inf.align.q, inf.p, AX[inf.align.axis].c, true);
+}
+/* vibrar ao encaixar (Definições → «Vibrar ao encaixar»): 1 toque curto (8 ms) quando o encaixe muda de ponto.
+   No Android o WebView só vibra se a app tiver a permissão VIBRATE; sem ela navigator.vibrate não faz nada */
+let lastBuzz = null;
+function buzz(inf) {
+  const SS = window.SkretchSettings || {};
+  if (!SS.haptics || !navigator.vibrate) return;
+  if (toolPtr == null && !st) return;   // só com um gesto ou uma operação a decorrer (não ao pairar a caneta à toa)
+  const k = inf.type + ':' + inf.p.map(x => Math.round(x * 1000)).join(',');
+  if (k === lastBuzz) return;
+  lastBuzz = k;
+  try { navigator.vibrate(8); } catch (e) {}
 }
 function chipText(inf, extra) {
   const parts = [];
@@ -719,7 +731,7 @@ function pushHover(x, y) {
   let best = null;
   (st.baseV || JSON.parse(st.base).v).forEach(p => { const sp = scr(p); if (!sp.ok) return; const dd = Math.hypot(sp.x - x, sp.y - y); if (dd < 18 && (!best || dd < best.dd)) best = {p, dd}; });
   st.raw = d;
-  if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; setSnapPt(best.p, 0x2f9e44); }
+  if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; setSnapPt(best.p, 0x2f9e44); buzz({type: 'end', p: best.p}); }
   else {
     const t = (st.thr || []).find(t => Math.abs(t.d - d) * ppm < 14);
     if (t) { d = t.d; tag = 'atravessa a parede'; }
@@ -1285,7 +1297,7 @@ window.SkretchApp = {
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
   get sel() { return sel; }, get lock() { return lock; },
-  setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
+  setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, buzz, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },

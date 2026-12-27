@@ -237,7 +237,9 @@ A.EXT.downHooks.push((tool, x, y) => {
   if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa a barra para rodar, copiar ou apagar' : 'Toca num objeto, face ou aresta'); return true; }
   if (tool === 'erase') { const base = A.snapJ(); holeWarn = null; closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); if (holeWarn) A.toast(holeWarn); return true; }
   if (tool === 'rotate') { const base = A.snapJ(); holeWarn = null; rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Rodado 90°'); return true; }
-  if (tool === 'paint') { const base = A.snapJ(); const def = A.model.defs[it.def]; it.c = $('palette').querySelector('.on') ? $('palette').querySelector('.on').style.background : null; A.lastOp = null; A.commit(base); A.rebuild(); return true; }
+  // os objetos não se pintam com a paleta (a cor vem das medidas): não mexe no modelo nem no histórico (R-22)
+  if (tool === 'paint') { const def = A.model.defs[it.def], item = def && L() && L().items.find(i => i.id === def.gen);
+    A.toast(item && (item.params || []).some(p => p.type === 'color') ? 'Para mudar a cor de um objeto: Selecionar → Medidas' : 'Os objetos não se pintam: pinta as faces das paredes e do chão'); return true; }
   if (tool === 'move') {
     const inf = A.inferAt(x, y, false, null);
     // durante o arrasto muda-se o T no próprio modelo e só a matriz do objeto; base serve para cancelar e para o histórico
@@ -465,6 +467,9 @@ function builtBox(built) {
 function placementAt(x, y, built) {
   const bb = builtBox(built);
   const depth = bb[1][2] - bb[0][2];
+  // objetos de parede que ficam no ar (aplique, espelho, quadro, armário superior…): só na parede, à altura que já
+  // trazem na geometria («Altura ao chão»); no chão ficariam a flutuar. Os que assentam no chão (rodapé) podem ir aos dois
+  const wallOnly = curItem.mount === 'wall' && bb[0][1] > 0.01;
   const h = A.hitFace(x, y);
   let pos, ang = ghostRot, onWall = null;
   if (h && Math.abs(h.n[1]) < 0.2) {
@@ -486,7 +491,7 @@ function placementAt(x, y, built) {
     pos = p;
   }
   const T = new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]).multiply(new THREE.Matrix4().makeRotationY(ang)).toArray();
-  return {T, onWall, depth};
+  return {T, onWall, depth, needWall: wallOnly && !onWall};
 }
 A.registerTool({
   id: 'place', hint: 'Toca onde queres pôr o objeto · na parede encosta sozinho',
@@ -504,12 +509,13 @@ A.registerTool({
     if (!ghost) return;
     let built; try { built = buildCur(); } catch (e) { return; }
     const pl = placementAt(x, y, built); if (!pl) { ghost.visible = false; A.req(); return; }
-    ghostT = pl; ghost.matrix.fromArray(pl.T); ghost.visible = true;
-    A.chip(x, y, pl.onWall ? 'na parede' : 'no chão'); A.req();
+    ghostT = pl; ghost.matrix.fromArray(pl.T); ghost.visible = !pl.needWall;
+    A.chip(x, y, pl.needWall ? 'toca numa parede' : pl.onWall ? 'na parede' : 'no chão'); A.req();
   },
   down(x, y) {
     let built; try { built = buildCur(); } catch (e) { A.toast('Medidas inválidas'); return; }
     const pl = placementAt(x, y, built) || ghostT; if (!pl) return;
+    if (pl.needWall) { A.toast(curItem.name + ' vai na parede: toca numa parede'); return; }
     const base = A.snapJ();
     if (!K.defFromGeo || !K.place) { A.toast('Os componentes ainda não estão no motor'); return; }
     const defId = defForCur(built);
