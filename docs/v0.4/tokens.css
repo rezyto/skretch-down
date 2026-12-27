@@ -1,0 +1,138 @@
+/* Skretch Down v0.4 — direção "Estirador" — tokens e componentes-chave
+   Pronto a colar no <style> de src/index.html (substitui o :root atual).
+   Mantém os nomes antigos (--bg --panel --ink --quiet --line --acc --acc-ink --red --green --blue)
+   como aliases, para o CSS e o JS existentes continuarem a funcionar. */
+
+:root{
+  color-scheme:light dark;
+
+  /* ---------- cor: neutros "papel" (claro) / "grafite" (escuro) ---------- */
+  --sd-canvas:      light-dark(#EEF0F2,#1B1E23);   /* fundo do viewport 3D (igual ao clearColor) */
+  --sd-bg:          light-dark(#F4F2EE,#121316);   /* fundo das folhas/ecrãs inteiros            */
+  --sd-surface:     light-dark(#FFFFFF,#1C1D21);   /* cartões, folhas, dock                       */
+  --sd-surface-2:   light-dark(#F7F5F1,#25272C);   /* campos, teclas, linhas                      */
+  --sd-surface-3:   light-dark(#EFECE6,#2E3036);   /* hover/pressed                               */
+  --sd-glass:       light-dark(rgba(255,255,255,.84),rgba(30,31,36,.80));
+  --sd-ink:         light-dark(#1B1C1F,#F1EFEA);   /* 17:1 / 14.6:1                               */
+  --sd-ink-2:       light-dark(#5B5E66,#A9ACB3);   /* 6.5:1 / 7.4:1 — texto secundário            */
+  --sd-ink-3:       light-dark(#8A8D94,#6F737B);   /* só desativado/decoração (não para texto útil)*/
+  --sd-line:        light-dark(#E6E2DA,#2E3036);
+  --sd-line-2:      light-dark(#D3CDC2,#3D4048);
+
+  /* acento "Terracota": evolução do laranja atual (#e8590c falhava AA com texto branco: 3.6:1) */
+  --sd-accent:      light-dark(#C2410C,#FF8A57);   /* branco s/ #C2410C 5.2:1 · #1A0E07 s/ #FF8A57 7.3:1 */
+  --sd-on-accent:   light-dark(#FFFFFF,#1A0E07);
+  --sd-accent-soft: light-dark(#FDEBE1,#3A2219);   /* fundo da ferramenta ativa                   */
+  --sd-on-soft:     light-dark(#9A3412,#FFB08C);   /* texto/ícone sobre accent-soft (≥ 6:1)       */
+  --sd-focus:       light-dark(#1C64D1,#7AB0FF);
+
+  /* eixos (semântica SketchUp, não mudar) e estados */
+  --sd-x: #E03131; --sd-y: #2F9E44; --sd-z: #1C7ED6;
+  --sd-danger:  light-dark(#C92A2A,#FF6B6B);
+  --sd-success: light-dark(#2B8A3E,#69DB7C);
+  --sd-warning: light-dark(#B35C00,#FFC078);
+
+  /* ---------- tipografia (Inter local em vendor/, R-29) ---------- */
+  --sd-font: "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sd-fs-micro:10.5px; --sd-fs-xs:12px; --sd-fs-sm:13px; --sd-fs-md:15px;
+  --sd-fs-lg:17px; --sd-fs-xl:20px; --sd-fs-2xl:24px; --sd-fs-num:22px;
+
+  /* ---------- espaço (grelha de 4) / raio / elevação ---------- */
+  --sd-1:4px; --sd-2:8px; --sd-3:12px; --sd-4:16px; --sd-5:20px; --sd-6:24px; --sd-8:32px;
+  --sd-r-xs:8px; --sd-r-sm:12px; --sd-r-md:16px; --sd-r-lg:22px; --sd-r-xl:28px; --sd-r-full:999px;
+  --sd-e1: 0 1px 2px rgba(20,18,14,.06),0 1px 3px rgba(20,18,14,.08);
+  --sd-e2: 0 2px 6px rgba(20,18,14,.07),0 8px 24px rgba(20,18,14,.10);
+  --sd-e3: 0 6px 16px rgba(20,18,14,.10),0 24px 56px rgba(20,18,14,.18);
+  --sd-hair: inset 0 0 0 1px light-dark(rgba(0,0,0,.06),rgba(255,255,255,.07));
+
+  /* ---------- movimento ---------- */
+  --sd-t-fast:120ms; --sd-t-med:200ms; --sd-t-slow:320ms;
+  --sd-ease: cubic-bezier(.2,0,0,1);           /* standard (M3 emphasized-decelerate aproximado) */
+  --sd-ease-out: cubic-bezier(.05,.7,.1,1);    /* entradas */
+  --sd-ease-spring: cubic-bezier(.34,1.45,.64,1); /* "pop" de seleção/ativação */
+
+  /* ---------- tamanhos de toque ---------- */
+  --sd-hit:44px; --sd-hit-lg:48px; --sd-dock-h:96px;
+
+  /* aliases para o código atual */
+  --bg:var(--sd-bg); --panel:var(--sd-surface); --ink:var(--sd-ink); --quiet:var(--sd-ink-2);
+  --line:var(--sd-line); --acc:var(--sd-accent); --acc-ink:var(--sd-on-accent);
+  --red:var(--sd-x); --green:var(--sd-y); --blue:var(--sd-z);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-reduced-motion:reduce){
+  :root{--sd-t-fast:0ms;--sd-t-med:0ms;--sd-t-slow:0ms;--sd-ease-spring:linear}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+}
+
+/* ---------- base ---------- */
+html,body{font:var(--sd-fs-md)/1.4 var(--sd-font);color:var(--sd-ink);background:var(--sd-canvas);
+  -webkit-font-smoothing:antialiased;font-feature-settings:"cv11","ss01"}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum","cv11"}
+:focus-visible{outline:2.5px solid var(--sd-focus);outline-offset:2px;border-radius:inherit}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* ícone ativo = duotone: o traço fica e a forma ganha um preenchimento suave */
+.on svg.i .f, [aria-pressed=true] svg.i .f{fill:currentColor;fill-opacity:.22}
+
+/* ---------- ilha flutuante (barra de topo, dock, cápsulas) ---------- */
+.island{background:var(--sd-glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  box-shadow:var(--sd-hair),var(--sd-e2);border-radius:var(--sd-r-lg)}
+.icon-btn{inline-size:var(--sd-hit);block-size:var(--sd-hit);display:grid;place-items:center;border:0;background:transparent;
+  border-radius:var(--sd-r-sm);color:var(--sd-ink);cursor:pointer;transition:background var(--sd-t-fast) var(--sd-ease),transform var(--sd-t-fast) var(--sd-ease)}
+.icon-btn:active{background:var(--sd-surface-3);transform:scale(.94)}
+.icon-btn:disabled{color:var(--sd-ink-3)}
+
+/* ---------- dock de ferramentas (#tools) ---------- */
+#tools{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));
+  display:block;padding:6px 6px 6px;border-radius:var(--sd-r-xl)}
+#tools .groups{display:flex;gap:2px;padding:0 4px 4px;overflow-x:auto;scrollbar-width:none}
+#tools .groups button{border:0;background:transparent;height:28px;padding:0 10px;border-radius:var(--sd-r-full);
+  font:600 var(--sd-fs-xs)/1 var(--sd-font);color:var(--sd-ink-2);white-space:nowrap;cursor:pointer}
+#tools .groups button.cur{background:var(--sd-surface-3);color:var(--sd-ink)}
+#tools .rail{display:flex;gap:2px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;
+  mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 28px),transparent)}
+#tools .rail::-webkit-scrollbar,#tools .groups::-webkit-scrollbar{display:none}
+#tools .sep{flex:none;width:1px;margin:10px 3px;background:var(--sd-line-2)}
+#tools button[data-tool]{flex:none;inline-size:56px;block-size:52px;border:0;border-radius:var(--sd-r-md);background:transparent;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;scroll-snap-align:start;
+  font:500 var(--sd-fs-micro)/1 var(--sd-font);color:var(--sd-ink-2);cursor:pointer;
+  transition:background var(--sd-t-med) var(--sd-ease),color var(--sd-t-med) var(--sd-ease),transform var(--sd-t-fast) var(--sd-ease)}
+#tools button[data-tool]:active{transform:scale(.92)}
+#tools button[data-tool].on{background:var(--sd-accent-soft);color:var(--sd-on-soft);font-weight:650;
+  animation:sd-pop var(--sd-t-slow) var(--sd-ease-spring)}
+@keyframes sd-pop{0%{transform:scale(.9)}100%{transform:scale(1)}}
+
+/* ---------- cápsula de medida (#value) ---------- */
+#value{position:absolute;right:10px;bottom:calc(var(--sd-dock-h) + 22px);display:flex;align-items:center;gap:10px;
+  padding:6px 6px 6px 14px;border-radius:var(--sd-r-lg)}
+#value label{font:600 var(--sd-fs-micro)/1 var(--sd-font);letter-spacing:.06em;text-transform:uppercase;color:var(--sd-ink-2)}
+#vcbIn{inline-size:128px;block-size:44px;border:0;border-radius:var(--sd-r-sm);background:var(--sd-surface-2);
+  box-shadow:var(--sd-hair);padding:0 12px;font:600 var(--sd-fs-num)/1 var(--sd-font);font-variant-numeric:tabular-nums;text-align:right}
+
+/* ---------- teclado de medidas (#pad / #padGrid [data-key]) ---------- */
+#pad{border-radius:var(--sd-r-xl) var(--sd-r-xl) 0 0;background:var(--sd-surface);box-shadow:var(--sd-e3);padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
+#padGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#padGrid button{block-size:54px;border:0;border-radius:var(--sd-r-md);background:var(--sd-surface-2);box-shadow:var(--sd-hair);
+  font:500 22px/1 var(--sd-font);color:var(--sd-ink)}
+#padGrid button:active{background:var(--sd-surface-3);transform:scale(.96)}
+#padGrid button.ok{grid-column:span 2;background:var(--sd-accent);color:var(--sd-on-accent);font-size:17px;font-weight:650}
+
+/* ---------- folhas (bottom sheets) ---------- */
+.sheet>div{border-radius:var(--sd-r-xl) var(--sd-r-xl) 0 0;background:var(--sd-surface);box-shadow:var(--sd-e3);
+  transform:translateY(0);transition:transform var(--sd-t-slow) var(--sd-ease-out)}
+.sheet>div::before{content:"";display:block;inline-size:36px;block-size:4px;border-radius:2px;background:var(--sd-line-2);margin:0 auto 12px}
+
+/* ---------- botões ---------- */
+.btn{min-block-size:var(--sd-hit);padding:0 18px;border-radius:var(--sd-r-full);border:0;font:600 var(--sd-fs-md)/1 var(--sd-font);
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.btn-primary{background:var(--sd-accent);color:var(--sd-on-accent)}
+.btn-tonal{background:var(--sd-accent-soft);color:var(--sd-on-soft)}
+.btn-ghost{background:var(--sd-surface-2);color:var(--sd-ink);box-shadow:var(--sd-hair)}
+.btn-danger{background:transparent;color:var(--sd-danger)}
+
+/* ---------- toast ---------- */
+#toast{background:var(--sd-ink);color:var(--sd-surface);border-radius:var(--sd-r-full);padding:10px 16px;font:500 var(--sd-fs-sm)/1.3 var(--sd-font);
+  box-shadow:var(--sd-e3);top:auto;bottom:calc(var(--sd-dock-h) + 90px);transform:translate(-50%,8px);
+  transition:opacity var(--sd-t-med) var(--sd-ease),transform var(--sd-t-med) var(--sd-ease-out)}
+#toast.show{transform:translate(-50%,0)}
