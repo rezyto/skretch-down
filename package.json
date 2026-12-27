@@ -13,6 +13,7 @@
     "build:web": "node scripts/build-web.mjs",
     "sync": "node scripts/build-web.mjs && npx cap sync android",
     "bump": "node scripts/bump.mjs",
+    "test:ui": "python3 tests/ui/touch-nav.py",
     "test:platform": "node tests/platform/updater.test.js && node tests/platform/scripts.test.js"
   },
   "dependencies": {

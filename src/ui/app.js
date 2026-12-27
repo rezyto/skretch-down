@@ -227,8 +227,13 @@ function pivotAt(x, y, forOrbit) {
   if (g && dist(g, A3(camera.position)) < camDist() * 50) return T3(g);
   return r.origin.clone().addScaledVector(r.direction, camDist());
 }
+// definições de toque e navegação (lidas ao vivo; ver «Toque e navegação» em features.js)
+function gset(k, d) { const S = window.SkretchSettings; return S && S[k] != null ? S[k] : d; }
+function rotK() { return 0.009 * (+gset('orbit', 1) || 1) * (gset('invertOrbit', false) ? -1 : 1); }
+function panK(x0, y0, x1, y1, P) { const k = +gset('panSpeed', 1) || 1; panBetween(x0, y0, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k, P); }
+function zoomPivot(x, y) { return gset('zoomToPoint', true) ? pivotAt(x, y) : target.clone(); }
 function orbit(dx, dy, P) {
-  const ROT = 0.009 * ((window.SkretchSettings && window.SkretchSettings.orbit) || 1);
+  const ROT = rotK();
   const yaw = -dx * ROT; let pitch = -dy * ROT;
   const dir = target.clone().sub(camera.position).normalize();
   const elev = Math.asin(Math.max(-1, Math.min(1, dir.y))), lim = 89 * Math.PI / 180;
@@ -277,7 +282,7 @@ function setView(kind) {
 }
 function setPlan(on) {
   planMode = on; $('planBadge').style.display = on ? 'flex' : 'none';
-  if (on) toast('Planta: um dedo desloca, dois dedos aproximam');
+  if (on) toast('Planta: arrastar desloca, dois dedos aproximam');
 }
 
 /* ================= ecrã ================= */
@@ -565,7 +570,7 @@ function selVerts() {
 }
 
 /* ================= ferramentas ================= */
-let tool = 'line', fingerDraws = false, paintColor = COLORS[2];
+let tool = 'line', paintColor = COLORS[2];
 let st = null;
 const HINTS = {
   select: 'Toca numa face ou aresta para a selecionar',
@@ -1052,55 +1057,125 @@ $('vcbIn').addEventListener('click', () => setTimeout(openPad, 0));
 $('vcbIn').addEventListener('input', padShow);
 $('padClose').onclick = closePad;
 
-/* ================= entrada: caneta desenha, dedos navegam ================= */
+/* ================= entrada automática (sem botão «Dedo») =================
+   Mapa de gestos (como Shapr3D / SketchUp iPad / Procreate):
+   • Com caneta (já vista neste aparelho, guardado em localStorage): a caneta usa a ferramenta;
+     qualquer dedo navega — 1 dedo roda (na planta desloca), 2 dedos deslocam + aproximam, girar 2 dedos roda à volta do ponto.
+     Rejeição da palma: toques ignorados com a caneta pousada/perto e até 300 ms depois, e toques muito largos.
+     Definição «Desenhar com o dedo quando há caneta» repõe o modo só-dedos.
+   • Só dedos: 1 dedo usa a ferramenta. Com Selecionar/Apagar/Pintar um toque age e arrastar roda a vista.
+     2 dedos navegam sempre; se o 1.º dedo estava a meio de uma operação, ela é cancelada e o modelo fica
+     exatamente como antes do toque (texto JSON igual, histórico igual).
+   • Toque (sem arrastar ≥ 8 px) nunca roda a vista. Toque duplo no vazio (Selecionar ou dedo a navegar) ou toque duplo com
+     2 dedos = ver tudo. Toque com 2 dedos desfaz, com 3 refaz.
+   • Rato: esquerdo = ferramenta, meio/direito = rodar, Shift+meio/direito = deslocar, roda = aproximar. */
 const ptrs = new Map();
-let nav = null, toolPtr = null, penNear = 0, lastTap = null, multi = null;
+const PEN_KEY = 'skretch.penSeen', PALM_MS = 300, TAP_TOOLS = new Set(['select', 'erase', 'paint', 'rotate', 'library']);
+const tapSlop = () => Math.max(2, +gset('tapSlop', 8) || 8), dblFit = () => !!gset('dblTapFit', true);
+let penSeen = false; try { penSeen = localStorage.getItem(PEN_KEY) === '1'; } catch (e) {}
+let nav = null, toolPtr = null, penNear = 0, penDown = null, lastTap = null, multi = null, fingerSnap = null, twoTapTimer = null, twoTapArmed = false;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function touches() { return [...ptrs.values()].filter(p => p.nav); }
+function fingersDraw() { return !penSeen || !!(window.SkretchSettings && window.SkretchSettings.fingerDrawsWithPen); }
+function notePen() { penNear = now(); if (!penSeen) { penSeen = true; try { localStorage.setItem(PEN_KEY, '1'); } catch (e) {} } }
 function navReset() {
   const a = touches();
   if (a.length === 1) nav = {mode: planMode ? 'pan' : 'orbit', x: a[0].x, y: a[0].y, started: false, P: null, x0: a[0].x, y0: a[0].y, t0: now(), v: [0, 0], lt: now()};
-  else if (a.length >= 2) { const mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2; nav = {mode: 'pinch', d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mx, my, P: pivotAt(mx, my), started: true}; }
+  else if (a.length >= 2) { const mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2; nav = {mode: 'pinch', d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), ang: Math.atan2(a[1].y - a[0].y, a[1].x - a[0].x), tw: 0, twisting: false, mx, my, P: zoomPivot(mx, my), started: true}; }
   else nav = null;
+}
+// fotografia antes de um dedo começar uma operação: permite cancelar e deixar tudo igual
+function takeFingerSnap() { fingerSnap = {json: snapJ(), undo: undoStack.slice(), redo: redoStack.slice(), lastOp, selF: [...sel.f], selE: [...sel.e]}; }
+function cancelFingerOp() {
+  const s = fingerSnap; fingerSnap = null; setLoupe(null);
+  cancelTool();
+  if (!s) return;
+  if (snapJ() !== s.json) { model = JSON.parse(s.json); rebuild(); save(); }
+  undoStack = s.undo; redoStack = s.redo; lastOp = s.lastOp; updUndo();
+  sel.f.clear(); s.selF.forEach(i => sel.f.add(i)); sel.e.clear(); s.selE.forEach(i => sel.e.add(i)); drawSel(); vlabel(); req();
+}
+// o dedo da ferramenta passa a navegar (2.º dedo pousou, ou arrastou com uma ferramenta de toque)
+function fingerToNav(p, id) {
+  if (!p.pend) cancelFingerOp(); else fingerSnap = null;
+  p.pend = false; p.nav = true; if (toolPtr === id) toolPtr = null;
+}
+function dropTouches() {
+  for (const [id, p] of [...ptrs]) if (p.type === 'touch') { if (id === toolPtr) { if (!p.pend) cancelFingerOp(); toolPtr = null; fingerSnap = null; } ptrs.delete(id); }
+  if (![...ptrs.values()].some(p => p.type === 'mouse')) nav = null; multi = null;
+}
+function startMulti(n, t, moved) {
+  if (!multi || now() - multi.t > 300) multi = {t, n, moved: !!moved, max: n}; else { multi.n = n; multi.max = Math.max(multi.max, n); multi.moved = multi.moved || !!moved; }
 }
 cv.addEventListener('pointerdown', e => {
   inertia = null; anim = null; cvRect = stRect = null;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
-  if (e.pointerType === 'pen') penNear = now();
-  // botão da caneta: bloquear direção
-  if (e.pointerType === 'pen' && e.button === 2) { toggleLockCurrent(); return; }
-  const palm = e.pointerType === 'touch' && ((e.width > 35 || e.height > 35) || now() - penNear < 400 || toolPtr != null && ptrs.get(toolPtr)?.type === 'pen');
-  if (palm) return;
-  const isNav = (e.pointerType === 'touch' && (!fingerDraws || touches().length > 0 || multi)) || (e.pointerType === 'mouse' && e.button !== 0);
-  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY, nav: isNav, btn: e.button, type: e.pointerType, t: now()});
-  if (isNav) {
-    if (e.pointerType === 'touch') {
-      const n = touches().length;
-      if (!multi || now() - multi.t > 300) multi = {t: now(), n, moved: false, max: n}; else { multi.n = n; multi.max = Math.max(multi.max, n); }
-      // se um dedo estava a desenhar, cancela esse traço
-      if (toolPtr != null && ptrs.get(toolPtr)?.type === 'touch') { ptrs.delete(toolPtr); toolPtr = null; }
-    }
-    if (e.pointerType === 'mouse') nav = {mode: e.button === 2 ? 'pan' : 'orbit', x: e.clientX, y: e.clientY, started: true, P: pivotAt(e.clientX, e.clientY, e.button !== 2), v: [0, 0], lt: now()};
-    else navReset();
+  const type = e.pointerType;
+  if (type === 'pen') {
+    notePen();
+    // botão da caneta: bloquear direção
+    if (e.button === 2) { toggleLockCurrent(); return; }
+    penDown = e.pointerId; dropTouches(); setLoupe(null);
+  }
+  if (type === 'touch') {
+    const palm = gset('palmReject', true) && ((e.width > 35 || e.height > 35) || penDown != null || now() - penNear < PALM_MS);
+    if (palm) return;
+    if (twoTapTimer) { clearTimeout(twoTapTimer); twoTapTimer = null; twoTapArmed = true; }
+  }
+  const x = e.clientX, y = e.clientY, t = now();
+  if (type === 'mouse' && e.button !== 0) {
+    ptrs.set(e.pointerId, {x, y, nav: true, btn: e.button, type, t});
+    const pan = e.shiftKey;
+    nav = {mode: pan ? 'pan' : 'orbit', x, y, started: true, P: pivotAt(x, y, !pan), v: [0, 0], lt: t};
     return;
   }
-  toolPtr = e.pointerId;
-  const finger = e.pointerType === 'touch';
-  toolDown(e.clientX, e.clientY, finger);
-  if (st && (finger || e.pointerType === 'pen') && ['line', 'rect', 'move', 'tape', 'offset'].includes(tool)) setLoupe(e.clientX, e.clientY);
+  if (type === 'touch') {
+    const fingers = [...ptrs.entries()].filter(([, p]) => p.type === 'touch');
+    if (!fingersDraw() || fingers.length > 0 || (multi && now() - multi.t < 300 && multi.n > 0)) {
+      // dedo de navegação; um dedo que estivesse a usar a ferramenta passa também a navegar
+      let t0 = t, moved = false;
+      for (const [id, p] of fingers) if (!p.nav) { moved = moved || Math.hypot(p.x - p.x0, p.y - p.y0) >= tapSlop() || !!(st && st.moved); fingerToNav(p, id); t0 = Math.min(t0, p.t); }
+      ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: true, btn: e.button, type, t});
+      startMulti(touches().length, t0, moved);
+      navReset();
+      return;
+    }
+    // só dedos: o 1.º dedo usa a ferramenta
+    const pend = TAP_TOOLS.has(tool) && !st;
+    ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: false, pend, btn: e.button, type, t});
+    toolPtr = e.pointerId;
+    if (pend) return; // espera: toque = agir, arrasto = rodar a vista
+    takeFingerSnap();
+    toolDown(x, y, true);
+    if (st && ['line', 'rect', 'move', 'tape', 'offset'].includes(tool)) setLoupe(x, y);
+    return;
+  }
+  // caneta ou botão esquerdo do rato
+  ptrs.set(e.pointerId, {x, y, x0: x, y0: y, nav: false, btn: e.button, type, t});
+  toolPtr = e.pointerId; fingerSnap = null;
+  toolDown(x, y, false);
+  if (st && type === 'pen' && ['line', 'rect', 'move', 'tape', 'offset'].includes(tool)) setLoupe(x, y);
 });
 cv.addEventListener('pointermove', e => {
   cvRect = stRect = null;
-  if (e.pointerType === 'pen') penNear = now();
+  if (e.pointerType === 'pen') notePen();
   const p = ptrs.get(e.pointerId);
   if (!p) { if (e.pointerType !== 'touch' && e.buttons === 0) toolMove(e.clientX, e.clientY, false, false); return; }
+  if (p.pend) {
+    if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < tapSlop()) return;
+    // arrasto com ferramenta de toque: vira navegação a 1 dedo
+    fingerToNav(p, e.pointerId); p.x = p.x0; p.y = p.y0;
+    startMulti(1, p.t, true); navReset();
+  }
   if (p.nav && nav) {
     const x = e.clientX, y = e.clientY;
     if (nav.mode === 'orbit' || nav.mode === 'pan') {
-      if (!nav.started) { if (Math.hypot(x - nav.x0, y - nav.y0) < 8) return; nav.started = true; nav.P = nav.mode === 'orbit' ? pivotAt(nav.x0, nav.y0, true) : pivotAt(nav.x0, nav.y0); nav.x = x; nav.y = y; if (multi) multi.moved = true; }
+      if (!nav.started) {
+        if (nav.x0 != null && Math.hypot(x - nav.x0, y - nav.y0) < tapSlop()) { p.x = x; p.y = y; return; }
+        nav.started = true; nav.P = nav.mode === 'orbit' ? pivotAt(nav.x0, nav.y0, true) : pivotAt(nav.x0, nav.y0); nav.x = x; nav.y = y; if (multi) multi.moved = true;
+      }
       const dx = x - nav.x, dy = y - nav.y, t = now(), dt = Math.max(1, t - nav.lt);
       if (nav.mode === 'orbit') { orbit(dx, dy, nav.P); nav.v = [nav.v[0] * 0.7 + 0.3 * dx / dt, nav.v[1] * 0.7 + 0.3 * dy / dt]; }
-      else panBetween(nav.x, nav.y, x, y, nav.P);
+      else panK(nav.x, nav.y, x, y, nav.P);
       nav.x = x; nav.y = y; nav.lt = t;
     }
     p.x = x; p.y = y;
@@ -1108,10 +1183,16 @@ cv.addEventListener('pointermove', e => {
       const a = touches();
       if (a.length >= 2) {
         const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y), mx = (a[0].x + a[1].x) / 2, my = (a[0].y + a[1].y) / 2;
+        const ang = Math.atan2(a[1].y - a[0].y, a[1].x - a[0].x);
+        let da = ang - nav.ang; da = Math.atan2(Math.sin(da), Math.cos(da));
         if (multi && (Math.abs(d - nav.d) > 2 || Math.hypot(mx - nav.mx, my - nav.my) > 2)) multi.moved = true;
-        zoomAt(nav.d / Math.max(10, d), nav.P);
-        panBetween(nav.mx, nav.my, mx, my, nav.P);
-        nav.d = d; nav.mx = mx; nav.my = my;
+        zoomAt(Math.pow(nav.d / Math.max(10, d), +gset('zoomSpeed', 1) || 1), nav.P);
+        panK(nav.mx, nav.my, mx, my, nav.P);
+        // girar os dois dedos roda a vista à volta do ponto entre eles (só depois de ~10°, para não rodar ao aproximar)
+        nav.tw += da;
+        if (!nav.twisting && Math.abs(nav.tw) > 0.17) { nav.twisting = true; da = nav.tw; if (multi) multi.moved = true; }
+        if (nav.twisting && da) orbit(-da / rotK(), 0, nav.P); // segue os dedos, seja qual for a velocidade/inversão
+        nav.d = d; nav.mx = mx; nav.my = my; nav.ang = ang;
       }
     }
     return;
@@ -1122,19 +1203,38 @@ cv.addEventListener('pointermove', e => {
     if (loupe) setLoupe(e.clientX, e.clientY);
   }
 });
+function emptyAt(x, y) { return !hitFace(x, y) && !pickEdge(x, y, 14); }
 function endPtr(e) {
   const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  if (e.pointerId === penDown) { penDown = null; penNear = now(); }
   if (!p) return;
+  if (p.pend) {
+    // toque com ferramenta de toque (só dedos): agir no ponto tocado
+    toolPtr = null; fingerSnap = null;
+    const x = p.x0, y = p.y0, dbl = lastTap && now() - lastTap.t < 320 && Math.hypot(lastTap.x - x, lastTap.y - y) < 30;
+    if (tool === 'select' && dbl && dblFit() && emptyAt(x, y)) { lastTap = null; fit(); return; }
+    toolDown(x, y, true); toolUp(x, y);
+    lastTap = {t: now(), x, y};
+    return;
+  }
   if (p.nav) {
     const wasNav = nav;
     if (e.pointerType === 'touch' && multi && touches().length === 0) {
-      const dt = now() - multi.t;
-      if (!multi.moved && dt < 300) {
-        if (multi.max === 2) { undo(); multi = null; nav = null; return; }
+      const dt = now() - multi.t, tap = !multi.moved && dt < 300, armed = twoTapArmed; twoTapArmed = false;
+      if (tap && multi.max === 2) {
+        multi = null; nav = null;
+        if (armed) { fit(); return; } // toque duplo com dois dedos: ver tudo
+        if (!dblFit()) { undo(); return; } // sem toque duplo, desfaz já (sem esperar)
+        // toque com dois dedos: desfaz, mas espera um instante por um segundo toque (= ver tudo)
+        twoTapTimer = setTimeout(() => { twoTapTimer = null; twoTapArmed = false; undo(); }, 300);
+        return;
+      }
+      if (armed) undo();
+      if (tap) {
         if (multi.max >= 3) { redo(); multi = null; nav = null; return; }
         if (multi.max === 1 && wasNav && !wasNav.started) {
           // toque simples: verificar toque duplo
-          if (lastTap && now() - lastTap.t < 320 && Math.hypot(lastTap.x - e.clientX, lastTap.y - e.clientY) < 30) { doubleTap(e.clientX, e.clientY); lastTap = null; }
+          if (dblFit() && lastTap && now() - lastTap.t < 320 && Math.hypot(lastTap.x - e.clientX, lastTap.y - e.clientY) < 30) { doubleTap(e.clientX, e.clientY); lastTap = null; }
           else lastTap = {t: now(), x: e.clientX, y: e.clientY};
         }
       }
@@ -1145,13 +1245,19 @@ function endPtr(e) {
     else if (e.pointerType === 'mouse') nav = null; else navReset();
     return;
   }
-  if (e.pointerId === toolPtr) { toolPtr = null; setLoupe(null); toolUp(e.clientX, e.clientY); }
+  if (e.pointerId === toolPtr) { toolPtr = null; fingerSnap = null; setLoupe(null); toolUp(e.clientX, e.clientY); }
 }
 cv.addEventListener('pointerup', endPtr);
 cv.addEventListener('pointercancel', e => {
   // o sistema cancelou o toque (gesto do Android, chamada...): cancelar, nunca confirmar
   const p = ptrs.get(e.pointerId);
-  if (p && !p.nav && e.pointerId === toolPtr) { ptrs.delete(e.pointerId); toolPtr = null; setLoupe(null); if (st && st.moved) cancelTool(); return; }
+  if (e.pointerId === penDown) { penDown = null; penNear = now(); }
+  if (p && p.pend) { ptrs.delete(e.pointerId); toolPtr = null; return; }
+  if (p && !p.nav && e.pointerId === toolPtr) {
+    ptrs.delete(e.pointerId); toolPtr = null; setLoupe(null);
+    if (p.type === 'touch') cancelFingerOp(); else if (st && st.moved) cancelTool();
+    fingerSnap = null; return;
+  }
   endPtr(e);
 });
 /* botão Voltar do Android: fecha painéis ou cancela a ferramenta em vez de sair da app */
@@ -1167,7 +1273,7 @@ addEventListener('popstate', () => {
 });
 let backArmed = false;
 cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); } });
-cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; cvRect = stRect = null; zoomAt(Math.exp(e.deltaY * 0.0015), pivotAt(e.clientX, e.clientY)); }, {passive: false});
+cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; cvRect = stRect = null; zoomAt(Math.exp(e.deltaY * 0.0015 * (+gset('zoomSpeed', 1) || 1) * (gset('invertWheel', false) ? -1 : 1)), zoomPivot(e.clientX, e.clientY)); }, {passive: false});
 function doubleTap(x, y) {
   const h = hitFace(x, y);
   if (!h) { fit(); return; }
@@ -1196,11 +1302,6 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 $('fitBtn').onclick = () => { setPlan(false); fit(); };
 $('doneBtn').onclick = () => { if (st && st.kind === 'line') finishLine(); };
 $('planBadge').onclick = () => { setPlan(false); setView('iso'); };
-$('fingerBtn').onclick = () => {
-  fingerDraws = !fingerDraws; $('fingerBtn').setAttribute('aria-pressed', fingerDraws);
-  $('fingerTx').textContent = fingerDraws ? 'Dedo: desenhar' : 'Dedo: navegar';
-  toast(fingerDraws ? 'Um dedo desenha (com lupa). Dois dedos navegam.' : 'Um dedo roda a vista. A caneta desenha.'); hotSnap();
-};
 COLORS.forEach(c => {
   const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'Cor ' + c);
   b.onclick = () => { paintColor = c; document.querySelectorAll('#palette button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -1274,14 +1375,13 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 new MutationObserver(applyTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 
 /* ================= arranque ================= */
-function hotSnap() { try { window.claude?.hot?.snapshot(() => ({model, cam: {p: A3(camera.position), t: A3(target)}, tool, fingerDraws})); } catch (e) {} }
+function hotSnap() { try { window.claude?.hot?.snapshot(() => ({model, cam: {p: A3(camera.position), t: A3(target)}, tool})); } catch (e) {} }
 function start(d) {
   d = d || {};
   let m = d.model;
   if (!m) { try { const s = localStorage.getItem(KEY) || localStorage.getItem(KEY1) || localStorage.getItem(KEY0); if (s) m = JSON.parse(s); } catch (e) {} }
   try { model = K.migrate(m || K.create()); } catch (e) { console.warn(e); model = K.create(); }
   if (d.cam) { camera.position.set(...d.cam.p); target.set(...d.cam.t); }
-  if (d.fingerDraws) $('fingerBtn').click();
   applyTheme(); resize();
   try { rebuild(); }
   catch (e) {

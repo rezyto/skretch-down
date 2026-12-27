@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 
 /* ================= definições ================= */
 const SKEY = 'skretch.settings';
-const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, theme: 'auto', units: 'm'};
+const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, fingerDrawsWithPen: false, panSpeed: 1, zoomSpeed: 1, invertOrbit: false, invertWheel: false, tapSlop: 8, palmReject: true, dblTapFit: true, zoomToPoint: true, theme: 'auto', units: 'm'};
 let S = Object.assign({}, DEF_SET);
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
 window.SkretchSettings = S;
@@ -30,7 +30,17 @@ const SET_FIELDS = [
   {k: 'snapPoints', label: 'Encaixar em pontos e arestas', type: 'bool'},
   {k: 'loupe', label: 'Lupa ao desenhar', type: 'bool'},
   {k: 'haptics', label: 'Vibrar ao encaixar (precisa da app nova)', type: 'bool'},
-  {k: 'orbit', label: 'Velocidade de rodar a vista', type: 'number', step: 0.1, min: 0.3, max: 3},
+  {sec: 'Toque e navegação'},
+  {k: 'orbit', label: 'Sensibilidade de rotação', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
+  {k: 'panSpeed', label: 'Sensibilidade de deslocar', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
+  {k: 'zoomSpeed', label: 'Sensibilidade do zoom', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
+  {k: 'invertOrbit', label: 'Inverter rotação', type: 'bool'},
+  {k: 'invertWheel', label: 'Inverter zoom da roda', type: 'bool'},
+  {k: 'zoomToPoint', label: 'Zoom para o ponto tocado', type: 'bool'},
+  {k: 'tapSlop', label: 'Distância mínima para arrastar', type: 'range', step: 1, min: 4, max: 20, fmt: v => Math.round(v) + ' px'},
+  {k: 'palmReject', label: 'Ignorar a palma da mão', type: 'bool'},
+  {k: 'fingerDrawsWithPen', label: 'Desenhar com o dedo quando há caneta', type: 'bool'},
+  {k: 'dblTapFit', label: 'Toque duplo para ver tudo', type: 'bool'},
   {sec: 'Aspeto'},
   {k: 'theme', label: 'Tema', type: 'choice', choices: [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]}
 ];
@@ -43,6 +53,13 @@ function buildSettings() {
     let inp;
     if (f.type === 'bool') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!S[f.k]; inp.onchange = () => { S[f.k] = inp.checked; saveSet(); }; }
     else if (f.type === 'choice') { inp = document.createElement('select'); f.choices.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; inp.append(o); }); inp.value = S[f.k]; inp.onchange = () => { S[f.k] = inp.value; saveSet(); }; }
+    else if (f.type === 'range') {
+      inp = document.createElement('input'); inp.type = 'range'; inp.step = f.step; inp.min = f.min; inp.max = f.max; inp.value = S[f.k];
+      const out = document.createElement('output'); out.className = 'setVal'; const show = () => { out.textContent = f.fmt ? f.fmt(+inp.value) : inp.value; }; show();
+      const put = () => { S[f.k] = Math.min(f.max, Math.max(f.min, +inp.value)); show(); };
+      inp.oninput = put; inp.onchange = () => { put(); saveSet(); };
+      sp.append(' ', out);
+    }
     else { inp = document.createElement('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.step = f.step; inp.min = f.min; inp.max = f.max; inp.value = S[f.k]; inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(v)) { S[f.k] = Math.min(f.max, Math.max(f.min, v)); inp.value = S[f.k]; saveSet(); } }; }
     inp.id = 'set_' + f.k; row.append(inp); box.append(row);
   });

@@ -50,8 +50,8 @@
   --safe-b:env(safe-area-inset-bottom,0px);
   --dock-row:50px;
   --dock-top:calc(6px + 4px + var(--dock-row) * 2 + 2px + 4px);   /* 2 filas no telemóvel */
-  --above-dock:calc(var(--dock-top) + var(--safe-b) + 8px);       /* base da fila medida/dedo */
-  --row-h:54px;                                                    /* altura da fila medida/dedo */
+  --above-dock:calc(var(--dock-top) + var(--safe-b) + 8px);       /* base da fila medida/concluir */
+  --row-h:54px;                                                    /* altura da fila medida/concluir */
   --above-row:calc(var(--above-dock) + var(--row-h) + 8px);        /* base das barras de ação/paleta */
 
   /* aliases antigos */
@@ -168,8 +168,6 @@ header h1 small.err::before{background:var(--sd-danger)}
 .fb:active{filter:brightness(.94)}
 #leftBtns{position:absolute;z-index:2;left:var(--m);bottom:var(--above-dock);display:flex;gap:8px;align-items:center}
 #leftBtns .fb{height:var(--row-h);border-radius:var(--sd-r-lg);padding:0 16px}
-#fingerBtn{min-width:var(--row-h)}
-#fingerBtn[aria-pressed=true]{background:var(--sd-accent-soft);color:var(--sd-on-soft)}
 #doneBtn{display:none;background:var(--sd-accent);color:var(--sd-on-accent);font-weight:650;font-size:14px}
 
 /* ---------------------------------------------------------------- caixa de medidas */
@@ -264,6 +262,7 @@ header h1 small.err::before{background:var(--sd-danger)}
 #setBody>.row{margin-top:16px;justify-content:center;color:var(--sd-danger)}
 #setBody>.row::after{display:none}
 .setRow span{font-size:14.5px;font-weight:500}
+.setRow input[type=range]{width:150px;accent-color:var(--sd-accent)} .setRow .setVal{color:var(--sd-ink-2,inherit);font-variant-numeric:tabular-nums;font-weight:400}
 .setRow input[type=number],.setRow select{width:150px;height:44px;border:0;border-radius:var(--sd-r-sm);background:var(--sd-surface);box-shadow:var(--sd-hair);
   padding:0 12px;font-size:16px;font-weight:550;font-variant-numeric:tabular-nums;text-align:right;color:var(--sd-ink);-webkit-user-select:text;user-select:text}
 .setRow select{text-align:left;-webkit-appearance:none;appearance:none;padding-right:34px;cursor:pointer;
@@ -334,8 +333,6 @@ body:has(#pad.show) #toast{bottom:calc(336px + var(--safe-b))}
 
 /* ================================================================ ecrã pequeno (≤ 420 px) */
 @media (max-width:420px){
-  #fingerBtn span{display:none}
-  #fingerBtn{padding:0!important;width:var(--row-h)}
   #value label{display:none}
   #vcbIn{width:128px}
   header h1 small{font-size:11.5px}

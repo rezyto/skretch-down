@@ -944,13 +944,16 @@ async def section_E(br):
         # E6 dedo navega, caneta desenha
         try:
             await s.tool('rect'); r = await s.crect(); cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
-            c0 = await s.cam(); await s.d.finger_drag(cx - 80, cy, cx + 80, cy + 30, 12); c1 = await s.cam()
+            # v0.3.2: sem botão «Dedo» — o dedo navega quando há caneta; a S Pen passa por cima antes (como num S24 Ultra real)
+            await s.d.pen_hover(cx, cy - 200); await s.pg.wait_for_timeout(400)
+            c0 = await s.cam(); await s.d.finger_drag(cx - 80, cy, cx + 80, cy + 30, 12); await s.pg.wait_for_timeout(900); c1 = await s.cam()  # espera a inércia parar (senão o resultado dependia do tempo)
             m = await s.model(); moved = np.linalg.norm(np.array(c0['pos']) - np.array(c1['pos'])) > 1e-3
             nf = len(m['f']) if m else 0
             await s.d.pen_drag([(cx - 60 + 12 * i, cy + 40 + 6 * i) for i in range(11)])
             m2 = await s.model(); nf2 = len(m2['f'])
             ok = moved and nf == 0 and nf2 == 1
             rec('E6', 'PASS' if ok else 'FAIL', f'dedo: câmara {"mexeu" if moved else "parada"}, {nf} faces; caneta: {nf2} face(s)')
+            if nf2: await s.pg.tap('#undo'); await s.pg.wait_for_timeout(80)  # E8 começa sem o retângulo do E6 (antes dependia de onde ele caía)
         except Exception as e: rec('E6', 'FAIL', f'erro: {e}')
         # E7 ferramentas essenciais
         tools = await s.ev("[...document.querySelectorAll('#tools button[data-tool]')].map(b=>b.dataset.tool)")
