@@ -153,7 +153,7 @@
       box('portaF', 'Porta do frigorífico', 'porta', 'frentes', ['-w/2 + g', 'w/2 - g', 'rod + 0.73 + g', 'tall - g', 'zf', 'zF'], {grain: 'y'}),
       {id: 'puxC', name: 'Puxador', role: 'puxador', parts: pull('w/2 - 0.035', 'rod + 0.58', 0.22, true)},
       {id: 'puxFr', name: 'Puxador', role: 'puxador', parts: pull('w/2 - 0.035', 'rod + 0.93', 0.30, true)}]},
-    'frigo-livre': {name: 'Frigorífico livre', short: 'Frigo livre', kind: 'tall', icon: 'fridge2', widths: [0.60, 0.70, 0.90], w: 0.60, noPlinth: true, appliance: true, parts: [
+    'frigo-livre': {name: 'Frigorífico livre', short: 'Frigo livre', kind: 'tall', icon: 'fridge2', widths: [0.60, 0.70, 0.90], w: 0.60, noPlinth: true, appliance: true, vars: {fh: 'w > 0.8 ? 1.78 : 1.85'}, parts: [
       box('caixaF', 'Frigorífico', 'eletro', 'inox', ['-w/2 + 0.01', 'w/2 - 0.01', '0.012', 'fh', '-D/2 + 0.04', 'D/2 + 0.04']),
       {id: 'pes', name: 'Pé', role: 'pe', slot: 'inox-escuro', repeat: 2, shape: 'box', geo: ['(i == 0 ? -1 : 1) * (w/2 - 0.06) - 0.03', '(i == 0 ? -1 : 1) * (w/2 - 0.06) + 0.03', 0, '0.012', '0.18', '0.26']},
       box('junta', 'Junta das portas', 'eletro', 'inox-escuro', ['w > 0.8 ? -0.003 : -w/2 + 0.01', 'w > 0.8 ? 0.003 : w/2 - 0.01', 'w > 0.8 ? 0.02 : 0.70', 'w > 0.8 ? fh : 0.706', 'D/2 + 0.04', 'D/2 + 0.042']),
@@ -296,8 +296,17 @@
   function preset(type, L) {
     L = L || 3;
     if (type === 'roupeiro') {
-      const ws = []; let left = L - 0.03; const pat = [1.00, 0.50, 1.00, 0.75, 1.00];
-      for (let k = 0; left > 0.49 && k < 8; k++) { const w = [1.00, 0.75, 0.50].find(x => x <= left + 1e-6 && (x === pat[k % pat.length] || x <= left - 0.49 || left < 0.75 + 0.5)) || 0.50; ws.push(w); left -= w; }
+      // combinação de corpos de 100/75/50 que mais enche a parede (o resto, ≤ 15 cm, vai para remate)
+      let best = null;
+      for (let a = 0; a <= 8; a++) for (let b = 0; b <= 2; b++) for (let c = 0; c <= 2; c++) {
+        const sum = a + b * 0.75 + c * 0.5; if (sum > L + 1e-6 || a + b + c === 0 || a + b + c > 8) continue;
+        const sc = sum * 10 - (b + c) * 0.01; if (!best || sc > best.sc) best = {a, b, c, sc};
+      }
+      if (!best) best = {a: 0, b: 0, c: 1};
+      const ws = [];
+      for (let k = 0; k < best.a; k++) ws.push(1.00);
+      if (best.c) ws.splice(1, 0, ...Array(best.c).fill(0.50));
+      if (best.b) ws.push(...Array(best.b).fill(0.75));
       const ints = ['cabide', 'gavetas', 'cabide2', 'prateleiras', 'cabide', 'sapateira'];
       return ws.map((w, i) => ({type: 'corpo', w, int: ints[i % ints.length], nPr: 4, nG: 3}));
     }
@@ -407,7 +416,7 @@
     lay.list.forEach((m, k) => {
       const def = MOD[m.type]; if (!def) throw new Error('Módulo desconhecido ' + m.type);
       const cx = X((m.x0 + m.x1) / 2);
-      const vars = Object.assign({w: m.w, hand: m.hand === 'esq' ? 1 : 0, blind: m.blind === 'esq' ? 1 : 0}, sinkVars(m));
+      const vars = Object.assign({w: m.w, hand: m.hand === 'esq' ? 1 : 0, blind: m.blind === 'esq' ? 1 : 0}, sinkVars(m), def.vars || {});
       parts.push({id: 'm' + k, name: def.name, role: 'modulo', at: [cx, 0, 0], vars, parts: def.parts});
       // superior: auto (pela largura), escolhido, ou nenhum; nunca à frente de janelas
       if (island || A.superiores === false || def.kind === 'tall') return;
@@ -718,24 +727,34 @@
     }
     return out.sort((p, q) => p.u0 - q.u0);
   }
-  // paredes candidatas (faces verticais que dão para dentro)
+  // paredes candidatas (faces verticais). inside: a face olha para outra parede (dá para uma divisão, não para a rua)
   function walls(m) {
-    const out = [];
-    m.f.forEach((f, fi) => { const fr = frameOf(m, fi); if (isWall(fr)) out.push({fi, L: r3(fr.L), h: r3(fr.h), n: fr.n, name: wallName(fr.n), anchor: anchorOf(m, fi)}); });
-    return out;
+    const fr = []; m.f.forEach((f, fi) => { const q = frameOf(m, fi); if (isWall(q)) fr.push(q); });
+    const all = []; m.f.forEach((f, fi) => { const q = frameOf(m, fi); if (q && q.h > 0.3) all.push(q); });
+    const sees = q => {
+      const p = q.pt(q.umin + q.L / 2, q.ymin + Math.min(1.0, q.h / 2));
+      return all.some(o => {
+        if (o.fi === q.fi || o.n[0] * q.n[0] + o.n[2] * q.n[2] > -0.5) return false;
+        const den = o.n[0] * q.n[0] + o.n[2] * q.n[2], t = (o.d - (o.n[0] * p[0] + o.n[2] * p[2])) / den; if (!(t > 0.05 && t < 40)) return false;
+        const x = [p[0] + q.n[0] * t, p[1], p[2] + q.n[2] * t], uu = x[0] * o.u[0] + x[2] * o.u[2] - o.umin;
+        return inPoly([uu, x[1] - o.ymin], o.outer);
+      });
+    };
+    return fr.map(q => ({fi: q.fi, L: r3(q.L), h: r3(q.h), n: q.n, name: wallName(q.n), inside: sees(q), anchor: anchorOf(m, q.fi)}))
+      .sort((a, b) => (b.inside - a.inside) || b.L - a.L);
   }
-  // a parede fica do lado contrário à normal (a face olha para dentro da divisão); −Z = norte
+  // a parede fica do lado contrário à normal (a face olha para dentro da divisão); −Z = norte, +X = este
   function wallName(n) {
-    const a = Math.atan2(-n[0], -n[2]) * 180 / Math.PI;
+    const a = Math.atan2(-n[0], n[2]) * 180 / Math.PI;
     const k = Math.round(((a % 360) + 360) % 360 / 45) % 8;
-    return 'Parede ' + ['norte', 'nordeste', 'este', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][[0, 7, 6, 5, 4, 3, 2, 1][k]];
+    return 'Parede ' + ['norte', 'nordeste', 'este', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][k];
   }
   // paredes vizinhas em canto interior: à direita (a sua ponta esquerda toca na nossa direita) e à esquerda
   function neighbors(m, an) {
     const out = {left: null, right: null}; if (!an) return out;
     const r = [an.n[2], 0, -an.n[0]];
     walls(m).forEach(w => {
-      const b = w.anchor; if (!b) return;
+      const b = w.anchor; if (!b || !w.inside) return;
       if (Math.abs(b.p0[1] - an.p0[1]) > 0.05) return;
       if (V.len(V.sub(b.p0, an.p1)) < 0.03 && V.dot(b.n, r) < -0.999) out.right = out.right || b;
       if (V.len(V.sub(b.p1, an.p0)) < 0.03 && V.dot(b.n, r) > 0.999) out.left = out.left || b;
@@ -754,11 +773,12 @@
   function envFor(m, spec, i) {
     const run = spec.runs[i], type = spec.type || 'cozinha';
     const ceil = m && m.meta && m.meta.settings && m.meta.settings.wallHeight || 2.7;
-    if (run.role === 'livre' || !run.anchor) return {L: run.L || 3, openings: [], ends: {left: 'livre', right: 'livre'}, ceil, free: true};
     if (run.role === 'ilha') {
       const main = spec.runs.find(r => r.role === 'main'); const me = main && m ? wallEnv(m, main.anchor) : null;
       return {L: run.L || 2.4, openings: [], ends: {left: 'livre', right: 'livre'}, ceil: me ? me.h : ceil, island: true, mainEnv: me};
     }
+    if (run.role === 'livre' || !run.anchor) return {L: run.L || 3, openings: [], ends: {left: 'livre', right: 'livre'}, ceil, free: true};
+
     const we = m ? wallEnv(m, run.anchor) : null;
     const L = we ? we.L : (run.L || 3), h = we ? we.h : ceil;
     const env = {L, ceil: h, openings: we ? we.openings : (run.openings || []), ends: {left: 'parede', right: 'parede'}, anchor: we ? we.anchor : run.anchor, lost: !we};
