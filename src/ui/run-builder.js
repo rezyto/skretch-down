@@ -359,7 +359,7 @@
       const ks = R.kitchens(m)[d.run.kid]; if (!ks) { S = null; return false; }
       S.type = type = ks.spec.type || 'cozinha'; S.spec = ks.spec; S.kid = ks.spec.kid; S.instIds = ks.insts.map(i => i.id);
       S.ri = Math.max(0, d.run.idx || 0); S.shape = shapeOf(S.spec); S.hideDoors = type === 'roupeiro';
-      const mods = S.spec.runs[S.ri].modules; S.sel = o.sel != null ? o.sel : mods.length ? 0 : null;
+      const mods = S.spec.runs[S.ri].modules; S.sel = o.sel != null ? o.sel : mods.length ? 0 : null; if (o.step) S.step = o.step;
     } else {
       let an = o.anchor || (o.fi != null ? R.anchorOf(A.model, o.fi) : null);
       if (!an && o.fi == null) { const ws = wallsInside(); if (ws.length) { an = ws[0].anchor; S.step = 'parede'; } }
@@ -829,7 +829,7 @@
     const b = e.target.closest && e.target.closest('#instEdit, #instColor'); if (!b) return;
     const s = selectedRun(); if (!s) return;
     e.stopPropagation(); e.preventDefault();
-    open(s.d.run.type || 'cozinha', {instId: s.it.id, sel: lastModAt(s)});
+    open(s.d.run.type || 'cozinha', {instId: s.it.id, sel: lastModAt(s), step: b.id === 'instColor' ? 'acab' : null});
   }, true);
   // módulo onde se tocou por último (para abrir o construtor já com ele escolhido)
   let lastTap = null;
