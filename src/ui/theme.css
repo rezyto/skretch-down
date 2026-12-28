@@ -118,7 +118,7 @@ header h1 small.err::before{background:var(--e-danger)}
 #hint[data-tool=""]::before{display:none}
 #hint span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #hint.idle{opacity:0;transform:translateY(-4px)}
-#hint:empty,#hint:has(#hintTx:empty){display:none}
+#hint:empty{display:none}
 
 /* ---------------------------------------------------------------- pilha de baixo: medidas · faixa · doca */
 #bottom{position:absolute;z-index:6;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;
@@ -189,8 +189,8 @@ html.mtool #vcbRow,html.measuring #vcbRow{display:flex;animation:sd-rise 220ms v
 #vcbIn{width:96px;flex:none;height:44px;border:0;border-radius:12px;background:color-mix(in srgb,var(--inv-fg) 10%,transparent);padding:0 10px;
   font-size:19px;font-weight:600;text-align:right;color:var(--inv-fg);-webkit-user-select:text;user-select:text;caret-color:var(--e-acc-2)}
 #vcbIn::placeholder{color:color-mix(in srgb,var(--inv-fg) 70%,transparent);font-weight:600}
-#vcbRow:has(#doneBtn[style*=flex]) #value label{display:none}
-#vcbIn:focus,body:has(#pad.show) #vcbIn{box-shadow:0 0 0 2px var(--e-acc-2);outline:none}
+html.doneOn #value label{display:none}
+#vcbIn:focus,html.padOn #vcbIn{box-shadow:0 0 0 2px var(--e-acc-2);outline:none}
 #value .vu{font:600 12px var(--e-mono);font-style:normal;color:color-mix(in srgb,var(--inv-fg) 60%,transparent);margin-right:6px}
 .fb{height:44px;min-width:44px;border:1px solid var(--e-line);border-radius:14px;padding:0 14px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 var(--fs)/1 var(--e-ui);color:var(--e-ink);background:var(--e-card);white-space:nowrap;transition:background var(--t) var(--ease),transform var(--t) var(--ease)}
@@ -582,10 +582,10 @@ html.touring.tour-vcb #bottom{transform:translateY(calc(-1 * var(--tour-h,260px)
 #snack.act #snackAct{display:block}
 #snack.act{padding-right:4px}
 #snack:not(.act){padding-right:18px}
-body:has(.sheet.show) #snack{bottom:calc(20px + var(--safe-b))}
+html.sheetOn #snack{bottom:calc(20px + var(--safe-b))}
 #snack.show{pointer-events:none}
 #snack.show #snackAct{pointer-events:auto}
-body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
+html.padOn #snack{bottom:calc(360px + var(--safe-b))}
 
 /* ================================================================ movimento */
 @keyframes sd-sheet{0%{transform:translateY(100%)}62%{transform:translateY(-1.2%)}100%{transform:none}}
@@ -732,7 +732,7 @@ body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=tab] #instBar #instClose{position:absolute;right:22px;top:22px;background:var(--glass)}
 :root[data-lay=tab] #instProps{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
 :root[data-lay=tab] .insActs{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:auto;padding-top:10px;border-top:1px solid var(--e-line)}
-:root[data-lay=tab] #stage:has(#instBar[style*="flex"]) #rail{right:378px}
+:root[data-lay=tab].hasSel #rail{right:378px}
 :root[data-lay=tab] #snack{--snack-b:96px}
 .prow{display:flex;flex-direction:column;gap:6px}
 .prow .k{font:600 11.5px var(--e-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--e-ink-3);padding-left:2px}
@@ -777,7 +777,7 @@ body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
   @keyframes sd-drop{from{opacity:0}to{opacity:1}}
 }
 /* com o menu de contexto aberto, a dica sai do caminho */
-:root[data-lay=dock] #stage:has(#instBar[style*="flex"])~#hint,:root[data-lay=dock] body:has(#instBar[style*="flex"]) #hint{opacity:0}
+:root[data-lay=dock].hasSel #hint{opacity:0}
 #findIn:focus,#findIn:focus-visible{outline:none}
 html.isEmpty #rail{z-index:5}
 [data-theme=dark] .seg.sw .swc{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}

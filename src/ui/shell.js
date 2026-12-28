@@ -121,8 +121,19 @@ $('tools').addEventListener('click', e => {
 $('stage').addEventListener('pointerdown', e => { if (!fly.contains(e.target)) closeFly(); }, true);
 
 /* ================================================================ estado no <html> */
-let lastTool = null, lastDraw = null, lastMeas = null, lastPlan = null, lastMT = null;
+let lastTool = null, lastDraw = null, lastMeas = null, lastPlan = null, lastMT = null, lastSel = null, lastDone = null, lastPad = null, lastSheet = null;
+const padEl = $('pad'), barEl = $('instBar'), doneEl = $('doneBtn'), sheets = document.getElementsByClassName('sheet');
+// classes no <html> em vez de :has() (o :has no <body> torna cada mudança do DOM mais cara)
+function updFlags() {
+  const sel = barEl.style.display === 'flex', done = doneEl.style.display === 'flex', pad = padEl.classList.contains('show');
+  let sh = false; for (let i = 0; i < sheets.length; i++) if (sheets[i].classList.contains('show')) { sh = true; break; }
+  if (sel !== lastSel) { lastSel = sel; root.classList.toggle('hasSel', sel); }
+  if (done !== lastDone) { lastDone = done; root.classList.toggle('doneOn', done); }
+  if (pad !== lastPad) { lastPad = pad; root.classList.toggle('padOn', pad); }
+  if (sh !== lastSheet) { lastSheet = sh; root.classList.toggle('sheetOn', sh); }
+}
 function updState() {
+  updFlags();
   const t = A.tool;
   if (t !== lastTool) {
     lastTool = t;
@@ -134,7 +145,7 @@ function updState() {
     if (started && t !== 'library' && t !== 'select') hideEmpty();
   }
   const mt = MEASURE.has(t);
-  const draw = !!A.st, meas = draw || (mt && !!A.lastOp) || $('pad').classList.contains('show');
+  const draw = !!A.st, meas = draw || (mt && !!A.lastOp) || lastPad;
   if (draw !== lastDraw) { lastDraw = draw; root.classList.toggle('drawing', draw); if (draw) { wakeHint(); hideEmpty(); } }
   if (meas !== lastMeas) { lastMeas = meas; root.classList.toggle('measuring', meas); measureLater(); }
   if (mt !== lastMT) { lastMT = mt; root.classList.toggle('mtool', mt); measureLater(); }
@@ -145,7 +156,8 @@ function updState() {
   }
 }
 A.EXT.onFrame.push(() => { updCube(); updState(); });
-new MutationObserver(updState).observe($('pad'), {attributes: true, attributeFilter: ['class']});
+new MutationObserver(updState).observe(padEl, {attributes: true, attributeFilter: ['class']});
+{ const mo = new MutationObserver(updFlags); [...sheets].forEach(el => mo.observe(el, {attributes: true, attributeFilter: ['class']})); }
 
 /* dica: aparece quando muda e esbate-se depois de uns segundos sem desenhar */
 let hintT = 0;
