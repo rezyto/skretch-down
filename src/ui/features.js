@@ -226,8 +226,15 @@ function defGeom(id, def) {
   let c = defCache.get(id);
   // o mesmo objeto de definição que da última vez (nada o mudou): não é preciso calcular a impressão digital
   if (c && c.def === def) return c;
-  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo);
-  if (!c || c.key !== key) { if (c) { c.g.dispose(); c.e.dispose(); } c = {key, g: geoTris(def.geo), e: geoEdges(def.geo), bb: null}; defCache.set(id, c); }
+  // v043 mobília v2: móveis v2 desenham-se com materiais por face (furn-matfactory.js); a chave inclui as ranhuras
+  const FMF = def.v === 2 && window.FurnMatFactory;
+  const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo) + (FMF ? ':m' + JSON.stringify(def.slots || {}) : '');
+  if (!c || c.key !== key) {
+    if (c) { c.g.dispose(); c.e.dispose(); }
+    if (FMF) { const r = FMF.forDef(def, 'main'); c = {key, g: r.g, mats: r.mats, e: FMF.edges(r.g), bb: null}; }
+    else c = {key, g: geoTris(def.geo), e: geoEdges(def.geo), bb: null};
+    defCache.set(id, c);
+  }
   c.def = def;
   return c;
 }
@@ -250,7 +257,7 @@ function drawInsts(opts) {
       let o = instObjs.get(it.id);
       if (o && o.c !== c) { dropObjs(o); o = null; }
       if (!o) {
-        const mesh = new THREE.Mesh(c.g, instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id;
+        const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id;
         const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false;
         o = {c, mesh, ed, bh: null}; instGroup.add(mesh, ed); instObjs.set(it.id, o);
       }
@@ -332,7 +339,7 @@ function thumbOf(defId, def) {
       const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85)); const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(3, 5, 4); sc.add(dl);
       thumbR = {r, sc, cv, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100)};
     }
-    const grp = new THREE.Group(); grp.add(new THREE.Mesh(c.g, instFront), new THREE.LineSegments(c.e, instEdge)); thumbR.sc.add(grp);
+    const grp = new THREE.Group(); grp.add(new THREE.Mesh(c.g, c.mats || instFront), new THREE.LineSegments(c.e, instEdge)); thumbR.sc.add(grp);
     if (!c.bb) c.bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
     const sp = c.bb.getBoundingSphere(new THREE.Sphere());
     thumbR.cam.position.copy(sp.center).add(new THREE.Vector3(1, 0.75, 1.35).normalize().multiplyScalar(sp.radius / Math.sin(Math.PI * 30 / 360) * 1.02)); thumbR.cam.lookAt(sp.center);
@@ -354,6 +361,8 @@ function selBar() {
   th.style.backgroundImage = url ? 'url("' + url + '")' : ''; th.innerHTML = url ? '' : '<svg class="i" aria-hidden="true"><use href="#i-objects"/></svg>';
   const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
   $('instColor').style.display = one && cp ? '' : 'none';
+  // v043 mobília v2: nos móveis o botão chama-se «Editar móvel» (abre o editor de ecrã inteiro)
+  { const fe = one && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id), sp = $('instEdit').querySelector('span'); if (sp) sp.textContent = fe ? 'Editar móvel' : 'Medidas'; }
   const P = $('instProps'); P.innerHTML = '';
   if (one) {
     const row = (k, cells) => { const r = el('div', 'prow'); r.append(el('div', 'k', k)); const v = el('div', 'v'); cells.forEach(c => v.append(c)); r.append(v); P.append(r); };
@@ -443,6 +452,8 @@ $('instDel').onclick = () => withSel(it => { closeHole(it); if (K.removeInst) K.
 $('instEdit').onclick = () => {
   const ids = [...selInst].filter(id => instById(id)); if (ids.length !== 1) return;
   const it = instById(ids[0]), def = A.model.defs[it.def], item = def && L() && L().items.find(i => i.id === def.gen);
+  // v043 mobília v2: móveis abrem no editor de ecrã inteiro (janelas, portas e rodapés ficam com o editor antigo)
+  if (window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { window.FurnitureEditor.open({instId: it.id}); return; }
   if (!item) { A.toast('Este objeto não tem medidas editáveis'); return; }
   openItem(item, def.params || {}, it.id);
 };
@@ -460,12 +471,16 @@ $('instFocus').onclick = () => {
 };
 
 /* ganchos: selecionar, apagar, mover e pintar componentes */
+let lastInstTap = null;  // v043: toque duplo
 A.EXT.downHooks.push((tool, x, y) => {
   if (!['select', 'erase', 'move', 'paint', 'rotate'].includes(tool)) return false;
   if (A.st && A.st.kind && A.st.kind !== 'moveInst') return false;
   if (tool === 'move' && A.st && A.st.kind === 'moveInst') { moveInstCommit(); return true; }
   const pi = pickInst(x, y); if (!pi || pi.dist > faceDist(x, y) + 1e-6) { if (tool === 'select') { selInst.clear(); drawInsts(); } return false; }
   const it = instById(pi.id); if (!it) return false;
+  // v043 mobília v2: toque duplo num móvel abre o editor
+  if (tool === 'select') { const now = performance.now(), dbl = lastInstTap && lastInstTap.id === it.id && now - lastInstTap.t < 380; lastInstTap = {id: it.id, t: now};
+    if (dbl && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { lastInstTap = null; selInst.clear(); selInst.add(it.id); A.clearSel(); drawInsts(); window.FurnitureEditor.open({instId: it.id}); return true; } }
   if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa o menu junto dele' : 'Toca num objeto, face ou aresta'); return true; }
   if (tool === 'erase') { const base = A.snapJ(); holeWarn = null; closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); if (holeWarn) A.toast(holeWarn); return true; }
   if (tool === 'rotate') { const base = A.snapJ(); holeWarn = null; rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Rodado 90°'); return true; }
@@ -714,6 +729,8 @@ function buildCur() {
 // reutilizar a definição de um objeto igual (mesmo gerador e medidas) em vez de duplicar a geometria a cada colocação
 function defForCur(built) {
   const m = A.model, pj = JSON.stringify(curParams);
+  // v043 mobília v2: móvel personalizado no editor (definição v2 pronta); reaproveita a mesma ao colocar várias vezes
+  if (curItem.v2) { if (curItem.defId && m.defs[curItem.defId]) return curItem.defId; return (curItem.defId = K.defFromGeo(m, curItem.v2)); }
   for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.gen === curItem.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.cut || null) === JSON.stringify(built.cut || null)) return id; }
   return K.defFromGeo(m, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
 }
@@ -895,7 +912,7 @@ A.registerTool({
   }
 });
 $('placeRot').onclick = () => { ghostRot += Math.PI / 2; A.toast('Rodado 90°'); };
-$('placeEdit').onclick = () => { if (curItem) openItem(curItem, curParams); };
+$('placeEdit').onclick = () => { if (curItem && curItem.v2 && window.FurnitureEditor) { const it0 = curItem; window.FurnitureEditor.open({tpl: it0.v2.tpl, params: it0.v2.params, slots: it0.v2.slots, ov: it0.v2.ov, name: it0.name, doneLabel: 'Colocar', onDone: pl => window.FurnitureEditor.placeCustom(pl, null)}); return; } if (curItem) openItem(curItem, curParams); };  // v043: personalizado → editor
 $('placeDone').onclick = () => A.setTool('select');
 
 /* ================= Chão (materiais) ================= */
@@ -997,7 +1014,8 @@ function doorGaps(pts) {
 
 /* para a casca (shell.js): pesquisa, abrir biblioteca/definições */
 window.SkretchFeatures = {fields: SET_FIELDS, settings: S, openSettings, set: (k, v) => { S[k] = v; saveSet(); }, closeSettings: closeSet, openLib: () => openLib(), openItem: (it, p) => openItem(it, p),
-  selected: () => [...selInst].filter(id => instById(id)), clearSel: () => { selInst.clear(); drawInsts(); A.req(); }};
+  selected: () => [...selInst].filter(id => instById(id)), clearSel: () => { selInst.clear(); drawInsts(); A.req(); },
+  select: id => { if (!instById(id)) return; selInst.clear(); selInst.add(id); drawInsts(); A.req(); }};  // v043: o editor de móveis volta a selecionar o móvel
 
 /* arranque */
 A.rebuild();

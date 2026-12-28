@@ -23,7 +23,7 @@
   function libOf(spec) { const L = FM() && FM().LIB; return (L && L[spec && spec.mat]) || (L && L.lacado) || {kind: 'lacado', color: '#eeeeee', rough: 0.5, tile: 1}; }
   function finishOf(spec) {
     if (spec && FINS.includes(spec.fin)) return spec.fin;
-    const r = libOf(spec).rough; return r < 0.25 ? 'brilho' : r < 0.5 ? 'acet' : 'mate';
+    const r = libOf(spec).rough; return r < 0.25 ? 'brilho' : r <= 0.56 ? 'acet' : 'mate';
   }
   function roughness(spec) {
     const m = libOf(spec), r = m.rough;

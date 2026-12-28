@@ -9,7 +9,7 @@
       {key: 'W', label: 'Largura', type: 'len', default: 2.00, min: 0.8, max: 4.0, step: 0.01, group: 'medidas', presets: [1.00, 1.50, 2.00, 2.50],
         help: '{nP} portas de {W/nP:cm} cm · máx. 4,00 m'},
       {key: 'H', label: 'Altura', type: 'len', default: 2.36, min: 1.8, max: 2.7, step: 0.01, group: 'medidas', presets: [2.01, 2.36, 'teto'], help: 'Até ao teto: {teto:m} m'},
-      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.58, 0.60], help: '{D - 0.04 >= 0.58 ? "58–60 cm para cabides" : "Pouco fundo: cabides só de frente"}'},
+      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.58, 0.60], help: '{D >= 0.58 ? "58–60 cm para cabides" : "Pouco fundo: cabides só de frente"}'},
       {key: 'nP', label: 'Portas', type: 'int', default: 3, min: 2, max: 4, group: 'pecas', part: ['porta', 'correr']},
       {key: 'abertura', label: 'Abertura', type: 'choice', default: 'batente', group: 'pecas', part: ['porta', 'correr', 'calha'],
         choices: [{v: 'batente', label: 'Batente', sub: 'abre para fora', ic: 'door'}, {v: 'correr', label: 'Correr', sub: 'sobrepostas', ic: 'slide'}]},

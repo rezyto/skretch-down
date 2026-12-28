@@ -146,17 +146,19 @@
   function frame(reset) {
     if (!S || !S.res) return;
     const [mn, mx] = S.res.dims.box, size = new THREE.Vector3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
-    const rad = Math.max(0.25, size.length() / 2), vf = G.cam.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * G.cam.aspect);
-    const fit = rad / Math.sin(Math.min(vf, hf) / 2) * 1.08;
+    // zona útil do palco: sem a barra de cima + fichas (~110 px) e sem as cotas/dica de baixo (~56 px)
+    const he = Math.max(120, G.h - (tabletLay() ? 130 : 166)), we = Math.max(120, G.w - 24);
+    const rad = Math.max(0.25, size.length() / 2), vf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * he / G.h), hf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * we / G.h);
+    const fit = rad / Math.sin(Math.min(vf, hf) / 2) * 0.92;
     if (reset || !S.view) S.view = {yaw: 28, pitch: 16, dist: fit, tx: (mn[0] + mx[0]) / 2, ty: (mn[1] + mx[1]) / 2, tz: (mn[2] + mx[2]) / 2, fit};
-    else { S.view.fit = fit; S.view.tx = (mn[0] + mx[0]) / 2 + (S.view.px || 0); S.view.ty = (mn[1] + mx[1]) / 2 + (S.view.py || 0); S.view.tz = (mn[2] + mx[2]) / 2; }
+    else { if (S.view.fit && Math.abs(fit / S.view.fit - 1) > 0.04) S.view.dist *= fit / S.view.fit; S.view.fit = fit; S.view.tx = (mn[0] + mx[0]) / 2 + (S.view.px || 0); S.view.ty = (mn[1] + mx[1]) / 2 + (S.view.py || 0); S.view.tz = (mn[2] + mx[2]) / 2; }
   }
   function placeCam() {
     const v = S.view, y = v.yaw * Math.PI / 180, p = v.pitch * Math.PI / 180, c = new THREE.Vector3(v.tx, v.ty, v.tz);
     G.cam.position.set(c.x + v.dist * Math.sin(y) * Math.cos(p), c.y + v.dist * Math.sin(p), c.z + v.dist * Math.cos(y) * Math.cos(p));
     G.cam.lookAt(c);
     // a barra de cima tapa ~70 px: desloca a imagem um pouco para baixo
-    const top = 64, off = Math.min(G.h * 0.08, top / 2);
+    const off = tabletLay() ? 30 : 27;   // centro da zona útil um pouco abaixo do centro do palco
     G.cam.setViewOffset(G.w, G.h, 0, -off, G.w, G.h); G.cam.updateProjectionMatrix();
   }
   function draw() {
@@ -189,7 +191,7 @@
       let mat = fmf.material(spec, 'studio');
       const on = sel && sel.has(p.key);
       let own = false;
-      if (on) { mat = mat.clone(); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = 0.28; }
+      if (on) { mat = mat.clone(); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = S.tab === 'materiais' ? 0.05 : 0.26; }
       else if (sel && S.ghost) { mat = mat.clone(); own = true; mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false; }
       const mesh = new THREE.Mesh(g, mat); mesh.userData.part = p; mesh.userData.own = own;
       mesh.castShadow = m.kind !== 'vidro' && m.kind !== 'luz' && p.role !== 'decor'; mesh.receiveShadow = true;
@@ -257,7 +259,7 @@
   function proj(p) { const v = new THREE.Vector3(...p).project(G.cam); return [(v.x + 1) / 2 * G.w, (1 - v.y) / 2 * G.h, v.z < 1]; }
   function placeTags() {
     if (!S.res) return;
-    const [mn, mx] = S.view3d.dims.box, off = 0.07, d = S.res.dims;
+    const [mn, mx] = S.view3d.dims.box, off = 0.07, d = dimVals();
     const want = [
       {k: 'w', ax: 'x', p: [(mn[0] + mx[0]) / 2, 0, mx[2] + off], v: d.w},
       {k: 'h', ax: 'y', p: [mx[0] + off, (mn[1] + mx[1]) / 2, mx[2]], v: d.h},
@@ -435,7 +437,6 @@
     frame(true);
     setTab(S.tab);
     req();
-    setTimeout(() => { try { D.done.focus({preventScroll: true}); } catch (e) {} }, 50);
     return true;
   }
   function close() {
@@ -491,10 +492,18 @@
       if (S.sel) { const ks = new Set(S.view3d.parts.filter(p => S.sel.single ? S.sel.keys.has(p.key) : gidOf(p.key) === S.sel.gid || (S.sel.prefix && p.key.startsWith(S.sel.prefix))).map(p => p.key)); if (ks.size) S.sel.keys = ks; else S.sel = null; }
       S.buildMs = performance.now() - t0;
     }
-    const d = S.res.dims;
+    const d = dimVals();
     D.dims.textContent = fm2(d.w) + ' × ' + fm2(d.d) + ' × ' + fm2(d.h) + ' m';
+    if (S.view && G.w) frame(false);
     buildMeshes();
     selBar(); leftChips(); updUR();
+  }
+  // medidas «nominais» do móvel (as do modelo, sem puxadores salientes); sem modelo: a caixa
+  function dimVals() {
+    const b = S.res.dims; if (S.mode !== 'v2' || !S.tpl.dims) return {w: b.w, d: b.d, h: b.h};
+    const sc = scope(), out = {};
+    for (const k of ['w', 'd', 'h']) { const s = S.tpl.dims[k]; let v = b[k]; try { if (typeof s === 'string') v = +S.params[s]; else if (s && s.get) v = F2().evalIn(s.get, sc); } catch (e) {} out[k] = isFinite(v) ? v : b[k]; }
+    return out;
   }
   function note(t) { if (!D) return; D.note.textContent = t; D.note.classList.add('show'); clearTimeout(note.t); note.t = setTimeout(() => D.note.classList.remove('show'), 2600); }
 
@@ -530,6 +539,7 @@
   }
   function selBar() {
     const b = D.selbar; b.innerHTML = '';
+    D.hint.classList.toggle('hide', !!(S.sel && S.mode === 'v2'));
     if (!S.sel || S.mode !== 'v2') { b.classList.remove('show'); return; }
     const mk = (k, t, fn, on) => { const x = btn(on ? 'on' : '', ic(k) + '<span>' + t + '</span>'); x.onclick = e => { e.stopPropagation(); fn(); }; b.append(x); };
     mk('eyeoff', 'Esconder', () => hideSel());
@@ -574,6 +584,7 @@
     S.tab = t;
     D.tabs.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
     window.MeasureKeypad.close(true);
+    if (S.sel && S.mode === 'v2') buildMeshes();
     renderTab(); D.body.scrollTop = 0;
   }
   function renderTab() {
@@ -779,7 +790,7 @@
       c.append(stepper(p, () => +S.params[p.key], (v, live) => setParam(p.key, v, live), {int: true})); top.append(c);
     });
     S.tpl.params.filter(p => p.type === 'choice' && p.group === 'pecas' && !(p.choices || []).some(c => c.ic) && shown(p, sc)).forEach(p => {
-      const c = el('div', 'fe-cnt'); c.innerHTML = `<span>${esc(p.label)}</span>`;
+      const c = el('div', 'fe-cnt wide'); c.innerHTML = `<span>${esc(p.label)}</span>`;
       c.append(seg(p.choices.map(x => ({v: chVal(x), label: chLab(x)})), S.params[p.key], v => { push(); setParam(p.key, v); buzz(5); })); top.append(c);
     });
     S.tpl.params.filter(p => p.type === 'bool' && p.group === 'pecas' && shown(p, sc)).forEach(p => {
@@ -885,7 +896,7 @@
     if (c === 'cabide') { const free = yIn1 - 0.36 - yIn0; ok = free >= 1.5; msg = ok ? `Vestidos e casacos compridos cabem: ${fm2(free)} m livres` : `Só ${fm2(free)} m livres: casacos compridos tocam no fundo`; }
     else if (c === 'cabide2') { const up = (yIn1 - 0.36) - (yIn0 + hIn * 0.42 + 0.07), dn = yIn0 + hIn * 0.42 - 0.03 - yIn0; ok = up >= 0.8 && dn >= 0.8; msg = `Camisas em cima (${fm2(up)} m) e em baixo (${fm2(dn)} m)` + (ok ? '' : ' · pouco para camisas (80 cm)'); }
     else if (c === 'gavetas') { const top = yIn0 + 0.02 + (S.params.nG || 3) * 0.18; ok = top <= 1.2; msg = ok ? `Gavetas até ${fm2(top)} m: alcance cómodo` : `Gavetas até ${fm2(top)} m: acima de 1,20 m custa a ver dentro`; }
-    if (sc('D') - 0.04 < 0.58 && (c === 'cabide' || c === 'cabide2')) { ok = false; msg = 'Fundo interior abaixo de 58 cm: cabides só de frente'; }
+    if (sc('D') < 0.58 - 1e-9 && (c === 'cabide' || c === 'cabide2')) { ok = false; msg = 'Fundo interior abaixo de 58 cm: cabides só de frente'; }
     if (msg) B.append(el('div', ok ? 'fe-ok' : 'fe-warn', ic(ok ? 'ok' : 'warn', 's') + '<span>' + esc(msg) + '</span>'));
     const cnt = el('div', 'fe-counts');
     S.tpl.params.filter(p => p.type === 'int' && p.group === 'interior').forEach(p => {
@@ -1225,4 +1236,7 @@
     _debug: {get G() { return G; }, payload: () => (S ? payload() : null), select: gid => selectGroup(gid), setParam: (k, v) => { push(); setParam(k, v); }, setSlot: (k, s) => { push(); setSlot(k, s); }, editDim}
   };
   window.FurnitureEditor = api;
+  // texturas geradas fora do fotograma → redesenhar a casa; móveis v2 já abertos passam a ter materiais
+  if (FMF()) FMF().onReady = () => { if (A.req) A.req(); };
+  try { if (A.model && Object.values(A.model.defs || {}).some(d => d && d.v === 2)) A.rebuild(); } catch (e) {}
 })();
