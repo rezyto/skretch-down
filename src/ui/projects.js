@@ -424,12 +424,13 @@
     const inp = h('input', {type: 'search', placeholder: 'Procurar projetos', value: query, 'aria-label': 'Procurar projetos', enterkeyhint: 'search', autocomplete: 'off'});
     inp.addEventListener('input', () => { query = inp.value; renderList(); });
     inp.addEventListener('keydown', e => e.stopPropagation());
-    wrap.append(h('label', {class: 'pj-search'}, h('span', {html: icon('search')}), inp,
+    const tools = h('div', {class: 'pj-tools'}); wrap.append(tools);
+    tools.append(h('label', {class: 'pj-search'}, h('span', {html: icon('search')}), inp,
       query ? h('button', {class: 'pj-ib', 'aria-label': 'Limpar', html: icon('x'), onclick: () => { query = ''; renderGallery(); }}) : null));
     // filtros
     const chip = (k, label, ic, count) => h('button', {class: 'pj-chip' + (filter === k ? ' on' : ''), 'aria-pressed': String(filter === k), onclick: () => { filter = k; renderGallery(); }},
       ic ? h('span', {html: icon(ic)}) : null, label, count != null ? h('span', {class: 'n', text: String(count)}) : null);
-    wrap.append(h('div', {class: 'pj-chips', role: 'toolbar', 'aria-label': 'Filtros'},
+    tools.append(h('div', {class: 'pj-chips', role: 'toolbar', 'aria-label': 'Filtros'},
       chip('recent', 'Recentes', 'clock'), chip('fav', 'Favoritos', 'star', projects.filter(p => p.fav && !p.deletedAt).length || null),
       chip('trash', 'Reciclagem', 'trash', trashN || null)));
     // continuar
@@ -438,8 +439,8 @@
       const th = thumbBox(c.id); th.append(pill());
       wrap.append(h('div', {class: 'pj-sec'}, h('h2', {text: 'Continuar'})));
       const card = h('button', {class: 'pj-cont', onclick: () => hideGallery(), 'aria-label': 'Continuar ' + c.name}, th,
-        h('div', {class: 'pj-cb'}, h('div', null, h('b', {text: c.name}), h('small', {text: cap(rel(c.modified)) + ' · ' + statsLine(c) + (c.stats && c.stats.w > 0.3 ? ' · ' + NF1.format(c.stats.w) + ' × ' + NF1.format(c.stats.d) + ' m' : '')})),
-          h('span', {class: 'pj-btn pri', text: 'Abrir'})));
+        h('div', {class: 'pj-cb'}, h('div', null, h('b', {text: c.name}), h('small', {text: cap(rel(c.modified)) + ' · ' + statsLine(c) + (c.stats && c.stats.w > 0.3 ? ' · ' + NF1.format(c.stats.w) + ' × ' + NF1.format(c.stats.d) + ' m' : '')}),
+          facts(c)), h('span', {class: 'pj-btn pri', text: 'Abrir'})));
       longPress(card, () => projectMenu(c.id));
       wrap.append(card);
     }
@@ -454,6 +455,12 @@
     if (filter === 'trash') wrap.append(h('p', {class: 'pj-note', html: icon('info') + '<span>Os projetos na Reciclagem apagam-se sozinhos ao fim de 30 dias.</span>'}));
     else wrap.append(h('p', {class: 'pj-note', html: icon('cloud') + '<span>Os projetos ficam só neste telemóvel. Para não os perderes se desinstalares a app, exporta-os (⋯ › Exportar).</span>'}));
     wrap.scrollTop = st;
+  }
+  // ficha técnica do «Continuar» (só em ecrãs largos)
+  function facts(c) {
+    const s = c.stats || {}, f = (k, v) => h('div', null, h('span', {text: k}), h('em', {text: v}));
+    return h('div', {class: 'pj-facts'}, f('Área', s.area ? NF1.format(s.area) + ' m²' : '—'), f('Medidas', s.w > 0.3 ? NF2.format(s.w) + ' × ' + NF2.format(s.d) + ' m' : '—'),
+      f('Objetos', String(s.objects || 0)), f('Criado', dayLabel(c.created)));
   }
   function renderList(grid) {
     grid = grid || wrap.querySelector('.pj-grid'); if (!grid) return;
