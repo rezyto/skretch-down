@@ -723,7 +723,15 @@
     if (d.act === 'del') { mods.splice(S.sel, 1); S.sel = mods.length ? Math.min(S.sel, mods.length - 1) : null; changed(); return; }
     if (d.act === 'editmod') {
       try {
-        window.FurnitureEditor.open({tpl: R.moduleTpl(mm.type, mm.w, {slots: S.spec.slots, mod: mm, opts: S.spec.opts}), params: {pux: S.spec.opts.pux}, onDone: r => { if (r && r.ov) { mm.ov = r.ov; changed(); } }});
+        // o módulo leva as suas alterações por peça (mm.ov) e as ranhuras próprias «p:…» (mm.slots); runs.js aplica-as na corrida
+        window.FurnitureEditor.open({tpl: R.moduleTpl(mm.type, mm.w, {slots: S.spec.slots, mod: mm, opts: S.spec.opts}), params: {pux: S.spec.opts.pux}, ov: mm.ov || {}, slots: mm.slots || {}, name: modName(S.type, mm), doneLabel: 'Aplicar',
+          onDone: r => {
+            if (!r) return;
+            const own = {}; for (const k in (r.slots || {})) if (k.startsWith('p:')) own[k] = r.slots[k];
+            if (r.ov && Object.keys(r.ov).length) mm.ov = r.ov; else delete mm.ov;
+            if (Object.keys(own).length) mm.slots = own; else delete mm.slots;
+            thumbCache.clear(); changed();
+          }});
       } catch (err) { A.toast('O editor de móveis ainda não está disponível'); }
     }
   }

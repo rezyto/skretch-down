@@ -193,4 +193,32 @@ t('compatível com o protótipo: Kitchen.run com nomes antigos', () => {
   const k = R.run({L: 3.1, modules: [{type: 'coluna-frigo', w: 0.6}, {type: 'base-gavetas', w: 0.4}, {type: 'lava', w: 0.8}, {type: 'base-portas', w: 0.6}, {type: 'placa-forno', w: 0.6}]});
   assert(k.list.some(m => m.type === 'filler' && Math.abs(m.w - 0.1) < 1e-9)); assert.strictEqual(k.list[1].type, 'gav-3'); assert.strictEqual(k.list[3].type, 'base-2p');
 });
+
+t('editar módulo: as alterações por peça do editor (m0/…, p:m0/…) aplicam-se ao módulo certo da corrida; chaves perigosas ignoradas', () => {
+  const one = R.moduleTpl('base-2p', 0.6, {});
+  const r1 = F.build(one, {}); const door = r1.parts.find(p => p.key.startsWith('m0/') && p.role === 'porta'); assert(door, 'há porta no módulo');
+  const pull = r1.parts.find(p => p.key.startsWith('m0/') && p.role === 'puxador'); assert(pull, 'há puxador');
+  const ov = JSON.parse('{"' + door.key + '": {"slot": "p:' + door.key + '"}, "' + pull.key + '": {"hide": true}, "__proto__": {"hide": true}}');
+  const mods = FIVE(); mods[3] = {type: 'base-2p', w: 0.6, ov, slots: JSON.parse('{"p:' + door.key + '": {"mat": "carvalho", "own": true, "label": "Porta"}, "__proto__": {"mat": "x"}}')};
+  const r = R.template({type: 'cozinha'}, {modules: mods}, {L: 3});
+  const k = r.layout.list.findIndex(m => m.type === 'base-2p'); assert.strictEqual(k, 3);
+  const dk = door.key.replace(/^m0/, 'm' + k), pk = pull.key.replace(/^m0/, 'm' + k);
+  assert.deepStrictEqual(r.ov[dk], {slot: 'p:' + dk}); assert(r.ov[pk].hide); assert.strictEqual(Object.getPrototypeOf(r.ov), Object.prototype); assert(!({}).hide);
+  assert.strictEqual(r.tpl.slots['p:' + dk].mat, 'carvalho');
+  const res = F.build(r.tpl, {}, {parts: r.ov});
+  assert(!res.parts.some(p => p.key === pk), 'puxador escondido');
+  const dp = res.parts.find(p => p.key === dk); assert(dp && res.slots[dp.slot].mat === 'carvalho', 'porta com material próprio');
+  // os outros módulos não mudam
+  const base = F.build(R.template({type: 'cozinha'}, {modules: FIVE()}, {L: 3}).tpl, {});
+  assert.strictEqual(res.parts.filter(p => p.key.startsWith('m0/')).length, base.parts.filter(p => p.key.startsWith('m0/')).length);
+});
+t('corrida no modelo: mapa de peças com ranhura e veio, faces com material e cor plana (casa texturada)', () => {
+  const m = room(); const spec = {type: 'cozinha', runs: [{role: 'main', anchor: north(m).anchor, modules: FIVE()}]};
+  const KK = require('../../src/kernel/components.js');
+  const r = R.apply(m, KK, spec); const d = m.defs[m.inst.find(i => i.id === r.ids[0]).def];
+  assert(d.parts.every(p => p.length === 6 && typeof p[4] === 'string' && /^[xyz]$/.test(p[5])));
+  assert(d.parts.some(p => p[4] === 'bancada')); assert(d.slots.bancada && d.slots.bancada.mat);
+  assert(d.geo.f.every(f => typeof f.c === 'string' && typeof f.mat === 'string'));
+  assert(!Object.values(d.slots).some(s => 'suggest' in s || 'sug' in s));
+});
 console.log(`\n${ok} passaram, ${bad} falharam`); if (bad) process.exitCode = 1;

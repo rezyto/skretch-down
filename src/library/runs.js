@@ -651,7 +651,34 @@
     const type = spec.type || 'cozinha';
     const lay = layout(spec, run, env);
     const r = type === 'roupeiro' ? wardrobeTpl(spec, run, env, lay) : type === 'estante' ? shelfTpl(spec, run, env, lay) : kitchenTpl(spec, run, env, lay);
-    return Object.assign(r, {layout: lay});
+    const mo = modOv(lay);
+    for (const k in mo.slots) r.tpl.slots[k] = mo.slots[k];
+    return Object.assign(r, {layout: lay, ov: mo.ov});
+  }
+  /* «Editar módulo ao pormenor»: o editor trabalha num módulo sozinho (moduleTpl → peças m0/…, w0/…, porta0_…);
+     na corrida o módulo é o k-ésimo da disposição, por isso as chaves (e as ranhuras próprias «p:m0/…») passam a mk/….
+     Só objetos simples vindos de JSON; nunca chaves que mexam no protótipo. */
+  const BAD_KEY = k => k === '__proto__' || k === 'constructor' || k === 'prototype';
+  function modOv(lay) {
+    const ov = {}, slots = {};
+    lay.list.forEach((m, k) => {
+      const mov = m.ov && typeof m.ov === 'object' ? m.ov : null, msl = m.slots && typeof m.slots === 'object' ? m.slots : null;
+      if (!mov && !msl) return;
+      const rk = s => String(s).replace(/^(p:)?([a-zA-Z]+)0(?=[_/#]|$)/, (x, p, a) => (p || '') + a + k);
+      let n = 0;
+      if (mov) for (const key of Object.keys(mov)) {
+        if (++n > 400 || BAD_KEY(key) || key.length > 160) continue;
+        const v = mov[key]; if (!v || typeof v !== 'object') continue;
+        const o = {}; if (v.hide === true) o.hide = true; if (typeof v.slot === 'string' && v.slot.length < 160) o.slot = v.slot.startsWith('p:') ? rk(v.slot) : v.slot;
+        if (Object.keys(o).length) ov[rk(key)] = o;
+      }
+      if (msl) for (const key of Object.keys(msl)) {
+        const v = msl[key]; if (BAD_KEY(key) || !key.startsWith('p:') || !v || typeof v !== 'object' || typeof v.mat !== 'string') continue;
+        const o = {mat: v.mat, own: true}; ['tint', 'fin', 'grain', 'label'].forEach(f => { if (typeof v[f] === 'string') o[f] = v[f].slice(0, 60); });
+        slots[rk(key)] = o;
+      }
+    });
+    return {ov, slots};
   }
   // compatível com o protótipo: Kitchen.run({L, modules, splash, slots, pux, autoFill}) → {tpl, warnings (texto), total, list}
   function run(o) {
@@ -843,14 +870,30 @@
     return spec.runs.map((run, i) => {
       const env = envFor(m, spec, i);
       const r = template(spec, run, env);
-      const res = F.build(r.tpl, {pux: (spec.opts && spec.opts.pux) || 'barra'}, {hideRoles: opts.hideRoles, parts: run.ov});
+      const ov = Object.assign({}, r.ov); if (run.ov && typeof run.ov === 'object') for (const k of Object.keys(run.ov)) if (!BAD_KEY(k)) ov[k] = run.ov[k];
+      const res = F.build(r.tpl, {pux: (spec.opts && spec.opts.pux) || 'barra'}, {hideRoles: opts.hideRoles, parts: ov});
       const T = transformFor(spec, i, env);
       const warnings = r.warnings.concat(env.lost ? [{k: 'parede', msg: 'A parede desta corrida desapareceu'}] : []);
       return {i, run, res, T, env, tpl: r.tpl, layout: r.layout, warnings, notes: r.notes};
     });
   }
   // mapa de peças por intervalo de faces (§2.2)
-  const partMap = res => res.parts.map(p => [p.key, p.f0, p.f1, p.role]);
+  // [chave, f0, f1, papel, ranhura, veio]: com a ranhura, a casa desenha cada peça com o seu material (furn-matfactory)
+  const grainOf = p => { if (p.grain) return p.grain; const e = [0, 1, 2].map(a => p.box[1][a] - p.box[0][a]); return 'xyz'[e.indexOf(Math.max(...e))]; };
+  const partMap = res => res.parts.map(p => [p.key, p.f0, p.f1, p.role || '', p.slot || '', grainOf(p)]);
+  const FMat = () => (typeof window !== 'undefined' && window.FurnMat) || (typeof require === 'function' ? (() => { try { return require('./furn-materials.js'); } catch (e) { return null; } })() : null);
+  function slotSpecs(slots) {
+    const out = {};
+    for (const k in slots) { const s = slots[k] || {}, o = {mat: s.mat || 'lacado'}; ['tint', 'fin', 'grain'].forEach(f => { if (s[f]) o[f] = s[f]; }); if (s.own) { o.own = true; if (s.label) o.label = s.label; } out[k] = o; }
+    return out;
+  }
+  // faces com material e cor plana (estilo «Esboço», miniaturas e APKs antigas)
+  function geoOf(res, slots) {
+    const fm = FMat(), f = res.geo.f.map(F => ({o: F.o, h: F.h || [], c: F.c}));
+    for (const p of res.parts) { const sp = slots[p.slot] || {mat: 'lacado'}, c = fm ? fm.flatColor(sp) : null; for (let k = p.f0; k < p.f1; k++) { f[k].mat = sp.mat; if (c) f[k].c = c; } }
+    f.forEach(F => { if (F.c == null) delete F.c; });
+    return {v: res.geo.v, e: res.geo.e, f};
+  }
   const NAMES = {cozinha: 'Cozinha', roupeiro: 'Roupeiro', estante: 'Estante'};
   function defName(spec, r) {
     const base = NAMES[spec.type || 'cozinha'];
@@ -867,9 +910,9 @@
     const old = (m.inst || []).filter(it => { const d = m.defs[it.def]; return d && d.run && d.run.kid === (prev || spec.kid); }).sort((a, b) => m.defs[a.def].run.idx - m.defs[b.def].run.idx);
     const ids = [];
     built.forEach((r, k) => {
-      const geo = {v: r.res.geo.v, e: r.res.geo.e, f: r.res.geo.f};
+      const slots = slotSpecs(r.res.slots), geo = geoOf(r.res, slots);
       const runInfo = clone(spec); runInfo.idx = r.i;
-      const o = {name: defName(spec, r), cat: spec.type === 'cozinha' ? 'cozinha' : 'armarios', geo, gen: 'run', v: 2, tpl: r.tpl.id + '@' + r.tpl.rev, slots: r.res.slots, parts: partMap(r.res)};
+      const o = {name: defName(spec, r), cat: spec.type === 'cozinha' ? 'cozinha' : 'armarios', geo, gen: 'run', v: 2, tpl: r.tpl.id + '@' + r.tpl.rev, slots, parts: partMap(r.res)};
       const reuse = old[k];
       if (reuse) {
         const d = m.defs[reuse.def];
@@ -919,5 +962,5 @@
   return {STD, MOD, WALL, WARD, SHELF, INTERIOR, BASES, CATALOG, DEF_SLOTS, DEF_AUTO, DEF_OPTS, ALIAS,
     run, template, layout, moduleTpl, preset, sinkDims,
     frameOf, anchorOf, findFace, openingsOf, walls, wallName, neighbors, wallEnv, occupied,
-    envFor, transformFor, realize, apply, kitchens, refresh, partMap, catOf};
+    envFor, transformFor, realize, apply, kitchens, refresh, partMap, catOf, modOv};
 });
