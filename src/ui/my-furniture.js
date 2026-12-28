@@ -781,7 +781,7 @@
     A.lastOp = null; A.commit(base); A.rebuild();
     // vindo do editor (peça escolhida → Separar): fica selecionada a peça, pronta para Puxar/Mover
     const want = o.keys && o.keys.length && ids.length ? ids.filter(nid => { const x = K.getInst(A.model, nid), dd = x && A.model.defs[x.def]; return dd && dd.piece && o.keys.includes(dd.piece.key); }) : [];
-    try { if (want.length && FS() && FS().selectMany) FS().selectMany(want); else if (FS()) FS().clearSel(); } catch (x) {}
+    try { if (want.length && FS() && FS().selectMany) { FS().selectMany(want); const f = $('instFocus'); if (f) f.click(); } else if (FS()) FS().clearSel(); } catch (x) {}
     buzz(14);
     snack(o.level === 'mesh' ? 'Separado: agora é geometria solta' : `Separado em <b>${ids.length} ${ids.length === 1 ? 'peça' : 'peças'}</b> · usa o <b>Puxar</b> numa peça`, 'Anular', () => A.undo(), null, 6000);
     return ids;

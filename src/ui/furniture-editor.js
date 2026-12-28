@@ -276,10 +276,18 @@
       }
       const lab = el('div', 'fe-tag mono acc fe-plabel'); lab.hidden = true; D.tags.append(lab); S.tags.part = lab;
     }
-    const focus = S.focusDim;
+    const focus = S.focusDim, Q = {};
+    for (const t of want) { const b = S.tags[t.k]; b.textContent = fm2(t.v); Q[t.k] = proj(t.p); }
+    // móveis baixos e compridos: a cota da altura caía em cima da do fundo; sobe ao longo da aresta até não tocar nas outras
+    const sz = k => [S.tags[k].offsetWidth || 56, S.tags[k].offsetHeight || 30];
+    for (const o of ['d', 'w']) {
+      const a = Q.h, c = Q[o]; if (!a[2] || !c[2]) continue;
+      const [aw, ah] = sz('h'), [cw, ch] = sz(o);
+      if (Math.abs(a[0] - c[0]) < (aw + cw) / 2 + 4 && Math.abs(a[1] - c[1]) < (ah + ch) / 2 + 4) a[1] = Math.max(ah / 2 + 2, c[1] - (ah + ch) / 2 - 6);
+    }
     for (const t of want) {
-      const b = S.tags[t.k], q = proj(t.p);
-      b.textContent = fm2(t.v); b.style.transform = `translate(${Math.round(q[0])}px,${Math.round(q[1])}px) translate(-50%,-50%)`;
+      const b = S.tags[t.k], q = Q[t.k];
+      b.style.transform = `translate(${Math.round(q[0])}px,${Math.round(q[1])}px) translate(-50%,-50%)`;
       b.hidden = !q[2] || !!S.iso; b.classList.toggle('on', focus === t.k);
       b.classList.toggle('ro', !dimSpec(t.k));
     }
@@ -990,7 +998,7 @@
     B.append(opts);
     swatches(B);
   }
-  const shortName = n => n.replace('Carvalho claro', 'Carv. claro').replace('Carvalho fumado', 'Fumado').replace('Mármore branco', 'Mármore').replace('Mármore verde', 'Verde').replace('Quartzo branco', 'Quartzo').replace('Granito preto', 'Granito').replace('Microcimento', 'Microcim.').replace('Inox escovado', 'Inox').replace('Lacado ', '').replace('Vidro fumado', 'Fumado').replace('Vidro preto', 'V. preto').replace('Metal preto', 'Preto');
+  const shortName = n => n.replace('Carvalho claro', 'Carv. claro').replace('Carvalho fumado', 'Fumado').replace('Mármore branco', 'Mármore').replace('Mármore verde', 'Verde').replace('Quartzo branco', 'Quartzo').replace('Granito preto', 'Granito').replace('Microcimento', 'Microcim.').replace('Inox escovado', 'Inox').replace('Lacado mate', 'Lacado').replace('Lacado brilho', 'Brilho').replace('Vidro fumado', 'Fumado').replace('Vidro preto', 'V. preto').replace('Metal preto', 'Preto');
   function suggest(slot, m) {
     const by = {tecido: ['linho', 'boucle', 'veludo', 'pele'], madeira: ['carvalho', 'carvalho-claro', 'carvalho-fumado', 'nogueira', 'pinho', 'lacado', 'melamina'], metal: ['metal-preto', 'inox', 'latao', 'aluminio', 'carvalho', 'nogueira'],
       pedra: ['marmore-branco', 'marmore-verde', 'quartzo-branco', 'granito-preto', 'betao', 'carvalho', 'nogueira'], lacado: ['lacado', 'lacado-brilho', 'melamina', 'carvalho', 'carvalho-claro', 'nogueira'], vidro: ['vidro', 'vidro-fumado', 'vidro-preto', 'lacado']};
