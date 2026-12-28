@@ -532,7 +532,7 @@
     const f = b.layout.fit, L = b.env.L, used = f.state === 'folga' || f.state === 'excesso' ? L - f.gap : L, show = used;
     if (f.state === 'exato') return `<div class="rb-fit ok">${svg('ok')}<span><b class="rb-mono">${m2(show)}</b> de <b class="rb-mono">${m2(L)} m</b> · sem folgas</span></div>`;
     if (f.state === 'remate') return `<div class="rb-fit ok">${svg('ok')}<span><b class="rb-mono">${m2(L)}</b> de <b class="rb-mono">${m2(L)} m</b> · remate de ${cm(f.fill)} cm</span></div>`;
-    if (f.state === 'folga' && f.gap > 1.25 && f.total > 0) return `<div class="rb-fit ok">${svg('ok')}<span><b class="rb-mono">${m2(used)}</b> de <b class="rb-mono">${m2(L)} m</b> · ${m2(f.gap)} m de parede livres</span></div>`;
+    if (f.state === 'folga' && f.gap > 1.25 && f.total > 0 && L >= 4.5) return `<div class="rb-fit ok">${svg('ok')}<span><b class="rb-mono">${m2(used)}</b> de <b class="rb-mono">${m2(L)} m</b> · ${m2(f.gap)} m de parede livres</span></div>`;
     if (f.state === 'folga') return `<div class="rb-fit warn">${svg('warn')}<span><b class="rb-mono">${m2(used)}</b> de <b class="rb-mono">${m2(L)} m</b> · faltam <b class="rb-mono">${cm(f.gap)}</b></span></div>`;
     return `<div class="rb-fit bad">${svg('warn')}<span><b class="rb-mono">${m2(used)}</b> de <b class="rb-mono">${m2(L)} m</b> · a mais <b class="rb-mono">${cm(-f.gap)}</b></span></div>`;
   }
