@@ -196,9 +196,12 @@
         : `<div class="lb-empty">${svg('heart')}<b>Ainda sem favoritos</b><span>Toca no coração de um objeto para o ter sempre à mão.</span></div>`;
     } else if (mode !== 'all') {
       const c = cats.find(x => x.id === mode);
+      if (c && (c.id === 'cozinha' || c.id === 'armarios') && window.RunBuilder && window.RunBuilder.libRow) h += window.RunBuilder.libRow();  // v043 corridas
       if (c) h += sec(c.name, c.items.length) + `<div class="lb-grid">${c.items.map(it => card(it, fv)).join('')}</div>`;
     } else {
       h += EXT.map(x => (x.top ? x.top() : '')).join('');
+      // v043 corridas (mobília v2 F3): «Construir à medida» — cozinha, roupeiro, estante
+      if (window.RunBuilder && window.RunBuilder.libRow) h += window.RunBuilder.libRow();
       if (rc.length) h += sec('Usados há pouco', null, '<button class="lb-link" data-act="clear-rec">Limpar</button>') + `<div class="lb-row">${rc.map(id => mini(Lib.get(id))).join('')}</div>`;
       if (fv.length) h += sec('Favoritos', fv.length) + `<div class="lb-row">${fv.map(id => mini(Lib.get(id))).join('')}</div>`;
       cats.forEach(c => { h += sec(c.name, c.items.length, `<button class="lb-link" data-goto="${esc(c.id)}">Ver ${svg('chev')}</button>`) + `<div class="lb-grid">${c.items.map(it => card(it, fv)).join('')}</div>`; });
@@ -267,6 +270,7 @@
   old.grid.addEventListener('contextmenu', e => { if (e.target.closest('[data-item]')) e.preventDefault(); });
   old.grid.addEventListener('click', e => {
     const fav = e.target.closest('[data-fav]'); if (fav) { toggleFav(fav.dataset.fav); return; }
+    const bld = e.target.closest('[data-build]'); if (bld && window.RunBuilder) { closeSheet(); window.RunBuilder.open(bld.dataset.build); return; }  // v043 corridas
     const go = e.target.closest('[data-goto]'); if (go) { setMode(go.dataset.goto); return; }
     const act = e.target.closest('[data-act]');
     if (act && act.dataset.act === 'clear-rec') { store.set(K_REC, []); renderContent(); return; }
