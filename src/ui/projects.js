@@ -121,7 +121,16 @@
   let status = 'saved', dirty = false, lastJson = null, tDeb = 0, tMax = 0, saving = null, suppress = 0;
   let lastVersionAt = Date.now(), editsSinceVersion = 0, lastThumbAt = 0, thumbDirty = false, errWarned = 0;
   const listeners = new Set();
-  function emit(why) { const info = {why, current: cur ? Object.assign({}, cur) : null, status}; listeners.forEach(fn => { try { fn(info); } catch (e) { console.warn(e); } }); }
+  // recurso enquanto a barra de cima da v0.4 não mostra o nome: título = nome do projeto, subtítulo = estado real da gravação.
+  // (a barra nova pode desligar isto com window.SkretchUI = {handlesProjectName: true} e usar onChange)
+  function topFallback() {
+    if (window.SkretchUI && window.SkretchUI.handlesProjectName) return;
+    const t = document.querySelector('#top .ttl'), sm = document.querySelector('#top h1 small');
+    if (t) t.textContent = cur ? cur.name : 'Skretch Down';
+    if (sm && store) { sm.textContent = status === 'saving' ? 'A guardar…' : status === 'error' ? 'Não guardado' : 'Guardado'; sm.classList.toggle('err', status === 'error'); }
+  }
+  function emit(why) {
+    try { topFallback(); } catch (e) {} const info = {why, current: cur ? Object.assign({}, cur) : null, status}; listeners.forEach(fn => { try { fn(info); } catch (e) { console.warn(e); } }); }
   function setStatus(s) { if (s === status) return; status = s; emit('status'); updPills(); }
 
   /* ================= gravação automática ================= */

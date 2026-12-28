@@ -1439,7 +1439,8 @@ function openModel(m, o) {
   o = o || {}; cancelTool(); model = K.migrate(m || K.create()); undoStack = []; redoStack = []; lastOp = null; clearSel(); triCache.clear();
   rebuild(); updUndo(); setPlan(false);
   const s = modelBox().getBoundingSphere(new THREE.Sphere()); anim = inertia = null; target.copy(s.center);
-  camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(Math.max(12, s.radius * 3))); req();
+  const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect), d = Math.max(1, s.radius) / Math.sin(Math.min(vf, hf) / 2) * 1.05;
+  camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(model.v.length ? d : Math.max(12, d))); req();
   if (o.save) save();
 }
 // desenha a cena num alvo fora do ecrã (w×h px) e devolve um canvas 2D. iso: câmara «ver tudo» em perspetiva; senão a vista atual
