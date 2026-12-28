@@ -769,6 +769,7 @@
     if (A.st && A.st.kind === 'pushInst') { pushCommit(A.st.d); return true; }
     if (A.st) return false;
     const pk = pickInstFace(x, y); if (!pk) return false;
+    if (pk.d.cut) return false;   // portas e janelas: o Puxar normal (paredes) continua
     if (!editableGroup(pk.d)) { A.toast('Para puxar as faces deste móvel: toca nele › Mais › Separar em desenho'); return true; }
     const base = A.snapJ();
     // definição partilhada por outras instâncias: esta passa a ter a sua (antes da pré-visualização, para não criar uma a cada movimento)
