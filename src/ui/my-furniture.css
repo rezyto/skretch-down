@@ -160,11 +160,12 @@
 .mf-tog.on .mf-sw2{background:var(--e-acc)}.mf-tog.on .mf-sw2::after{transform:translateX(20px)}
 
 /* ---------- snackbar ---------- */
-.mf-snack{position:fixed;z-index:70;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);transform:translate(-50%,16px) scale(.98);opacity:0;pointer-events:none;
+.mf-snack{position:fixed;z-index:70;left:50%;bottom:calc(var(--snack-b,18px) + var(--safe-b,0px));transform:translate(-50%,16px) scale(.98);opacity:0;pointer-events:none;
   width:max-content;min-width:min(300px,calc(100% - 24px));max-width:min(calc(100% - 24px),480px);min-height:54px;display:flex;align-items:center;gap:10px;padding:4px 6px 4px 14px;
   border-radius:18px;background:#1B1D21;color:#fff;box-shadow:0 10px 34px rgba(10,12,16,.35);font:500 14px/1.35 var(--e-ui);box-sizing:border-box;
   transition:opacity 180ms var(--e-in),transform 180ms var(--e-in)}
 :root[data-theme=dark] .mf-snack{background:#2C2F35}
+html.sheetOn .mf-snack,html.mfSheet .mf-snack,body:has(#libSheet.show) .mf-snack,body:has(.pj-scrim) .mf-snack{bottom:calc(env(safe-area-inset-bottom,0px) + 18px)}
 .mf-snack.in{opacity:1;transform:translate(-50%,0);pointer-events:auto;transition:opacity 220ms var(--e-out),transform 320ms var(--e-spring)}
 .mf-snack .mf-sic{display:flex;color:#7ED3A0}.mf-snack.warn .mf-sic{color:#F0A030}
 .mf-snack .mf-stx{flex:1;padding:8px 4px 8px 0}.mf-snack b{font-weight:650}

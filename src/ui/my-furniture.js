@@ -533,7 +533,7 @@
   function cardMenu(id, anchor) {
     const e = byId(id); if (!e) return;
     const n = inHouse(id);
-    const head = h('div', {class: 'mf-phead'}, h('span', {class: 'mf-pth'}, e.thumb ? h('img', {src: e.thumb, alt: ''}) : ''), h('div', null, h('b', {text: e.name}), h('small', {text: (n ? 'Na casa ×' + n + ' · ' : '') + (e.uses ? 'colocado ' + e.uses + '×' : 'ainda não colocado')})));
+    const head = h('div', {class: 'mf-phead'}, h('span', {class: 'mf-pth'}, e.thumb ? h('img', {src: e.thumb, alt: ''}) : ''), h('div', null, h('b', {text: e.name}), h('small', {text: n ? 'Na casa ×' + n : e.uses ? 'Colocado ' + e.uses + (e.uses === 1 ? ' vez' : ' vezes') : 'Ainda não está nesta casa'})));
     popMenu(anchor, [
       {k: 'place', icon: 'place', label: 'Colocar', fn: () => place(id)},
       {k: 'edit', icon: 'edit', label: 'Editar', hint: editor() && (tplOf(e.def) || e.def.v === 2) ? 'medidas e peças' : 'nome e categoria', fn: () => edit(id)},

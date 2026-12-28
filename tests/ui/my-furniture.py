@@ -131,6 +131,7 @@ async def main():
         t('ficheiro estragado recusado com aviso', 'estragado' in (await pg.inner_text('.mf-snack')) and len(await pg.evaluate("MyFurniture.list()")) == 1)
         await shot(pg, 'importado')
         # «Criar móvel» (A partir de um modelo)
+        await pg.evaluate("document.querySelectorAll('.mf-snack').forEach(e => e.remove())")
         await pg.click('[data-create="tpl"]'); await pg.wait_for_timeout(700)
         t('Criar móvel › A partir de um modelo abre a folha de modelos', await pg.evaluate("document.querySelectorAll('.mf-scrim.in .mf-tile').length") >= 4)
         await shot(pg, 'criar-movel')
@@ -180,7 +181,11 @@ async def main():
         others = await pg.evaluate("(pid) => { const m = SkretchApp.model; return m.inst.filter(i => i.sep && i.id !== pid).map(i => JSON.stringify(m.defs[i.def].geo)).join('|'); }", piece['id'])
         others0 = await pg.evaluate("([j, pid]) => { const m = JSON.parse(j); return m.inst.filter(i => i.sep && i.id !== pid).map(i => JSON.stringify(m.defs[i.def].geo)).join('|'); }", [after_sep, piece['id']])
         t('só essa peça mudou', others == others0)
-        await pg.evaluate("SkretchApp.setTool('select')")
+        await pg.evaluate("""(pid) => { const A = SkretchApp, K = A.K, m = A.model, bx = new THREE.Box3();
+          m.inst.filter(i => i.sep).forEach(i => { const b = K.instBox(m, i.id); bx.expandByPoint(new THREE.Vector3(...b[0])); bx.expandByPoint(new THREE.Vector3(...b[1])); });
+          bx.expandByScalar(0.25); A.fitBox(bx); A.setTool('select'); }""", piece['id'])
+        await pg.wait_for_timeout(500)
+        xy = await pg.evaluate(INST_SCR, piece['id']); await pen(pg, *xy)
         await shot(pg, 'separado-pushpull')
 
         # ---------- 9. Anular: um passo por operação, igual ao byte ----------

@@ -194,7 +194,26 @@
     g.f.forEach(f => { const L = loopsOf(f).flat(); for (let i = 1; i < L.length; i++) { const a = find(canon[L[0]]), b = find(canon[L[i]]); if (a !== b) par[a] = b; } });
     const byRoot = new Map();
     g.f.forEach((f, i) => { const r = find(canon[f.o[0]]); (byRoot.get(r) || byRoot.set(r, []).get(r)).push(i); });
-    let n = 0; byRoot.forEach(faces => out.push({key: null, name: 'Peça ' + (++n), role: null, faces}));
+    // nome pela forma (sem mapa não há papéis): pés, tampo, prateleiras, painéis, almofadas; repetidos numerados
+    const B = def.box || geoBox(g.v), H = Math.max(1e-6, B[1][1] - B[0][1]), soft = /sofa|cama|poltrona/.test(String(def.cat || def.gen || ''));
+    const guess = faces => {
+      const vs = []; faces.forEach(fi => loopsOf(g.f[fi]).forEach(L => L.forEach(i => vs.push(g.v[i]))));
+      const [a, b] = geoBox(vs), dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], top = b[1] - B[0][1];
+      if (Math.max(dx, dz) < 0.12 && top < 0.3 * H) return ['Pé', 'pe'];
+      if (Math.max(dx, dz) < 0.12 && dy > 3 * Math.max(dx, dz) && a[1] - B[0][1] < 0.05) return ['Perna', 'pe'];
+      if (dy <= Math.min(dx, dz) && dy < 0.06) return top > 0.9 * H ? ['Tampo', 'tampo'] : ['Prateleira', 'prateleira', top, dx * dz];
+      if (Math.min(dx, dy, dz) < 0.04) return ['Painel', 'estrutura'];
+      return soft ? ['Almofada', 'almofada'] : ['Bloco', null];
+    };
+    const named = []; byRoot.forEach(faces => { const [nm, role, top, area] = guess(faces); named.push({key: null, name: nm, role, faces, top, area}); });
+    // mesa com cadeiras mais altas: sem tampo no cimo, o tabuleiro grande mais alto é o tampo
+    if (!named.some(p => p.role === 'tampo')) {
+      const big = named.filter(p => p.role === 'prateleira' && p.area > 0.3 * (B[1][0] - B[0][0]) * (B[1][2] - B[0][2])).sort((a, b) => b.top - a.top)[0];
+      if (big) { big.name = 'Tampo'; big.role = 'tampo'; }
+    }
+    named.forEach(p => { delete p.top; delete p.area; });
+    const tot = {}, cnt = {}; named.forEach(p => { tot[p.name] = (tot[p.name] || 0) + 1; });
+    named.forEach(p => { if (tot[p.name] > 1) { cnt[p.name] = (cnt[p.name] || 0) + 1; p.name += ' ' + cnt[p.name]; } out.push(p); });
     return out;
   }
   const loopsOf = f => [f.o, ...(f.h || [])];
