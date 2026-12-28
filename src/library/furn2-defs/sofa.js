@@ -18,7 +18,7 @@
     params: [
       {key: 'nL', label: 'Lugares', type: 'int', default: 3, min: 1, max: 4, group: 'pecas', part: ['assento', 'costas']},
       {key: 'lw', label: 'Largura por lugar', type: 'len', default: 0.72, min: 0.55, max: 0.95, step: 0.01, group: 'medidas', help: 'Sofá com {W:m} m · 60–75 cm por pessoa'},
-      {key: 'D', label: 'Profundidade', type: 'len', default: 0.96, min: 0.80, max: 1.15, step: 0.01, group: 'medidas', help: 'Assento útil de {D - 0.14 - 0.19:cm} cm'},
+      {key: 'D', label: 'Profundidade', type: 'len', default: 0.96, min: 0.80, max: 1.15, step: 0.01, group: 'medidas', help: 'Assento útil de {D - 0.40:cm} cm'},
       {key: 'H', label: 'Altura do encosto', type: 'len', default: 0.80, min: 0.65, max: 1.00, step: 0.01, group: 'medidas', presets: [0.72, 0.80, 0.90]},
       {key: 'hs', label: 'Altura do assento', type: 'len', default: 0.43, min: 0.38, max: 0.48, step: 0.005, group: 'medidas', presets: [0.40, 0.43, 0.45], help: '40–45 cm: 43 é o mais comum'},
       {key: 'chaise', label: 'Chaise', type: 'choice', default: 'direita', group: 'pecas', part: ['baseCh'],

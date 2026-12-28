@@ -132,7 +132,7 @@
     const contact = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0.5}));
     contact.rotation.x = -Math.PI / 2; contact.renderOrder = -1; scene.add(contact);
     G = {R, scene, sun, ground, world, over, cam, contact, meshes: [], ray: new THREE.Raycaster(), dirty: true, raf: 0, w: 0, h: 0, lineMat: new THREE.LineBasicMaterial({color: 0x1B1D21, transparent: true, opacity: 0.45}),
-      selMat: new THREE.LineBasicMaterial({color: ACC, transparent: true, opacity: 0.95, depthTest: false})};
+      selMat: new THREE.LineBasicMaterial({color: ACC, transparent: true, opacity: 0.95})};
     D.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); }, false);
     return G;
   }
@@ -148,7 +148,7 @@
     if (!S || !S.res) return;
     const [mn, mx] = S.res.dims.box, size = new THREE.Vector3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
     // zona útil do palco: sem a barra de cima + fichas (~110 px) e sem as cotas/dica de baixo (~56 px)
-    const he = Math.max(120, G.h - (tabletLay() ? 130 : 166)), we = Math.max(120, G.w - 24);
+    const he = Math.max(120, G.h - (tabletLay() ? 130 : 170)), we = Math.max(120, G.w - 64);
     const rad = Math.max(0.25, size.length() / 2), vf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * he / G.h), hf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * we / G.h);
     const fit = rad / Math.sin(Math.min(vf, hf) / 2) * 0.92;
     if (reset || !S.view) S.view = {yaw: 28, pitch: 16, dist: fit, tx: (mn[0] + mx[0]) / 2, ty: (mn[1] + mx[1]) / 2, tz: (mn[2] + mx[2]) / 2, fit};
@@ -192,7 +192,7 @@
       let mat = fmf.material(spec, 'studio');
       const on = sel && sel.has(p.key);
       let own = false;
-      if (on) { mat = mat.clone(); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = S.tab === 'materiais' ? 0.05 : 0.26; }
+      if (on) { mat = mat.clone(); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = S.tab === 'materiais' ? 0.05 : 0.26; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1; }
       else if (sel && S.ghost) { mat = mat.clone(); own = true; mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false; }
       const mesh = new THREE.Mesh(g, mat); mesh.userData.part = p; mesh.userData.own = own;
       mesh.castShadow = m.kind !== 'vidro' && m.kind !== 'luz' && p.role !== 'decor'; mesh.receiveShadow = true;
