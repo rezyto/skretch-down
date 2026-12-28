@@ -85,7 +85,7 @@
       <img class="mark" src="ui/logo.svg" alt="" width="36" height="36">
       <h1><span class="ttl" id="projName">Casa nova</span><small id="saveState">Guardado</small></h1>
     </button>
-    <button class="ib" id="menu" aria-label="Projeto" title="Projeto"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="ib" id="menu" aria-label="Menu do projeto" title="Menu do projeto"><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>
   </div>
   <div id="viewSeg" class="isl" role="group" aria-label="Vista">
     <button data-seg-view="iso">3D</button><button data-seg-view="plan">Planta</button><button data-seg-view="front">Frente</button><button data-seg-view="right">Lado</button>
@@ -154,11 +154,11 @@
       <div class="emCard" id="emTpl"><span class="emIc"><svg class="i" aria-hidden="true"><use href="#i-house"/></svg></span><span class="emTx"><b>Começar de uma planta pronta</b><small>Altera depois à tua medida</small>
         <span class="tpls">
           <button data-tpl="estudio"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M7 4h30v24H7z"/></svg>Estúdio<i>30 m²</i></button>
-          <button data-tpl="t1"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M4 5h36v21H4z"/></svg>T1<i>55 m²</i></button>
-          <button data-tpl="t2"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M5 2h34v26H5z"/></svg>T2<i>80 m²</i></button>
-          <button data-tpl="moradia"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M3 2h38v17H27v9H3z"/></svg>Moradia<i>123 m²</i></button>
+          <button data-tpl="t1"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M4 5h36v21H4z"/></svg>T1<i>48 m²</i></button>
+          <button data-tpl="t2"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M5 2h34v26H5z"/></svg>T2<i>72 m²</i></button>
+          <button data-tpl="moradia"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M3 2h38v17H27v9H3z"/></svg>Moradia<i>115 m²</i></button>
         </span></span></div>
-      <button class="emCard" id="emOpen"><span class="emIc"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg></span><span class="emTx"><b>Abrir um ficheiro</b><small>Projeto ou cópia de segurança (.json)</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chevr"/></svg></button>
+      <button class="emCard" id="emOpen"><span class="emIc"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg></span><span class="emTx"><b>Abrir um ficheiro</b><small>Projeto .skretch ou cópia antiga (.json)</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chevr"/></svg></button>
     </div>
   </section>
 </div>
@@ -224,26 +224,45 @@
     <button class="row" data-view="fit"><svg class="i" aria-hidden="true"><use href="#i-fit"/></svg><b>Ver tudo</b><small>enquadrar</small></button>
   </div>
 </div></div>
-<div class="sheet" id="menuSheet"><div>
-  <div class="shTitle"><h2>Projeto</h2><p>Fica guardado automaticamente neste aparelho.</p></div>
-  <div class="mgroup">
-    <button class="row" id="mGallery"><span class="ti t-acc"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="rtx"><b>Os teus projetos</b><small>Abrir, duplicar, renomear</small></span></button>
-    <button class="row" id="mNew"><span class="ti t-ink"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="rtx"><b>Novo projeto</b><small>Começa do zero (podes desfazer)</small></span></button>
-    <label class="row"><span class="ti t-green"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg></span><span class="rtx"><b>Abrir ficheiro</b><small>Projeto ou cópia de segurança</small></span><input type="file" id="mFile" accept=".json,application/json,text/plain" hidden></label>
+<div class="sheet" id="menuSheet" role="dialog" aria-label="Projeto"><div>
+  <div class="mHead">
+    <span class="mMark" aria-hidden="true"><svg class="i"><use href="#i-house"/></svg></span>
+    <div class="mHt"><b id="mHeadName">Casa nova</b><small id="mHeadSub">Guardado automaticamente neste aparelho</small></div>
+    <button class="mAll st" id="mProjects"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Projetos</button>
   </div>
-  <h3 class="shSec">Exportar</h3>
-  <div class="mgroup">
-    <button class="row" id="mCopy"><span class="ti t-amber"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="rtx"><b>Copiar projeto</b><small>Texto para guardar numa nota</small></span></button>
-    <button class="row" id="mObj"><span class="ti t-violet"><svg class="i" aria-hidden="true"><use href="#i-cube"/></svg></span><span class="rtx"><b>Copiar modelo OBJ</b><small>Para outras apps 3D</small></span></button>
+  <h3 class="shSec st">Projeto</h3>
+  <div class="mgroup st">
+    <button class="row" id="mNewP"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="rtx"><b>Novo projeto</b><small>Vazio, com medidas ou de uma planta pronta</small></span></button>
+    <button class="row" id="mVersions"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-history"/></svg></span><span class="rtx"><b>Versões</b><small>Volta a um ponto anterior do desenho</small></span></button>
+    <button class="row" id="mSaveV"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg></span><span class="rtx"><b>Guardar versão</b><small>Marca o estado atual com um nome</small></span></button>
+    <button class="row" id="mRename"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-text"/></svg></span><span class="rtx"><b>Renomear, duplicar…</b><small>Opções deste projeto</small></span></button>
   </div>
-  <h3 class="shSec">Limpar</h3>
-  <div class="mgroup">
-    <button class="row" id="mGuides"><span class="ti t-grey"><svg class="i" aria-hidden="true"><use href="#i-tape"/></svg></span><span class="rtx"><b>Apagar todas as guias</b><small>As linhas tracejadas da fita</small></span></button>
+  <h3 class="shSec st">Exportar e importar</h3>
+  <div class="mgroup st">
+    <button class="row" id="mExpPng"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-share"/></svg></span><span class="rtx"><b>Imagem da vista</b><small>PNG em alta resolução</small></span></button>
+    <button class="row" id="mExpSk"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="rtx"><b>Cópia do projeto</b><small>Ficheiro .skretch para guardar ou enviar</small></span></button>
+    <button class="row" id="mExp3d"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-cube"/></svg></span><span class="rtx"><b>Modelo 3D</b><small>GLB ou OBJ para Blender e SketchUp</small></span></button>
+    <button class="row" id="mImport"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg></span><span class="rtx"><b>Abrir ficheiro</b><small>.skretch ou cópia antiga (.json)</small></span></button>
   </div>
-  <details class="paste"><summary>Colar texto de um projeto</summary>
-    <textarea id="mPaste" placeholder="Cola aqui o texto de um projeto"></textarea>
-    <button class="row" id="mLoad"><span class="rtx"><b>Carregar texto colado</b></span></button>
-  </details>
+  <div id="mLegacy">
+    <h3 class="shSec">Projeto (modo simples)</h3>
+    <div class="mgroup">
+      <button class="row" id="mNew"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="rtx"><b>Novo projeto</b><small>Começa do zero (podes desfazer)</small></span></button>
+      <label class="row"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg></span><span class="rtx"><b>Abrir ficheiro</b><small>Cópia de segurança (.json)</small></span><input type="file" id="mFile" accept=".json,application/json,text/plain" hidden></label>
+      <button class="row" id="mCopy"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></span><span class="rtx"><b>Copiar projeto</b><small>Texto para guardar numa nota</small></span></button>
+      <button class="row" id="mObj"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-cube"/></svg></span><span class="rtx"><b>Copiar modelo OBJ</b><small>Para outras apps 3D</small></span></button>
+    </div>
+    <details class="paste"><summary>Colar texto de um projeto</summary>
+      <textarea id="mPaste" placeholder="Cola aqui o texto de um projeto"></textarea>
+      <button class="row" id="mLoad"><span class="rtx"><b>Carregar texto colado</b></span></button>
+    </details>
+  </div>
+  <h3 class="shSec">Ajuda</h3>
+  <div class="mgroup">
+    <button class="row" id="mTour"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg></span><span class="rtx"><b>Repetir o tutorial</b><small>Três passos: desenhar, medir, navegar</small></span></button>
+    <button class="row" id="mGuides"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-tape"/></svg></span><span class="rtx"><b>Apagar todas as guias</b><small>As linhas tracejadas da fita</small></span></button>
+    <button class="row" id="mSettings"><span class="ti"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></span><span class="rtx"><b>Definições</b><small>Aparência, caneta, toque e paredes</small></span></button>
+  </div>
 </div></div>
 <div class="sheet" id="setSheet"><div>
   <div class="shHead"><button class="ib" id="setClose" aria-label="Fechar definições"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><button class="ib" id="setSearch" aria-label="Procurar nas definições"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button></div>

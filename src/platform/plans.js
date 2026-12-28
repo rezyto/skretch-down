@@ -1,4 +1,4 @@
-/* Skretch Down — modelos para projetos novos (Vazio, Divisão com medidas, Estúdio, T1, T2).
+/* Skretch Down — modelos para projetos novos (Vazio, Divisão com medidas, Estúdio, T1, T2, Moradia).
    As plantas são listas de coordenadas (medidas interiores, em metros) que viram paredes com K.walls,
    tal como a ferramenta Parede. Paredes exteriores de 25 cm para fora do contorno; divisórias de 11 cm.
    Os vãos de porta ficam abertos (troços que param antes). Carregar depois de kernel.js e walls.js. */
@@ -7,7 +7,8 @@
   const K = (typeof module !== 'undefined' && module.exports) ? require('../kernel/walls.js') : root.Kernel;
   const EXT_T = 0.25, INT_T = 0.11, FLOOR = '#d9c7a7';
 
-  // áreas úteis: Estúdio ≈ 30 m², T1 = 48 m², T2 = 72 m² (quartos ≥ 10,5 m², RGEU)
+  // áreas úteis: Estúdio ≈ 30 m², T1 = 48 m², T2 = 72 m², Moradia T3 em L = 115 m² (quartos ≥ 10,5 m², RGEU)
+  // outline (opcional): contorno interior em L/polígono; sem ele, retângulo w × d
   const PLANS = {
     estudio: {name: 'Estúdio', w: 6, d: 5, rooms: 'Sala-quarto · cozinha · WC', parts: [
       [[4.2, 4.1], [4.2, 3.2], [6, 3.2]],
@@ -24,6 +25,15 @@
       [[0, 4.8], [1.4, 4.8]],
       [[2.2, 4.8], [4.0, 4.8]],
       [[2.4, 4.8], [2.4, 7.2]],
+    ]},
+    moradia: {name: 'Moradia T3', w: 13, d: 10, rooms: '3 quartos · sala · cozinha · 2 WC', outline: [[0, 0], [13, 0], [13, 7], [8, 7], [8, 10], [0, 10]], parts: [
+      [[0, 3.6], [1.8, 3.6]],
+      [[2.7, 3.6], [8, 3.6], [8, 0]],
+      [[4, 0], [4, 3.6]],
+      [[8, 4.4], [8, 7]],
+      [[10.5, 0], [10.5, 2.6]],
+      [[0, 6.2], [2.4, 6.2]],
+      [[3.2, 6.2], [4, 6.2], [4, 10]],
     ]},
   };
 
@@ -47,9 +57,17 @@
     return {ok: true, model: m};
   }
 
+  // contorno qualquer (medidas interiores), paredes exteriores para fora
+  function outline(P, h, t) {
+    const m = K.create(), ox = P.w / 2, oz = P.d / 2;
+    const r = K.walls(m, P.outline.map(([x, z]) => at(x, z, ox, oz)), {thickness: t, height: h, align: 'outside', closed: true});
+    if (!r.ok) return r;
+    return {ok: true, model: m};
+  }
+
   function plan(key, h = 2.7) {
-    const P = PLANS[key]; if (!P) return {ok: false, reason: 'Modelo desconhecido'};
-    const base = room(P.w, P.d, h, EXT_T); if (!base.ok) return base;
+    const P = Object.prototype.hasOwnProperty.call(PLANS, key) ? PLANS[key] : null; if (!P) return {ok: false, reason: 'Modelo desconhecido'};
+    const base = P.outline ? outline(P, h, EXT_T) : room(P.w, P.d, h, EXT_T); if (!base.ok) return base;
     const m = base.model, ox = P.w / 2, oz = P.d / 2;
     for (const pl of P.parts) {
       const r = K.walls(m, pl.map(([x, z]) => at(x, z, ox, oz)), {thickness: INT_T, height: h, align: 'center', closed: false});

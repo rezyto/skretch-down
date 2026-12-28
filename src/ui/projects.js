@@ -116,6 +116,8 @@
       w: V.length ? Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100 : 0, d: V.length ? Math.round((Math.max(...zs) - Math.min(...zs)) * 100) / 100 : 0};
   }
 
+  const isEmptyModel = m => !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length));
+
   /* ================= estado ================= */
   let store = null, ready = false, cur = null, projects = [];
   let status = 'saved', dirty = false, lastJson = null, tDeb = 0, tMax = 0, saving = null, suppress = 0;
@@ -289,6 +291,9 @@
   }
   let snackEl = null, snackT = 0;
   function snack(text, action, fn, ms = 5000) {
+    // no editor, a snackbar da casca (por cima da doca, com o mesmo aspeto das outras); na galeria, a própria
+    const SH = window.SkretchShell;
+    if (SH && SH.snack && !galleryOpen()) { if (snackEl) snackEl.remove(); SH.snack(text, action ? {label: action, fn} : null); return; }
     if (snackEl) snackEl.remove();
     const el = snackEl = h('div', {class: 'pj-snack', role: 'status'}, h('span', {text}));
     if (action) el.append(h('button', {text: action, onclick: () => { hide(); fn && fn(); }}));
@@ -346,6 +351,32 @@
     hideGallery();
     if (!thumb) raf2(() => saveThumb());
     return cur;
+  }
+  // guardar o estado atual como versão com nome (do menu, da pesquisa ou da folha de versões)
+  async function saveVersion(id) {
+    if (!id) { await ensureCurrent(); id = cur && cur.id; }
+    if (!id) { A.toast('Desenha alguma coisa primeiro: as versões são do projeto.'); return null; }
+    const n = await promptDlg({title: 'Nova versão', text: 'Dá-lhe um nome para a encontrares depois.', value: 'Versão de ' + hhmm(new Date()), ok: 'Guardar', max: 60});
+    if (n == null) return null;
+    const here = cur && cur.id === id;
+    if (here) await flushNow();
+    const json = await store.head(id), th = here ? await thumbBlob().catch(() => null) : await store.getThumb(id);
+    const v = await store.addVersion(id, {kind: 'named', name: n.trim() || 'Versão sem nome', json, stats: statsOf(json), thumb: th});
+    snack('Versão «' + v.name + '» guardada'); emit('version');
+    return v;
+  }
+  // projeto novo a partir de uma planta (ecrã vazio, pesquisa). Um projeto aberto e vazio é substituído, não fica perdido na galeria.
+  async function newFromTemplate(key) {
+    if (!store || !PL) return null;
+    const r = PL.plan(key, +(window.SkretchSettings || {}).wallHeight || 2.7);
+    if (!r.ok) { A.toast(r.reason || 'Não consegui fazer esta planta'); return null; }
+    const old = cur && isEmptyModel(A.model) ? cur.id : null;
+    const name = PL.PLANS[key].name;
+    const p = await createProject({name: uniqueName(name), model: r.model, origin: 'modelo:' + key});
+    if (old && old !== p.id) { try { await store.purge(old); dropThumb(old); projects = projects.filter(x => x.id !== old); } catch (e) {} }
+    A.setTool && A.setTool('select');
+    snack('Planta «' + name + '» pronta · altera à tua medida');
+    return p;
   }
   async function rename(id, name) {
     if (!store) return null;
@@ -556,7 +587,8 @@
     if (key === 'file') return '<svg viewBox="0 0 96 80"><path d="M32 10h22l12 12v48H32z" stroke-width="2"/><path d="M54 10v12h12" stroke-width="2"/><path d="M40 42h18M40 50h18M40 58h11" stroke-width="2" opacity=".5"/></svg>';
     const P = PL.PLANS[key], s = Math.min(76 / P.w, 60 / P.d), ox = (96 - P.w * s) / 2, oz = (80 - P.d * s) / 2;
     const pt = ([x, z]) => (ox + x * s).toFixed(1) + ' ' + (oz + z * s).toFixed(1);
-    let d = '<rect x="' + ox.toFixed(1) + '" y="' + oz.toFixed(1) + '" width="' + (P.w * s).toFixed(1) + '" height="' + (P.d * s).toFixed(1) + '" stroke-width="3.4"/>';
+    let d = P.outline ? '<path d="M' + P.outline.map(pt).join('L') + 'Z" stroke-width="3.4"/>'
+      : '<rect x="' + ox.toFixed(1) + '" y="' + oz.toFixed(1) + '" width="' + (P.w * s).toFixed(1) + '" height="' + (P.d * s).toFixed(1) + '" stroke-width="3.4"/>';
     P.parts.forEach(pl => { d += '<path d="M' + pl.map(pt).join('L') + '" stroke-width="1.8"/>'; });
     return '<svg viewBox="0 0 96 80">' + d + '</svg>';
   }
@@ -572,7 +604,7 @@
       {k: 'estudio', b: 'Estúdio', s: '30 m²'},
       {k: 't1', b: 'Casa T1', s: '48 m²'},
       {k: 't2', b: 'Casa T2', s: '72 m²'},
-      {k: 'file', b: 'Abrir ficheiro', s: '.skretch · .json'},
+      {k: 'moradia', b: 'Moradia T3', s: '115 m²'},
     ];
     let sel = preset || 'empty';
     const tiles = h('div', {class: 'pj-tpls', role: 'radiogroup', 'aria-label': 'Modelo'});
@@ -647,14 +679,7 @@
     const list = h('div');
     const btnCopy = h('button', {class: 'pj-btn sec', html: icon('copy') + 'Abrir cópia'}), btnRest = h('button', {class: 'pj-btn pri', text: 'Restaurar esta versão'});
     s.foot.append(btnCopy, btnRest);
-    const saveBtn = h('button', {class: 'pj-savev', html: icon('plus') + 'Guardar o estado atual como versão…', onclick: async () => {
-      const n = await promptDlg({title: 'Nova versão', text: 'Dá-lhe um nome para a encontrares depois.', value: 'Versão de ' + hhmm(new Date()), ok: 'Guardar', max: 60});
-      if (n == null) return;
-      if (isCur()) await flushNow();
-      const json = await store.head(id), th = isCur() ? await thumbBlob().catch(() => null) : await store.getThumb(id);
-      await store.addVersion(id, {kind: 'named', name: n.trim() || 'Versão sem nome', json, stats: statsOf(json), thumb: th});
-      snack('Versão guardada'); load();
-    }});
+    const saveBtn = h('button', {class: 'pj-savev', html: icon('plus') + 'Guardar o estado atual como versão…', onclick: async () => { if (await saveVersion(id)) load(); }});
     s.body.append(prev, saveBtn, list, h('p', {class: 'pj-rule', text: 'Automáticas: de 10 em 10 minutos enquanto desenhas. Ficam as 30 mais recentes; as que têm nome só se apagam quando quiseres. Restaurar guarda primeiro o estado atual.'}));
     const urls = [];
     const vURL = v => { if (!v.thumb) return null; const u = URL.createObjectURL(v.thumb); urls.push(u); return u; };
@@ -1026,26 +1051,46 @@
     used.forEach((c, hex) => mtl.push('newmtl c' + hex, 'Kd ' + c.r.toFixed(4) + ' ' + c.g.toFixed(4) + ' ' + c.b.toFixed(4), 'Ka 0 0 0', 'd 1', ''));
     return {obj: new Blob([obj.join('\n') + '\n'], {type: 'model/obj'}), mtl: new Blob([mtl.join('\n')], {type: 'text/plain'})};
   }
-  function exportSheet(id) {
-    id = id || (cur && cur.id);
+  // formatos de exportação (partilhados pela folha «Exportar», pelo menu e pela pesquisa)
+  const EXPORTS = {
+    skretch: async (id, base) => { const b = await buildSkretch(id); const r = await saveFile(b.blob, base + '.skretch'); return Object.assign(r, {kind: 'skretch', type: MIME}); },
+    png: async (id, base) => { const b = await exportPNG(); const r = await saveFile(b, base + '.png'); return Object.assign(r, {kind: 'png', type: 'image/png'}); },
+    glb: async (id, base) => { const b = await exportGLB(); const r = await saveFile(b, base + '.glb'); return Object.assign(r, {kind: 'glb', type: 'model/gltf-binary'}); },
+    obj: async (id, base) => { const o = exportOBJ(base); const r = await saveFile(o.obj, base + '.obj'); await saveFile(o.mtl, (r.name ? r.name.replace(/\.obj$/, '') : base) + '.mtl'); return Object.assign(r, {kind: 'obj', type: 'model/obj'}); },
+  };
+  // o projeto atual tem de existir para exportar (um desenho ainda sem projeto grava-se agora)
+  async function ensureCurrent() {
+    if (!store) return null;
+    if (!cur && !isEmptyModel(A.model)) { dirty = true; lastJson = A.snapJ(); await flush(); }
+    else await flushNow();
+    return cur;
+  }
+  async function exportAs(kind, id) {
+    if (!EXPORTS[kind]) return null;
+    if (!id) { await ensureCurrent(); id = cur && cur.id; }
+    if (!id) { A.toast('Desenha alguma coisa primeiro.'); return null; }
+    if (kind !== 'skretch' && !(cur && cur.id === id)) { A.toast('Abre o projeto para exportar a imagem ou o 3D.'); return null; }
+    const p = projects.find(x => x.id === id) || cur;
+    try {
+      const r = await busy('A preparar o ficheiro…', () => EXPORTS[kind](id, safeFile(p ? p.name : 'Projeto')));
+      if (r) doneSheet(r);
+      return r;
+    } catch (e) { console.warn(e); A.toast(e.message || 'Não deu para exportar.'); return null; }
+  }
+  async function exportSheet(id) {
+    if (!id) { await ensureCurrent(); id = cur && cur.id; }
     if (!id) { A.toast('Desenha alguma coisa primeiro.'); return; }
     const p = projects.find(x => x.id === id) || cur, here = cur && cur.id === id;
     const s = sheet({title: 'Exportar', sub: p ? p.name : '', foot: false});
-    const fmt = (ext, acc, title, sub, size, fn, off) => h('button', {class: 'pj-fmt', disabled: off ? true : null, onclick: async () => {
-      try {
-        const r = await busy('A preparar o ficheiro…', fn);
-        if (!r) return;
-        s.close(); doneSheet(r);
-      } catch (e) { console.warn(e); A.toast(e.message || 'Não deu para exportar.'); }
-    }}, h('span', {class: 'ext' + (acc ? ' acc' : ''), html: ext.startsWith('<') ? ext : null, text: ext.startsWith('<') ? null : ext}), h('div', null, h('b', {text: title}), h('small', {text: sub})), size ? h('span', {class: 'sz', text: size}) : null);
-    const base = safeFile(p ? p.name : 'Projeto');
+    const fmt = (ext, acc, title, sub, size, kind, off) => h('button', {class: 'pj-fmt', disabled: off ? true : null, 'data-fmt': kind, onclick: () => { s.close(); exportAs(kind, id); }},
+      h('span', {class: 'ext' + (acc ? ' acc' : ''), html: ext.startsWith('<') ? ext : null, text: ext.startsWith('<') ? null : ext}), h('div', null, h('b', {text: title}), h('small', {text: sub})), size ? h('span', {class: 'sz', text: size}) : null);
     const est = p && p.size ? '~' + kb(Math.round(p.size * 0.18) + 30000) : null;
     s.body.append(h('div', {class: 'pj-grp', text: 'Projeto'}),
-      fmt(icon('home'), true, 'Projeto (.skretch)', 'Cópia de segurança ou para abrir noutro telemóvel', est, async () => { const b = await buildSkretch(id); const r = await saveFile(b.blob, base + '.skretch'); return Object.assign(r, {kind: 'skretch', type: MIME}); }),
+      fmt(icon('home'), true, 'Projeto (.skretch)', 'Cópia de segurança ou para abrir noutro telemóvel', est, 'skretch'),
       h('div', {class: 'pj-grp', text: 'Imagem e 3D'}),
-      fmt('PNG', false, 'Imagem da vista', here ? 'A vista atual em alta resolução (2×)' : 'Abre o projeto para exportar a imagem', null, async () => { const b = await exportPNG(); const r = await saveFile(b, base + '.png'); return Object.assign(r, {kind: 'png', type: 'image/png'}); }, !here),
-      fmt('GLB', false, 'Modelo 3D (glTF)', here ? 'Blender, visualizadores 3D e realidade aumentada' : 'Abre o projeto para exportar o 3D', null, async () => { const b = await exportGLB(); const r = await saveFile(b, base + '.glb'); return Object.assign(r, {kind: 'glb', type: 'model/gltf-binary'}); }, !here),
-      fmt('OBJ', false, 'Modelo 3D (OBJ + MTL)', here ? 'SketchUp no computador, 3ds Max e quase todas as apps 3D' : 'Abre o projeto para exportar o 3D', null, async () => { const o = exportOBJ(base); const r = await saveFile(o.obj, base + '.obj'); await saveFile(o.mtl, (r.name ? r.name.replace(/\.obj$/, '') : base) + '.mtl'); return Object.assign(r, {kind: 'obj', type: 'model/obj'}); }, !here));
+      fmt('PNG', false, 'Imagem da vista', here ? 'A vista atual em alta resolução (2×)' : 'Abre o projeto para exportar a imagem', null, 'png', !here),
+      fmt('GLB', false, 'Modelo 3D (glTF)', here ? 'Blender, visualizadores 3D e realidade aumentada' : 'Abre o projeto para exportar o 3D', null, 'glb', !here),
+      fmt('OBJ', false, 'Modelo 3D (OBJ + MTL)', here ? 'SketchUp no computador, 3ds Max e quase todas as apps 3D' : 'Abre o projeto para exportar o 3D', null, 'obj', !here));
     return s;
   }
   function doneSheet(r) {
@@ -1062,8 +1107,12 @@
   /* ================= Voltar do Android ================= */
   EXT.onBack.push(() => {
     if (stack.length) { stack[stack.length - 1].close(); return true; }
+    // folhas da casca (definições, pesquisa…) abertas por cima da galeria: o app.js fecha-as primeiro
+    if (document.querySelector('.sheet.show, #pad.show')) return false;
     if (galleryOpen()) {
-      // na galeria, Voltar sai da app como antes (2 toques)
+      // aberta a partir do desenho: Voltar regressa ao desenho
+      if (cur && !cur.deletedAt) { hideGallery(); return true; }
+      // sem projeto aberto, a galeria é o ecrã inicial: Voltar sai da app (2 toques)
       if (Date.now() - backArmed < 2000) { const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (App && App.exitApp) App.exitApp(); return true; }
       backArmed = Date.now(); A.toast('Toca outra vez em Voltar para sair'); return true;
     }
@@ -1080,23 +1129,6 @@
     if (App && App.addListener) App.addListener('pause', onHide);
   } catch (e) {}
   EXT.onSave.push(onSave);
-
-  /* ================= menu antigo (#menuSheet): entradas de recurso ================= */
-  function patchMenu() {
-    const ms = document.getElementById('menuSheet'); if (!ms) return;
-    const box = ms.firstElementChild || ms;
-    const close = () => ms.classList.remove('show');
-    const row = (id, txt, fn) => { const b = h('button', {class: 'row', id, text: txt, onclick: () => { close(); fn(); }}); return b; };
-    const head = box.querySelector('h2');
-    const rows = [row('mProjects', 'Os meus projetos', showGallery), row('mExport', 'Exportar… (.skretch, imagem, 3D)', () => exportSheet()), row('mImport', 'Importar ficheiro…', pickFile), row('mVersions', 'Histórico de versões', () => versionsSheet())];
-    const after = head && head.nextElementSibling && head.nextElementSibling.tagName === 'P' ? head.nextElementSibling : head;
-    if (after) after.after(...rows); else box.prepend(...rows);
-    // a cópia por texto e o OBJ para a área de transferência passam a «Exportar…» / «Importar ficheiro…»
-    ['mCopy', 'mObj', 'mPaste', 'mLoad'].forEach(k => { const e = document.getElementById(k); if (e) e.style.display = 'none'; });
-    const mf = document.getElementById('mFile'); if (mf && mf.closest('label')) mf.closest('label').style.display = 'none';
-    const mNew = document.getElementById('mNew');
-    if (mNew) mNew.onclick = () => { close(); newProjectSheet(); };
-  }
 
   /* ================= arranque ================= */
   async function init() {
@@ -1158,12 +1190,11 @@
     current: () => (cur ? Object.assign({}, cur) : null),
     list: async (o = {}) => { await refresh(); return projects.filter(p => (o.trash ? !!p.deletedAt : !p.deletedAt)).map(p => Object.assign({}, p)); },
     open, rename, duplicate, trash, restore: restoreFromTrash, showGallery, hideGallery, get galleryOpen() { return galleryOpen(); },
-    newProject: newProjectSheet, create: createProject, versions: versionsSheet, exportSheet, importFile, pickFile, menu: projectMenu,
+    newProject: newProjectSheet, create: createProject, newFromTemplate, exportAs, saveVersion, planArt, plans: () => (PL ? Object.keys(PL.PLANS).map(k => ({id: k, name: PL.PLANS[k].name, rooms: PL.PLANS[k].rooms})) : []), versions: versionsSheet, exportSheet, importFile, pickFile, menu: projectMenu,
     flush: flushNow, get status() { return status; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // para testes e para outras partes da app
     _: {statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
   };
-  patchMenu();
   init().catch(e => { console.warn('projetos: arranque falhou', e); emit('unavailable'); });
 })();

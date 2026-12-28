@@ -320,7 +320,7 @@ button.emCard:active{transform:scale(.985)}
   font:600 11.5px var(--e-ui);color:var(--e-ink-2);transition:transform 200ms var(--e-spring),border-color var(--t)}
 .tpls button:active{transform:scale(.95);border-color:var(--e-acc)}
 .tpls i{font-style:normal;font-size:10px;font-weight:600;color:var(--e-ink-3);margin-top:-1px}
-.tpls svg{width:36px;height:24px;fill:none;stroke:var(--e-ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.tpls svg{width:46px;height:36px;margin:-4px 0 -2px;fill:none;stroke:var(--e-ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 html.isEmpty .dk[data-group=draw]{animation:sd-ring 2.4s var(--e-out) 1.2s 2}
 
 /* ================================================================ tutorial */
@@ -376,7 +376,7 @@ html.touring.tour-vcb #bottom{transform:translateY(calc(-1 * var(--tour-h,260px)
 .shTitle p{margin:6px 0 0;font-size:13.5px;color:var(--e-ink-3)}
 .sheet p{margin:0 0 10px;color:var(--e-ink-2);font-size:var(--fs);line-height:1.45}
 .shSec,.setSec h3{font:600 12px/1 var(--e-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--e-ink-3);margin:22px 6px 10px}
-.mgroup{display:flex;flex-direction:column;background:var(--e-card);border:1px solid var(--e-line);border-radius:24px;overflow:hidden;box-shadow:var(--e-sh-1)}
+.mgroup{flex:none;display:flex;flex-direction:column;background:var(--e-card);border:1px solid var(--e-line);border-radius:24px;overflow:hidden;box-shadow:var(--e-sh-1)}
 .sheet .row{min-height:64px;border:0;border-bottom:1px solid var(--e-line);background:none;text-align:left;padding:10px 14px 10px 12px;
   display:flex;align-items:center;gap:14px;font-size:15px;color:var(--e-ink);transition:background var(--t) var(--ease)}
 .mgroup>.row:last-child{border-bottom:0}
@@ -396,6 +396,22 @@ html.touring.tour-vcb #bottom{transform:translateY(calc(-1 * var(--tour-h,260px)
 .paste .row{border:0;justify-content:center;color:var(--e-acc-2)}
 .sheet textarea{display:block;width:calc(100% - 24px);height:96px;margin:12px;font:12px/1.4 var(--e-mono);border:1px solid var(--e-line);border-radius:12px;background:var(--e-paper);
   color:var(--e-ink);padding:10px 12px;-webkit-user-select:text;user-select:text;resize:vertical}
+/* menu do projeto: cabeçalho com o projeto atual + grupos monocromáticos (o azul fica só para a ação principal) */
+#menuSheet .mHead{display:flex;align-items:center;gap:14px;margin:2px 2px 4px;padding:14px 14px 14px 14px;border-radius:24px;background:var(--e-card);border:1px solid var(--e-line);box-shadow:var(--e-sh-1)}
+#menuSheet .mMark{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;flex:none;background:var(--e-acc-soft);color:var(--e-acc-2)}
+#menuSheet .mMark svg{width:26px;height:26px}
+#menuSheet .mHt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+#menuSheet .mHt b{font:800 19px/1.15 var(--e-display);letter-spacing:-.025em;color:var(--e-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menuSheet .mHt small{font-size:12.5px;color:var(--e-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#menuSheet .mAll{flex:none;height:44px;padding:0 16px 0 12px;border-radius:14px;border:0;background:var(--e-acc);color:var(--e-on-acc);font:600 14px var(--e-ui);display:flex;align-items:center;gap:7px;box-shadow:0 4px 12px color-mix(in srgb,var(--e-acc) 30%,transparent)}
+#menuSheet .mAll svg{width:19px;height:19px}
+#menuSheet .mAll:active{transform:scale(.97)}
+#menuSheet .ti{background:var(--e-paper-2);color:var(--e-ink);width:38px;height:38px;border-radius:12px}
+#menuSheet .ti svg.i{width:20px;height:20px}
+#menuSheet .row{min-height:60px}
+#mLegacy{display:none}
+#menuSheet.noStore .st{display:none}
+#menuSheet.noStore #mLegacy{display:block}
 /* vistas */
 .vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .vgrid .row{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;min-height:104px;padding:14px 12px 12px;border:1px solid var(--e-line);border-radius:20px;background:var(--e-card);box-shadow:var(--e-sh-1)}

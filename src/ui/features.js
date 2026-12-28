@@ -322,7 +322,8 @@ let thumbR = null; const thumbCache = new Map();
 function thumbOf(defId, def) {
   if (!def || !def.geo) return null;
   const SL = window.SkretchLibrary;
-  if (SL && typeof SL.thumb === 'function' && def.gen) { try { const u = SL.thumb(def.gen, def.params); if (u) return u; } catch (e) {} }
+  // objetos do catálogo: a miniatura do catálogo (a mesma que se viu ao escolher)
+  if (SL && typeof SL.thumbUrl === 'function' && def.gen && L() && L().items.some(i => i.id === def.gen)) { try { const u = SL.thumbUrl(def.gen); if (u) return u; } catch (e) {} }
   const c = defGeom(defId, def); if (thumbCache.has(c.key)) return thumbCache.get(c.key);
   try {
     if (!thumbR) {

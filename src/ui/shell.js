@@ -4,6 +4,8 @@
 {
 const A = window.SkretchApp;
 if (!A) throw new Error('SkretchApp em falta');
+// o topo desta casca é a única fonte do nome e do estado de gravação (o projects.js deixa de escrever no título)
+window.SkretchUI = Object.assign(window.SkretchUI || {}, {handlesProjectName: true});
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const NAMES = {select: 'Selecionar', wall: 'Parede', line: 'Linha', rect: 'Retângulo', push: 'Puxar', move: 'Mover', rotate: 'Rodar', offset: 'Contorno',
@@ -189,8 +191,9 @@ addEventListener('resize', layout);
 new MutationObserver(layout).observe(root, {attributes: true, attributeFilter: ['data-ui', 'data-density', 'data-labels']});
 
 /* ================================================================ topo: projeto e estado de gravação */
-const P = () => window.SkretchProjects || null;
-let savedAt = Date.now(), lastSnap = null;
+// O estado vem do armazenamento real (SkretchProjects.status / onChange): «A guardar…», «Guardado · agora», «Não guardado».
+// Sem IndexedDB (modo antigo) o app.js grava no localStorage e marca .err no mesmo <small> se falhar.
+const P = () => { const p = window.SkretchProjects; return p && p.available ? p : null; };
 function isEmptyModel() { const m = A.model; return !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length)); }
 function relTime(ms) {
   const s = (Date.now() - ms) / 1000;
@@ -198,39 +201,74 @@ function relTime(ms) {
   if (s < 3600) return 'há ' + Math.max(1, Math.round(s / 60)) + ' min';
   const d = new Date(ms); return 'às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
+let legacySavedAt = Date.now();
 function updSave() {
-  const ss = $('saveState'); if (!ss || ss.classList.contains('err')) return;
-  const e = isEmptyModel();
-  ss.classList.toggle('empty', e);
-  const r = relTime(savedAt); ss.textContent = e ? 'Ainda vazia' : r === 'agora' ? 'Guardado' : 'Guardado ' + r;
+  const ss = $('saveState'); if (!ss) return;
+  const pj = P(); let txt, cls = '';
+  if (pj) {
+    const st = pj.status, c = pj.current();
+    if (st === 'error') { txt = 'Não guardado'; cls = 'err'; }
+    else if (st === 'saving') { txt = 'A guardar…'; cls = 'saving'; }
+    else if (!c && isEmptyModel()) { txt = 'Ainda vazia'; cls = 'empty'; }
+    else { const r = relTime(c ? c.modified : Date.now()); txt = r === 'agora' ? 'Guardado' : 'Guardado ' + r; }
+  } else {
+    if (ss.classList.contains('err')) return; // o app.js marcou falta de espaço
+    if (isEmptyModel()) { txt = 'Ainda vazia'; cls = 'empty'; } else { const r = relTime(legacySavedAt); txt = r === 'agora' ? 'Guardado' : 'Guardado ' + r; }
+  }
+  if (ss.textContent !== txt) ss.textContent = txt;
+  ['err', 'saving', 'empty'].forEach(k => ss.classList.toggle(k, k === cls));
+  $('projPill').setAttribute('aria-label', 'Os teus projetos — ' + $('projName').textContent + ', ' + txt);
 }
 function updName() {
-  let n = null; const pj = P();
-  try { const c = pj && pj.current && pj.current(); n = c && (c.name || c.title); } catch (e) {}
-  $('projName').textContent = n || 'Casa nova';
+  const pj = P(), c = pj && pj.current();
+  const n = c ? c.name : 'Casa nova';
+  if ($('projName').textContent !== n) $('projName').textContent = n;
+  $('projName').title = n;
 }
-A.EXT.onRebuild.push(() => {
-  const n = A.model ? (A.model.f || []).length + ':' + (A.model.e || []).length + ':' + (A.model.inst || []).length + ':' + (A.model.v || []).length : '';
-  if (n !== lastSnap) { lastSnap = n; savedAt = Date.now(); }
-  updSave(); updEmpty();
-});
+A.EXT.onRebuild.push(() => { if (!P()) legacySavedAt = Date.now(); updSave(); updEmpty(); });
 setInterval(updSave, 30000);
 function openProjects() {
   const pj = P();
-  if (pj && typeof pj.showGallery === 'function') { try { pj.showGallery(); return; } catch (e) { console.warn(e); } }
-  $('menuSheet').classList.add('show');
+  closeAllSheets();
+  if (pj) { try { pj.showGallery(); return; } catch (e) { console.warn(e); } }
+  A.toast('Os projetos não estão disponíveis neste aparelho.');
 }
+function closeAllSheets() { document.querySelectorAll('.sheet.show').forEach(el => el.classList.remove('show')); }
 $('projPill').onclick = openProjects;
-$('mGallery').onclick = () => { $('menuSheet').classList.remove('show'); openProjects(); };
 function hookProjects() {
-  const pj = P(); updName();
-  $('mGallery').style.display = pj && pj.showGallery ? '' : 'none';
-  if (pj && typeof pj.onChange === 'function' && !hookProjects.done) try { hookProjects.done = true; pj.onChange(() => { updName(); savedAt = Date.now(); updSave(); if (isEmptyModel()) { emptyDismissed = false; updEmpty(); } }); } catch (e) {}
+  const pj = window.SkretchProjects;
+  if (pj && typeof pj.onChange === 'function' && !hookProjects.done) {
+    hookProjects.done = true;
+    pj.onChange(info => {
+      updName(); updSave(); menuState();
+      if (info && (info.why === 'open' || info.why === 'close' || info.why === 'restore')) { emptyDismissed = false; updEmpty(); }
+    });
+  }
+  updName(); updSave(); menuState(); tplArt();
 }
 // o módulo de projetos carrega depois desta casca (marcador v040:js-projetos)
 addEventListener('load', hookProjects);
 addEventListener('skretch:projects', hookProjects);
 
+/* ================================================================ menu do projeto (#menuSheet) */
+const PJ = (fn, ...a) => () => { closeAllSheets(); const pj = P(); if (!pj) { A.toast('Os projetos não estão disponíveis neste aparelho.'); return; } try { pj[fn](...a); } catch (e) { console.warn(e); } };
+const MENU = {
+  mProjects: openProjects, mNewP: PJ('newProject'), mVersions: PJ('versions'), mSaveV: PJ('saveVersion'),
+  mRename: () => { closeAllSheets(); const pj = P(), c = pj && pj.current(); if (!c) { A.toast('Desenha alguma coisa primeiro.'); return; } pj.menu(c.id); },
+  mExpPng: PJ('exportAs', 'png'), mExpSk: PJ('exportAs', 'skretch'), mExp3d: PJ('exportSheet'),
+  mImport: PJ('pickFile'), mTour: () => { closeAllSheets(); tour.start(); },
+  mSettings: () => { closeAllSheets(); const F = window.SkretchFeatures; if (F && F.openSettings) F.openSettings(); }
+};
+Object.keys(MENU).forEach(k => { const b = $(k); if (b) b.onclick = MENU[k]; });
+function menuState() {
+  const pj = P(), c = pj && pj.current();
+  const ms = $('menuSheet'); if (!ms) return;
+  ms.classList.toggle('noStore', !pj);
+  const mh = $('mHeadName'); if (mh) mh.textContent = c ? c.name : 'Casa nova';
+  const area = c && c.stats && c.stats.area > 0.05 ? ' · ' + String(c.stats.area).replace('.', ',') + ' m²' : '';
+  const sub = $('mHeadSub'); if (sub) sub.textContent = !pj ? 'Guardado neste aparelho' : c ? 'Guardado ' + relTime(c.modified) + area : 'Desenha para criar o projeto';
+}
+$('menu').addEventListener('click', menuState);
 /* ================================================================ snackbar (substitui o toast) */
 const snack = $('snack'), snackTx = $('snackTx'), snackAct = $('snackAct');
 let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0;
@@ -278,11 +316,15 @@ function actions() {
     {t: 'Vista 3D', s: 'Perspetiva', ic: 'cube', k: 'perspetiva 3d iso', run: () => A.setView('iso')},
     {t: 'Vista de frente', s: 'Alçado', ic: 'front', k: 'frente alcado fachada', run: () => A.setView('front')},
     {t: 'Vista de lado', s: 'Alçado lateral', ic: 'side', k: 'lado direito alcado', run: () => A.setView('right')},
-    {t: 'Os teus projetos', s: 'Galeria', ic: 'folder', k: 'projetos galeria abrir guardar', run: openProjects},
-    {t: 'Novo projeto', s: 'Projeto', ic: 'plus', k: 'novo projeto limpar comecar', run: () => $('mNew').click()},
-    {t: 'Abrir ficheiro', s: 'Projeto .json', ic: 'import', k: 'abrir ficheiro importar carregar json', run: () => $('mFile').click()},
-    {t: 'Exportar modelo OBJ', s: 'Copia para outras apps 3D', ic: 'share', k: 'exportar obj partilhar 3d', run: () => $('mObj').click()},
-    {t: 'Copiar projeto', s: 'Cópia de segurança em texto', ic: 'copy', k: 'copiar exportar backup seguranca', run: () => $('mCopy').click()},
+    {t: 'Os meus projetos', s: 'Galeria', ic: 'folder', k: 'projetos galeria abrir guardar casas', run: openProjects},
+    {t: 'Novo projeto', s: 'Vazio ou a partir de uma planta', ic: 'plus', k: 'novo projeto limpar comecar planta modelo t1 t2 moradia estudio', run: PJ('newProject')},
+    {t: 'Importar ficheiro', s: '.skretch ou cópia antiga (.json)', ic: 'import', k: 'importar abrir ficheiro carregar json skretch', run: PJ('pickFile')},
+    {t: 'Exportar imagem', s: 'PNG da vista atual', ic: 'share', k: 'exportar imagem png foto partilhar captura', run: PJ('exportAs', 'png')},
+    {t: 'Exportar projeto .skretch', s: 'Cópia de segurança', ic: 'share', k: 'exportar skretch backup copia seguranca guardar ficheiro partilhar', run: PJ('exportAs', 'skretch')},
+    {t: 'Exportar modelo GLB', s: 'glTF · Blender, realidade aumentada', ic: 'cube', k: 'exportar glb gltf 3d blender ar', run: PJ('exportAs', 'glb')},
+    {t: 'Exportar modelo OBJ', s: 'OBJ + MTL · SketchUp, 3ds Max', ic: 'cube', k: 'exportar obj mtl 3d sketchup', run: PJ('exportAs', 'obj')},
+    {t: 'Versões', s: 'Histórico do projeto', ic: 'history', k: 'versoes historico voltar atras restaurar', run: PJ('versions')},
+    {t: 'Guardar versão', s: 'O estado atual, com nome', ic: 'history', k: 'guardar versao marco nome historico', run: PJ('saveVersion')},
     {t: 'Apagar todas as guias', s: 'Linhas tracejadas da fita', ic: 'trash', k: 'guias apagar limpar', run: () => $('mGuides').click()},
     {t: 'Definições', s: 'Aparência, caneta, paredes', ic: 'gear', k: 'definicoes configuracoes opcoes preferencias', run: () => F.openSettings && F.openSettings()},
     {t: 'Repetir o tutorial', s: 'Ajuda', ic: 'spark', k: 'tutorial ajuda aprender', run: () => tour.start()},
@@ -342,7 +384,7 @@ function renderFind() {
     const r = recent();
     if (r.length) { html += '<div class="fsec">Recentes</div><div class="recent">' + r.map(x => '<button type="button" data-q="' + esc(x) + '">' + ico('history') + esc(x) + '</button>').join('') + '</div>'; }
     sec('Ferramentas', ['wall', 'rect', 'push', 'tape', 'library', 'floor'].map(t => ({t: NAMES[t], s: TOOL_SUB[t], ic: TOOL_ICO[t], run: () => A.setTool(t)})));
-    sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os teus projetos', 'Definições'].includes(a.t)));
+    sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os meus projetos', 'Definições'].includes(a.t)));
   } else {
     sec('Objetos', objectHits(q));
     const tools = Object.keys(NAMES).filter(t => t !== 'place').map(t => ({t: NAMES[t], s: TOOL_SUB[t] + ' · ferramenta', ic: TOOL_ICO[t], run: () => A.setTool(t), sc: score(q, NAMES[t], SYN[t])}));
@@ -405,23 +447,19 @@ addEventListener('pointerdown', e => {
 addEventListener('pointermove', e => { const d = downs.get(e.pointerId); if (d && root.classList.contains('isEmpty') && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 12) hideEmpty(); }, true);
 ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => downs.delete(e.pointerId), true));
 $('emDraw').onclick = () => { if (!root.classList.contains('isEmpty')) return; hideEmpty(); A.setTool('wall'); if (!lsGet('skretch.tour', null)) tour.start(); };
-$('emOpen').onclick = () => { if (root.classList.contains('isEmpty')) $('mFile').click(); };
-const TPL = {estudio: [[0, 0], [6, 0], [6, 5], [0, 5]], t1: [[0, 0], [8.5, 0], [8.5, 6.5], [0, 6.5]], t2: [[0, 0], [10, 0], [10, 8], [0, 8]],
-  moradia: [[0, 0], [13, 0], [13, 7], [8, 7], [8, 11], [0, 11]]};
-document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => {
+$('emOpen').onclick = () => { if (!root.classList.contains('isEmpty')) return; const pj = P(); if (pj) pj.pickFile(); else $('mFile').click(); };
+// plantas prontas: vêm do módulo de projetos (platform/plans.js), cada uma vira um projeto novo com nome
+function tplArt() {
+  const pj = window.SkretchProjects; if (!pj || !pj.planArt) return;
+  document.querySelectorAll('[data-tpl]').forEach(b => { const sv = b.querySelector('svg'); if (sv && !b.dataset.art) { b.dataset.art = '1'; sv.outerHTML = pj.planArt(b.dataset.tpl).replace('<svg ', '<svg aria-hidden="true" '); } });
+}
+document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
   if (!root.classList.contains('isEmpty')) return;
-  const id = b.dataset.tpl, pj = P();
-  if (pj && typeof pj.newFromTemplate === 'function') { try { pj.newFromTemplate(id); hideEmpty(); return; } catch (e) { console.warn(e); } }
-  const K = A.K, S = window.SkretchSettings || {};
-  if (!K.walls) { A.toast('As paredes ainda não estão no motor'); return; }
-  const base = A.snapJ();
-  const pts = TPL[id].map(([x, z]) => [x - 3, 0, -z + 2]);
-  try {
-    const r = K.walls(A.model, pts, {thickness: S.wallThickness || 0.15, height: S.wallHeight || 2.7, align: 'center', closed: true});
-    if (r && r.ok === false) { A.model = JSON.parse(base); A.rebuild(); A.toast(r.reason || 'Não consegui fazer esta planta'); return; }
-  } catch (e) { console.warn(e); A.model = JSON.parse(base); A.rebuild(); A.toast('Não consegui fazer esta planta'); return; }
-  A.lastOp = null; A.commit(base); A.rebuild(); hideEmpty(); A.setTool('select'); A.setView('iso');
-  A.toast('Planta ' + b.textContent.trim() + ' pronta · altera à tua medida');
+  const pj = P();
+  if (!pj) { A.toast('Os projetos não estão disponíveis neste aparelho.'); return; }
+  hideEmpty();
+  try { const p = await pj.newFromTemplate(b.dataset.tpl); if (!p) { emptyDismissed = false; updEmpty(); } }
+  catch (e) { console.warn(e); A.toast('Não consegui fazer esta planta'); emptyDismissed = false; updEmpty(); }
 });
 
 /* ================================================================ tutorial de 3 passos (interativo) */
