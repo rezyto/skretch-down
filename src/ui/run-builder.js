@@ -284,18 +284,19 @@
     if (viewOff === k) return; viewOff = k;
     cam.setViewOffset(W, H, ox, oy, W, H); cam.updateProjectionMatrix(); A.req();
   }
-  function frameRun(instant) {
+  function frameRun(instant, o) {
+    o = o || {};
     if (!S || !S.built || !S.built.length) return;
     const box = new THREE.Box3();
     S.built.forEach(b => { const M = new THREE.Matrix4().fromArray(b.T), [mn, mx] = b.res.dims.box; for (let i = 0; i < 8; i++) box.expandByPoint(new THREE.Vector3(i & 1 ? mx[0] : mn[0], i & 2 ? Math.min(mx[1], 2.4) : mn[1], i & 4 ? mx[2] + (S.step === 'modulos' ? 0.6 : 0.1) : mn[2]).applyMatrix4(M)); });
     const main = S.built.find(b => b.run.role === 'main' || b.run.role === 'livre') || S.built[0];
     const T = main.T, n = new THREE.Vector3(T[8], 0, T[10]).normalize();
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-    const r = freeRect(), W = r.st.width, H = r.st.height, fw = (r.x1 - r.x0) / W, fh = (r.y1 - r.y0) / H;
+    const r = o.full ? {x0: 0, x1: 1, y0: 0, y1: 1, st: {width: 1, height: 1}} : freeRect(), W = r.st.width, H = r.st.height, fw = (r.x1 - r.x0) / W, fh = (r.y1 - r.y0) / H;
     const cam = A.camera, vf = cam.fov * Math.PI / 180, hfE = 2 * Math.atan(Math.tan(vf / 2) * cam.aspect * fw), vfE = 2 * Math.atan(Math.tan(vf / 2) * fh);
     const roles = S.spec.runs.map(x => x.role), hasL = roles.includes('left'), hasR = roles.includes('right');
     const yawD = hasL && hasR ? 0 : hasR ? -34 : hasL ? 34 : -11, pitchD = roles.includes('ilha') ? 30 : hasL && hasR ? 38 : hasL || hasR ? 26 : 10;
-    const yaw = yawD * Math.PI / 180, pitch = pitchD * Math.PI / 180;
+    const yaw = (o.yaw != null ? o.yaw : yawD) * Math.PI / 180, pitch = (o.pitch != null ? o.pitch : pitchD) * Math.PI / 180;
     const dir = n.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); dir.y = Math.tan(pitch); dir.normalize();
     // distância exata para caberem os 8 cantos (com margem) na área livre
     const up0 = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3().crossVectors(up0, dir).normalize().negate(), upv = new THREE.Vector3().crossVectors(dir, right).normalize().negate();
@@ -385,15 +386,18 @@
       const nb = R.neighbors(A.model, an);
       const sh = t === 'cozinha' ? S.shape : 'linear';
       const wantR = (sh === 'L' && S.side === 'right') || sh === 'U', wantL = (sh === 'L' && S.side === 'left') || sh === 'U';
+      // pontas já ocupadas por outros móveis (outra corrida no canto, um frigorífico solto…)
+      const occ = R.occupied(A.model, an, S.instIds || [], t === 'estante' ? 0.45 : 0.62);
+      const resv = occ.reserve.some(x => x > 0) ? occ.reserve : null;
       let mm = keep('main');
-      if (!mm || fresh) mm = R.preset(t, L - (wantR ? 0 : 0));
+      if (!mm || fresh) mm = R.preset(t, L - (resv ? resv[0] + resv[1] : 0));
       if (t === 'cozinha') {
         mm = mm.filter(x => x.type !== 'canto');
         const sum = () => mm.reduce((s, x) => s + x.w, 0);
         if (wantR && nb.right) { while (sum() + 1.1 > L + 1e-6 && mm.length) mm.pop(); mm.push({type: 'canto', w: 1.1}); }
         if (wantL && nb.left) { while (sum() + 1.1 > L + 1e-6 && mm.length) mm.pop(); mm.unshift({type: 'canto', w: 1.1, blind: 'esq'}); }
       }
-      runs.push({role: 'main', anchor: we ? we.anchor : an, modules: mm});
+      runs.push(Object.assign({role: 'main', anchor: we ? we.anchor : an, modules: mm}, resv ? {reserve: resv} : {}));
       if (wantL && nb.left) { const e = R.wallEnv(A.model, nb.left); runs.push({role: 'left', anchor: nb.left, modules: keep('left') || sideMods(t, e ? e.L - 0.65 : 1.2, 'left')}); }
       if (wantR && nb.right) { const e = R.wallEnv(A.model, nb.right); runs.push({role: 'right', anchor: nb.right, modules: keep('right') || sideMods(t, e ? e.L - 0.65 : 1.2, 'right')}); }
       if (sh === 'ilha') runs.push({role: 'ilha', L: Math.min(2.4, Math.max(1.2, Math.floor(L * 0.7 / 0.6) * 0.6)), island: {aisle: 1.1, off: 0}, modules: keep('ilha') || [{type: 'gav-3', w: 0.6}, {type: 'base-2p', w: 0.6}, {type: 'gav-3', w: 0.6}].slice(0, Math.max(2, Math.floor(L * 0.7 / 0.6)))});
@@ -429,7 +433,11 @@
     try { r = R.apply(A.model, K, S.spec, S.kid); } catch (e) { console.warn(e); A.toast('Não foi possível criar: ' + e.message); return; }
     const n = S.spec.runs.reduce((s, x) => s + x.modules.length, 0), t = S.type, editing = !!S.kid;
     const warns = [].concat(...r.built.map(b => b.warnings));
+    S.built = r.built; S.step = 'fim';
+    frameRun(true, {full: true, pitch: 52, yaw: S.spec.runs.length > 1 ? -30 : -18});
+    const camTo = {p: A.camera.position.clone(), t: A.target.clone()};
     close(false);
+    A.camera.clearViewOffset(); A.camera.position.copy(camTo.p); A.target.copy(camTo.t); A.req();
     A.lastOp = null; A.commit(base); A.rebuild();
     A.toast((editing ? TYPE_NAME[t] + ' atualizada' : TYPE_NAME[t] + ' criada') .replace('Roupeiro atualizada', 'Roupeiro atualizado').replace('Roupeiro criada', 'Roupeiro criado') + ' · ' + n + (n === 1 ? ' módulo' : ' módulos') + (warns.length ? ' · ' + warns[0].msg : ''));
     buzz(12);
@@ -670,8 +678,8 @@
     if (d.act === 'back') return back();
     if (d.act === 'done') return done();
     if (d.act === 'grab') { sheet.classList.toggle('low'); viewOff = null; setTimeout(() => frameRun(false), 260); return; }
-    if (d.step) { S.step = d.step; if (S.step !== 'modulos') S.sel = S.sel; draw(); render(); frameRun(false); return; }
-    if (d.run != null) { S.ri = +d.run; S.sel = curRun().modules.length ? 0 : null; draw(); render(); return; }
+    if (d.step) { S.step = d.step; draw(); render(); body.scrollTop = 0; frameRun(false); return; }
+    if (d.run != null) { S.ri = +d.run; S.sel = curRun().modules.length ? 0 : null; draw(); render(); body.scrollTop = 0; return; }
     if (d.act === 'doors') { S.hideDoors = !S.hideDoors; draw(); render(); return; }
     if (d.act === 'clothes') { S.spec.auto.roupa = !S.spec.auto.roupa; changed(); return; }
     if (d.wall != null) {
@@ -777,7 +785,7 @@
     return true;
   });
   A.EXT.onFrame.push(() => {
-    if (S) { camStep(); applyOffset(); tags(); }
+    camStep(); if (S) { applyOffset(); tags(); }
     wallMenu(); instEditLabel();
   });
   addEventListener('keydown', e => { if (S && e.key === 'Escape') { e.preventDefault(); back(); } }, true);

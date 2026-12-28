@@ -156,6 +156,15 @@ t('parede esticada: a corrida volta a calcular-se, mantém a ordem, avisa da fol
   K.moveVerts(m, m.v.map((p, i) => (p[0] > 3.49 ? i : -1)).filter(i => i >= 0), [-0.42, 0, 0]); R.refresh(m, K);
   const l = R.realize(m, R.kitchens(m).k1.spec)[0].layout; assert.strictEqual(l.fit.state, 'remate'); near(l.fit.fill, 0.08);
 });
+t('canto ocupado: um roupeiro na parede ao lado da cozinha reserva o fundo da cozinha', () => {
+  const m = room(), w = north(m);
+  R.apply(m, K, {type: 'cozinha', runs: [{role: 'main', anchor: w.anchor, modules: FIVE()}]});
+  const west = wall(m, 1, 0), occ = R.occupied(m, west.anchor, [], 0.62);
+  assert.strictEqual(occ.reserve[0] + occ.reserve[1] > 0.6 && occ.reserve[0] + occ.reserve[1] < 0.66, true, JSON.stringify(occ));
+  const b = R.realize(m, {type: 'roupeiro', runs: [{role: 'main', anchor: west.anchor, reserve: occ.reserve, modules: R.preset('roupeiro', west.L - 0.65)}]})[0];
+  const wb = wbox(b.T, b.res.dims.box), kb = wbox(m.inst[0].T, m.defs[m.inst[0].def].box);
+  assert(overlapVol(wb, kb) < 1e-6, 'roupeiro não entra na cozinha');
+});
 t('roupeiro: laterais partilhadas, interior por coluna, avisos de cabide, gavetas e fundo', () => {
   const run = {modules: [{type: 'corpo', w: 1.0, int: 'cabide'}, {type: 'corpo', w: 0.5, int: 'gavetas', nG: 3}, {type: 'corpo', w: 1.0, int: 'cabide2'}]};
   const r = R.template({type: 'roupeiro'}, run, {L: 2.5, ceil: 2.6}); const res = F.build(r.tpl, {});

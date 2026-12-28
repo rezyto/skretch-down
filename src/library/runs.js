@@ -768,6 +768,28 @@
     return {fi: b.fi, anchor: {p0: fr.pt(fr.umin, fr.ymin).map(r3e), p1: fr.pt(fr.umax, fr.ymin).map(r3e), n: fr.n.map(r3e), h: r3e(fr.h)}, L: r3(fr.L), h: r3(fr.h), openings: openingsOf(fr)};
   }
 
+  /* pontas da parede ocupadas por outros objetos (caixas no mundo): devolve [início, fim] em metros e os do meio */
+  function occupied(m, an, skip, depth) {
+    const out = {reserve: [0, 0], middle: []}; if (!m || !an) return out;
+    const we = wallEnv(m, an); if (!we) return out;
+    const a = we.anchor, n = a.n, u = [n[2], 0, -n[0]], L = we.L, dep = depth || 0.6;
+    (m.inst || []).forEach(it => {
+      if (skip && skip.includes(it.id)) return;
+      const d = m.defs[it.def]; if (!d || !d.box || d.cut) return;
+      const [mn, mx] = d.box, T = it.T; let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity, y0 = Infinity;
+      for (let i = 0; i < 8; i++) {
+        const p = [i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]];
+        const q = [T[0] * p[0] + T[4] * p[1] + T[8] * p[2] + T[12] - a.p0[0], T[1] * p[0] + T[5] * p[1] + T[9] * p[2] + T[13] - a.p0[1], T[2] * p[0] + T[6] * p[1] + T[10] * p[2] + T[14] - a.p0[2]];
+        const uu = q[0] * u[0] + q[2] * u[2], ww = q[0] * n[0] + q[2] * n[2]; u0 = Math.min(u0, uu); u1 = Math.max(u1, uu); w0 = Math.min(w0, ww); w1 = Math.max(w1, ww); y0 = Math.min(y0, q[1]);
+      }
+      if (w1 < 0.02 || w0 > dep - 0.02 || y0 > 2.0 || u1 < 0.02 || u0 > L - 0.02) return;
+      if (u0 <= 0.05) out.reserve[0] = Math.max(out.reserve[0], r3(Math.min(L, u1)));
+      else if (u1 >= L - 0.05) out.reserve[1] = Math.max(out.reserve[1], r3(Math.min(L, L - u0)));
+      else out.middle.push({id: it.id, name: d.name, u0: r3(u0), u1: r3(u1)});
+    });
+    return out;
+  }
+
   /* ======================================================================= cozinha inteira → peças no modelo */
   // spec.runs[i] = {role: 'main'|'left'|'right'|'ilha'|'livre', anchor, modules, cornerAt?, island:{len, aisle, off}, free:{L, T}}
   function envFor(m, spec, i) {
@@ -788,6 +810,8 @@
     if (run.role === 'right') { env.reserve = [D, 0]; env.corner = {startFill: type === 'cozinha'}; env.trim = [STD.over, 0]; env.plinthExt = [0.05, 0]; }
     if (run.role === 'left') { env.reserve = [0, D]; env.corner = {endFill: type === 'cozinha'}; env.trim = [0, STD.over]; env.plinthExt = [0, 0.05]; }
     if (run.role === 'main') { run.cornerAt = hasR && hasL ? 'both' : hasR ? 'end' : hasL ? 'start' : null; }
+    // espaço já ocupado por outros móveis nas pontas da parede (p. ex. a cozinha da parede ao lado)
+    if (run.reserve) env.reserve = [Math.max((env.reserve || [0, 0])[0], run.reserve[0] || 0), Math.max((env.reserve || [0, 0])[1], run.reserve[1] || 0)];
     if (run.ends) Object.assign(env.ends, run.ends);
     return env;
   }
@@ -894,6 +918,6 @@
 
   return {STD, MOD, WALL, WARD, SHELF, INTERIOR, BASES, CATALOG, DEF_SLOTS, DEF_AUTO, DEF_OPTS, ALIAS,
     run, template, layout, moduleTpl, preset, sinkDims,
-    frameOf, anchorOf, findFace, openingsOf, walls, wallName, neighbors, wallEnv,
+    frameOf, anchorOf, findFace, openingsOf, walls, wallName, neighbors, wallEnv, occupied,
     envFor, transformFor, realize, apply, kitchens, refresh, partMap, catOf};
 });

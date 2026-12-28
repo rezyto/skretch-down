@@ -18,7 +18,7 @@ RES = []
 def rec(k, ok, msg=''): RES.append((k, ok)); print('PASS ' if ok else 'FALHA', k, msg)
 
 # divisão de 3,00 × 3,40 m (interior): a parede norte (a face olha para +Z) tem 3,00 m; janela na parede este
-ROOM = """(o)=>{const K=__casa.K,m=__casa.model; K.walls(m,[[0,0,0],[3,0,0],[3,0,-3.4],[0,0,-3.4]],{thickness:.15,height:2.6,align:'outside',closed:true});
+ROOM = """(o)=>{const K=__casa.K; SkretchApp.model=K.create(); const m=__casa.model; K.walls(m,[[0,0,0],[3,0,0],[3,0,-3.4],[0,0,-3.4]],{thickness:.15,height:2.6,align:'outside',closed:true});
  m.f.forEach(f=>{ if (f.o.every(i=>Math.abs(m.v[i][1])<1e-6) && K.faceNormal(m,f)[1]>0.5) f.c='#d9c7a7'; });
  if (o && o.win) { const w=Runs.walls(m).find(w=>w.inside&&w.n[0]<-0.9); K.cutOpening(m,w.fi,{u0:1.6,v0:1.0,w:1.1,h:1.1},'through'); }
  __casa.rebuild(); __casa.setView('iso'); __casa.fit(); return Runs.walls(m).filter(w=>w.inside).map(w=>w.name+' '+w.L).join(', ');}"""
@@ -27,7 +27,8 @@ NORTH = "Runs.walls(__casa.model).find(w=>w.inside&&w.n[2]>0.9)"
 
 async def setup(pg, win=False, theme=None):
     await pg.goto('file://' + APP); await pg.wait_for_timeout(400)
-    await pg.evaluate("localStorage.clear()")
+    # projeto novo de verdade: o projects.js guarda no IndexedDB (sobrevive ao recarregar)
+    await pg.evaluate("async()=>{localStorage.clear(); try{const dbs=await indexedDB.databases(); await Promise.all(dbs.map(d=>new Promise(r=>{const q=indexedDB.deleteDatabase(d.name); q.onsuccess=q.onerror=q.onblocked=()=>r();})));}catch(e){}}")
     if theme: await pg.evaluate("t=>localStorage.setItem('skretch.settings', JSON.stringify({theme:t}))", theme)
     await pg.reload(); await pg.wait_for_timeout(700)
     return await pg.evaluate(ROOM, {'win': win})
@@ -111,8 +112,7 @@ async def main():
           return {kit:Object.keys(ks).length, insts:k?k.insts.length:0, v:d&&d.v, parts:d&&d.parts.length, open:!!RunBuilder.state, on:document.documentElement.classList.contains('rb-on'),
             undo:!document.getElementById('undo').disabled, faces:d&&d.geo.f.length, mat: d && d.geo.f.some(f=>f.mat==='marmore-branco')}})()""")
         rec('R8', res['kit'] == 1 and res['insts'] == 1 and res['v'] == 2 and res['parts'] > 60 and not res['open'] and not res['on'] and res['undo'] and res['mat'], json.dumps(res))
-        await pg.wait_for_timeout(600)
-        await pg.evaluate("__casa.setView('iso'); __casa.fit()"); await pg.wait_for_timeout(900)
+        await pg.wait_for_timeout(1200)
         await shot('resultado-na-casa.png')
         after = await pg.evaluate("SkretchApp.snapJ()")
         # anular → idêntico ao byte; refazer → volta
@@ -148,6 +148,7 @@ async def main():
         rec('R13', abs(ur - 3.0) < 1e-6, f'depois de anular L={ur}')
 
         # 7) catálogo → «Construir» → Cozinha em L
+        await setup(pg)
         await pg.evaluate("SkretchLibrary.open({cat:'all'})"); await pg.wait_for_timeout(700)
         has = await pg.evaluate("document.querySelectorAll('#libGrid [data-build]').length")
         await pg.tap('#libGrid [data-build="cozinha"]'); await pg.wait_for_timeout(800)
@@ -169,7 +170,9 @@ async def main():
         await shot('ilha.png')
         await pg.tap('#rb [data-act="back"]'); await pg.wait_for_timeout(300)
         if await pg.evaluate("!!RunBuilder.state"): await pg.tap('#rb [data-act="back"]'); await pg.wait_for_timeout(500)
-        rec('R16', await pg.evaluate("!RunBuilder.state && !document.documentElement.classList.contains('rb-on') && Runs.kitchens(__casa.model).k1 && Object.keys(Runs.kitchens(__casa.model)).length==1"), 'sair sem criar não mexe no modelo')
+        rec('R16', await pg.evaluate("!RunBuilder.state && !document.documentElement.classList.contains('rb-on') && Object.keys(Runs.kitchens(__casa.model)).length==0"), 'sair sem criar não mexe no modelo')
+        # cozinha na parede norte (para o roupeiro ao lado reservar o canto)
+        await pg.evaluate(f"(()=>{{const w={NORTH}; RunBuilder.open('cozinha',{{fi:w.fi}}); RunBuilder.done();}})()"); await pg.wait_for_timeout(500)
 
         # 8) roupeiro na parede oeste: interior por coluna, portas escondidas, aviso de cabide
         await pg.evaluate("(()=>{const w=Runs.walls(__casa.model).find(w=>w.inside&&w.n[0]>0.9); RunBuilder.open('roupeiro',{fi:w.fi});})()"); await pg.wait_for_timeout(600)
@@ -220,8 +223,7 @@ async def main():
             await pg2.evaluate("RunBuilder.close()"); await pg2.wait_for_timeout(300)
         side = await pg2.evaluate(f"(()=>{{const w={NORTH}; RunBuilder.open('cozinha',{{fi:w.fi}}); const r=document.getElementById('rbSheet').getBoundingClientRect(); return [r.left, r.width, r.height]}})()")
         rec('R22', side[0] > 700 and side[2] > 700, f'folha {side}')
-        await pg2.evaluate("RunBuilder.done()"); await pg2.wait_for_timeout(500)
-        await pg2.evaluate("__casa.setView('iso'); __casa.fit()"); await pg2.wait_for_timeout(900)
+        await pg2.evaluate("RunBuilder.done()"); await pg2.wait_for_timeout(1400)
         await pg2.screenshot(path=os.path.join(SH, 'resultado-na-casa-1280.png'))
 
         rec('R23', not errs, '; '.join(errs[:4]))
