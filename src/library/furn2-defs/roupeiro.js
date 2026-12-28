@@ -34,7 +34,7 @@
     ],
     vars: {
       esp: 0.018, ft: 0.019, gap: 0.003, cos: 0.008,
-      zb: '-D/2', zf: 'D/2 - ft - 0.002',
+      zb: '-D/2', zf: 'D/2 - ft',
       cw: '(W - (nP + 1) * esp) / nP',
       yIn0: 'rod + esp', yIn1: 'H - esp', hIn: 'yIn1 - yIn0'
     },
@@ -49,7 +49,7 @@
       roupa3: {label: 'Roupa', mat: 'linho', tint: '#8a8f84', decor: true}
     },
     parts: [
-      {id: 'rodape', name: 'Rodapé', role: 'rodape', slot: 'corpo', shape: 'box', hide: 'rod < 0.005', geo: ['-W/2 + 0.01', 'W/2 - 0.01', 0, 'rod', 'zb + 0.02', 'zf - 0.04']},
+      {id: 'rodape', name: 'Rodapé', role: 'rodape', slot: 'corpo', shape: 'box', hide: 'rod < 0.005', geo: ['-W/2 + esp', 'W/2 - esp', 0, 'rod', 'zb + 0.02', 'zf - 0.04']},
       {id: 'lat', name: 'Lateral', role: 'estrutura', slot: 'corpo', repeat: 2, shape: 'box', grain: 'y', geo: ['i==0 ? -W/2 : W/2 - esp', 'i==0 ? -W/2 + esp : W/2', 0, 'H', 'zb', 'zf']},
       {id: 'div', name: 'Divisória', role: 'estrutura', slot: 'interior', repeat: 'nP - 1', shape: 'box', grain: 'y', vars: {x: '-W/2 + esp + (i + 1) * cw + i * esp'}, geo: ['x', 'x + esp', 'yIn0', 'yIn1', 'zb + cos', 'zf']},
       {id: 'topo', name: 'Tampo', role: 'estrutura', slot: 'corpo', shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp', 'H', 'zb', 'zf']},
@@ -90,10 +90,10 @@
       /* ---- portas ---- */
       {id: 'porta', name: 'Porta', role: 'porta', slot: 'frentes', repeat: 'nP', hide: "abertura != 'batente'", shape: 'box', grain: 'y',
         vars: {dw: 'W / nP', a: '-W/2 + i * dw + gap', b: '-W/2 + (i + 1) * dw - gap'},
-        geo: ['a', 'b', 'rod + gap', 'H - gap', 'zf', 'zf + ft'], pivot: ['i % 2 == 0 && i != n - 1 ? a : b', 0, 'zf + ft']},
+        geo: ['a', 'b', 'rod + gap', "puxador == 'gola' ? H - 0.035 : H - gap", 'zf', 'zf + ft'], pivot: ['i % 2 == 0 && i != n - 1 ? a : b', 0, 'zf + ft']},
       {id: 'correr', name: 'Porta de correr', role: 'porta', slot: 'frentes', repeat: 'nP', hide: "abertura != 'correr'", shape: 'box',
-        vars: {lw: '(W - 2*esp + (nP - 1) * 0.03) / nP', a: '-W/2 + esp + i * (lw - 0.03)', zc: 'i % 2 == 0 ? zf + 0.002 : zf - 0.028'},
-        geo: ['a', 'a + lw', 'rod + esp + 0.004', 'H - esp - 0.004', 'zc', 'zc + ft']},
+        vars: {lw: '(W - 2*esp + (nP - 1) * 0.03) / nP', a: '-W/2 + esp + i * (lw - 0.03)', zc: 'i % 2 == 0 ? zf + 0.026 : zf + 0.002'},  // duas calhas à frente do corpo
+        geo: ['a', 'a + lw', 'rod + esp + 0.004', 'H - esp - 0.024', 'zc', 'zc + ft']},
       {id: 'pux', name: 'Puxador', role: 'puxador', slot: 'puxadores', repeat: 'nP', hide: "abertura != 'batente' || puxador != 'barra'",
         vars: {dw: 'W / nP', hx: 'i % 2 == 0 && i != n - 1 ? -W/2 + (i + 1) * dw - 0.045 : -W/2 + i * dw + 0.045', zp: 'zf + ft'},
         parts: [
@@ -102,8 +102,8 @@
         ]},
       {id: 'botao', name: 'Botão', role: 'puxador', slot: 'puxadores', repeat: 'nP', hide: "abertura != 'batente' || puxador != 'botao'", shape: 'cyl',
         vars: {dw: 'W / nP', hx: 'i % 2 == 0 && i != n - 1 ? -W/2 + (i + 1) * dw - 0.05 : -W/2 + i * dw + 0.05'}, geo: ['z', 'hx', 1.05, 0.016, 'zf + ft', 'zf + ft + 0.022', 16]},
-      {id: 'gola', name: 'Perfil gola', role: 'puxador', slot: 'puxadores', hide: "puxador != 'gola' || abertura != 'batente'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - 0.035', 'H - 0.015', 'zf - 0.004', 'zf']},
-      {id: 'calha', name: 'Calha', role: 'estrutura', slot: 'puxadores', hide: "abertura != 'correr'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp - 0.02', 'H - esp', 'zf - 0.03', 'zf + 0.022']}
+      {id: 'gola', name: 'Perfil gola', role: 'puxador', slot: 'puxadores', hide: "puxador != 'gola' || abertura != 'batente'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - 0.035', 'H - esp', 'zf - 0.002', 'zf']},
+      {id: 'calha', name: 'Calha', role: 'estrutura', slot: 'puxadores', hide: "abertura != 'correr'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp - 0.02', 'H - esp', 'zf', 'zf + 0.048']}
     ]
   };
   // o varão é um cilindro ao longo de X: ['x', cz, cy, r, x0, x1]

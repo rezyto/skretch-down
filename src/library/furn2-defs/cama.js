@@ -15,7 +15,7 @@
   const idx = "colchao == '90x190' ? 0 : colchao == '135x190' ? 1 : colchao == '150x200' ? 2 : colchao == '160x200' ? 3 : colchao == '180x200' ? 4 : 5";
   const T = {
     v: 2, id: 'cama', rev: 1, name: 'Cama', cat: 'camas', mount: 'floor',
-    dims: {w: {get: 'Wt'}, d: {get: 'L'}, h: {key: 'hc', get: "cab == 'sem' ? (roupa ? hm + 0.15 : hm) : hc"}},
+    dims: {w: {get: "mc ? Wt : Wt + (base == 'gavetas' ? 0.033 : 0)"}, d: {get: 'L'}, h: {key: 'hc', get: "max(cab == 'sem' ? 0 : hc, roupa ? hm + 0.15 : hm, mc ? nh : 0)"}},
     params: [
       {key: 'colchao', label: 'Colchão', type: 'choice', group: 'medidas', default: '150x200', choices: SIZES.map(s => ({v: s.v, label: s.label, sub: s.sub, ic: 'bed'})),
         help: 'Cama com {W:m} × {L:m} m'},
@@ -29,12 +29,16 @@
       {key: 'mc', label: 'Mesas de cabeceira', type: 'bool', default: false, group: 'pecas', part: ['mesa']},
       {key: 'roupa', label: 'Roupa de cama', type: 'bool', default: true, group: 'pecas', part: ['edredao', 'dobra', 'alm']}
     ],
+    constraints: [
+      {if: "cab != 'sem' && hc < hm + 0.2", msg: 'Cabeceira mais baixa do que as almofadas: subi-a', fix: {hc: 'hm + 0.2'}},
+      {if: 'hm - ec < 0.12', msg: 'Colchão demasiado alto para esta altura: baixei a espessura', fix: {ec: 'max(0.14, hm - 0.12)'}}
+    ],
     vars: {
       W0: list('w'), L0: list('l'), k: idx, mW: 'W0[k]', mL: 'L0[k]',
       fr: 0.035, hbd: "cab == 'estofada' ? 0.09 : cab == 'sem' ? 0.035 : 0.045",
       W: 'mW + 2 * fr', L: 'mL + hbd + fr + 0.01',
       zh: '-L/2', zm0: 'zh + hbd + 0.005', zm1: 'zm0 + mL', yb: 'hm - ec',
-      ylow: "base == 'pes' ? yb - 0.17 : 0.025",
+      ylow: "base == 'pes' ? max(0.05, yb - 0.17) : 0.025",
       nw: 0.45, nd: 0.40, nh: 'max(0.45, min(0.62, hm))', gapN: 0.05,
       Wt: 'mc ? W + 2 * (gapN + nw) : W',
       np: 'mW >= 1.2 ? 2 : 1', pw: 'min(0.70, (mW - 0.08) / np - 0.04)'

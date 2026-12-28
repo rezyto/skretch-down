@@ -42,7 +42,7 @@
     vars: {
       aw: "braco == 'largo' ? 0.22 : braco == 'fino' ? 0.12 : 0",
       W: 'nL * lw + 2 * aw',
-      lh: "pes == 'sem' ? 0.02 : hp",
+      lh: "pes == 'sem' ? 0 : hp",
       zb: '-D/2', zf: 'D/2', bd: 0.20,
       ah: 'max(hs + 0.05, min(ha, H - 0.02))',
       sb: 'hs - 0.15',                       // topo da base / base da almofada
@@ -57,7 +57,7 @@
       pes: {label: 'Pés', mat: 'nogueira', sug: ['nogueira', 'carvalho', 'carvalho-fumado', 'metal-preto', 'latao', 'inox']}
     },
     parts: [
-      {id: 'base', name: 'Estrutura', role: 'estrutura', slot: 'tecido', shape: 'rbox', geo: ['xi0', 'xi1', 'lh', 'sb', 'zb + 0.05', 'zf - 0.01', 0.02, 'x', 2]},
+      {id: 'base', name: 'Estrutura', role: 'estrutura', slot: 'tecido', shape: 'rbox', geo: ['xi0', 'xi1', 'lh', 'sb', 'zb + 0.14', 'zf - 0.01', 0.02, 'x', 2]},
       {id: 'baseCh', name: 'Estrutura da chaise', role: 'estrutura', slot: 'tecido', shape: 'rbox', hide: "chaise == 'sem'",
         vars: {xa: 'chR ? xi1 - lw : xi0', xb: 'chR ? xi1 : xi0 + lw'}, geo: ['xa', 'xb', 'lh', 'sb', 'zf - 0.01', 'zc', 0.02, 'x', 2]},
       {id: 'encosto', name: 'Encosto', role: 'estrutura', slot: 'tecido', shape: 'rbox', geo: ['xi0', 'xi1', 'lh', 'H - 0.12', 'zb', 'zb + 0.14', 0.03, 'x', 3]},
@@ -66,14 +66,14 @@
         geo: ['xa', 'xa + aw', 'lh', 'ah', 'zb', 'zfr', "braco == 'largo' ? 0.06 : 0.04", 'z', 4]},
       {id: 'assento', name: 'Almofada de assento', role: 'almofada', slot: 'almofadas', repeat: 'nL', shape: 'rbox',
         vars: {xa: 'xi0 + i * lw + 0.004', xb: 'xi0 + (i + 1) * lw - 0.004', ext: '(chR && i == nL - 1) || (chL && i == 0)'},
-        geo: ['xa', 'xb', 'sb', 'hs', 'zb + 0.14', 'ext ? zc - 0.005 : zf - 0.005', 0.045, 'x', 5]},
+        geo: ['xa', 'xb', 'sb', 'hs', 'zb + 0.14', 'ext ? zc : zf', 0.045, 'x', 5]},
       /* almofadas de encosto inclinadas: perfil extrudido em X (z,y) */
       {id: 'costas', name: 'Almofada de encosto', role: 'almofada', slot: 'almofadas', repeat: 'nL', shape: 'ext',
-        vars: {xa: 'xi0 + i * lw + 0.006', xb: 'xi0 + (i + 1) * lw - 0.006', z0: 'zb + 0.13', t: 0.2},
-        geo: ['x', pillow('z0', 'hs - 0.01', 0.19, 'H - hs - 0.03', -0.07, 0.05, 4), 'xa', 'xb']},
-      {id: 'deco', name: 'Almofada decorativa', role: 'decor', slot: 'deco', repeat: 'almof', shape: 'ext',
+        vars: {xa: 'xi0 + i * lw + 0.006', xb: 'xi0 + (i + 1) * lw - 0.006', z0: 'zb + 0.21', t: 0.2},  // inclinada: em cima encosta à estrutura do encosto
+        geo: ['x', pillow('z0', 'hs', 0.19, 'H - hs', -0.07, 0.05, 4), 'xa', 'xb']},
+      {id: 'deco', name: 'Almofada decorativa', role: 'decor', slot: 'deco', repeat: 'min(almof, max(0, floor((xi1 - xi0 - 0.06) / 0.40)))', shape: 'ext',
         vars: {side: 'i % 2', k: 'floor(i / 2)', xa: 'side == 0 ? xi0 + 0.05 + k * 0.40 : xi1 - 0.43 - k * 0.40', z0: 'zb + 0.40', y0: 'hs + 0.005'},
-        geo: ['x', pillow('z0', 'y0', 0.13, 0.38, -0.10, 0.045, 3), 'xa', 'xa + 0.38']},
+        geo: ['x', pillow('z0', 'y0', 0.13, 'min(0.38, H - hs - 0.07)', -0.10, 0.045, 3), 'xa', 'xa + 0.38']},
       /* pés: lista de pontos calculada a partir da forma */
       {id: 'pe', name: 'Pé', role: 'pe', slot: 'pes', hide: "pes == 'sem'",
         vars: {pts: "chaise == 'sem' ? [[-W/2 + 0.06, zb + 0.08], [W/2 - 0.06, zb + 0.08], [-W/2 + 0.06, zf - 0.06], [W/2 - 0.06, zf - 0.06]] : chR ? [[-W/2 + 0.06, zb + 0.08], [W/2 - 0.06, zb + 0.08], [-W/2 + 0.06, zf - 0.06], [W/2 - 0.06, zc - 0.06], [xi1 - lw + 0.06, zc - 0.06]] : [[-W/2 + 0.06, zb + 0.08], [W/2 - 0.06, zb + 0.08], [W/2 - 0.06, zf - 0.06], [-W/2 + 0.06, zc - 0.06], [xi0 + lw - 0.06, zc - 0.06]]"},

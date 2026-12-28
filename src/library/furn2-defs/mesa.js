@@ -28,7 +28,9 @@
       {name: 'Cavalete', sub: '2,20 × 1,00', params: {W: 2.2, D: 1.0, forma: 'retangular', pes: 'cavalete', et: 0.045, rc: 0.005}}
     ],
     constraints: [
-      {if: "forma == 'redonda' && abs(W - D) > 0.001", msg: 'Mesa redonda: largura igual ao comprimento', fix: {D: 'W'}},
+      {if: "forma == 'redonda' && (abs(W - D) > 0.001 || W > 1.4)", msg: 'Mesa redonda: diâmetro igual nos dois sentidos (até 1,40 m)', fix: {W: 'min(W, 1.4)', D: 'min(W, 1.4)'}},
+      {if: "pes == 'cavalete' && rec > W/2 - 0.16", msg: 'Cavaletes demasiado recuados: aproximei-os das pontas', fix: {rec: 'max(0.02, W/2 - 0.16)'}},
+      {if: 'rec > min(W, D)/2 - sp - 0.03', msg: 'Pés recuados demais para esta largura: aproximei-os dos cantos', fix: {rec: 'max(0.02, min(W, D)/2 - sp - 0.03)'}},
       {if: "forma == 'redonda' && (pes == 'cavalete')", msg: 'Cavalete não serve numa mesa redonda: pé central', fix: {pes: "'central'"}}
     ],
     vars: {yt: 'H - et', R: 'W / 2', lx: 'W/2 - rec - sp/2', lz: 'D/2 - rec - sp/2', sh: 0.08},
@@ -41,21 +43,21 @@
       {id: 'tampo', name: 'Tampo', role: 'tampo', slot: 'tampo', hide: "forma == 'redonda'", shape: 'rbox', grain: 'x',
         geo: ['-W/2', 'W/2', 'yt', 'H', '-D/2', 'D/2', "forma == 'corrida' ? D/2 : rc", 'y', "forma == 'corrida' ? 14 : 6"]},
       {id: 'tampoR', name: 'Tampo', role: 'tampo', slot: 'tampo', hide: "forma != 'redonda'", shape: 'cyl', grain: 'x', geo: ['y', 0, 0, 'R', 'yt', 'H', 64]},
-      {id: 'saia', name: 'Aro', role: 'estrutura', slot: 'aro', hide: "!saia || forma == 'redonda' || pes == 'central'", repeat: 4, shape: 'box',
-        vars: {ax: 'lx - sp/2', az: 'lz - sp/2', lado: 'i >= 2', s: 'i % 2 == 0 ? -1 : 1'},
-        geo: ['lado ? s * ax - 0.01 : -ax', 'lado ? s * ax + 0.01 : ax', 'yt - sh', 'yt', 'lado ? -az : s * az - 0.01', 'lado ? az : s * az + 0.01']},
-      {id: 'pe', name: 'Pé', role: 'pe', slot: 'pes', repeat: 4, hide: "pes != 'retos' || forma == 'redonda'", shape: 'box',
-        vars: {px: 'i % 2 == 0 ? -lx : lx', pz: 'i < 2 ? -lz : lz'}, geo: ['px - sp/2', 'px + sp/2', 0, 'yt', 'pz - sp/2', 'pz + sp/2']},
+      {id: 'saia', name: 'Aro', role: 'estrutura', slot: 'aro', hide: "!saia || forma == 'redonda' || pes == 'central' || pes == 'cavalete'", repeat: 4, shape: 'box',
+        vars: {ax: 'lx - sp/2 - 0.01', az: 'lz - sp/2 - 0.01', lado: 'i >= 2', s: 'i % 2 == 0 ? -1 : 1'},
+        geo: ['lado ? s * ax - 0.01 : -ax - 0.01', 'lado ? s * ax + 0.01 : ax + 0.01', 'yt - sh', 'yt', 'lado ? -az + 0.01 : s * az - 0.01', 'lado ? az - 0.01 : s * az + 0.01']},
+      {id: 'pe', name: 'Pé', role: 'pe', slot: 'pes', repeat: 4, hide: "pes != 'retos'", shape: 'box',
+        vars: {px: "forma == 'redonda' ? R * 0.55 * (i % 2 == 0 ? -1 : 1) : (i % 2 == 0 ? -lx : lx)", pz: "forma == 'redonda' ? R * 0.55 * (i < 2 ? -1 : 1) : (i < 2 ? -lz : lz)"}, geo: ['px - sp/2', 'px + sp/2', 0, 'yt', 'pz - sp/2', 'pz + sp/2']},
       {id: 'peC', name: 'Pé', role: 'pe', slot: 'pes', repeat: 4, hide: "pes != 'conicos'", shape: 'cyl',
         vars: {px: "forma == 'redonda' ? R * 0.55 * (i % 2 == 0 ? -1 : 1) : (i % 2 == 0 ? -lx : lx)", pz: "forma == 'redonda' ? R * 0.55 * (i < 2 ? -1 : 1) : (i < 2 ? -lz : lz)"},
         geo: ['y', 'px', 'pz', 'sp * 0.32', 0, 'yt', 16, 1.6]},
       {id: 'cav', name: 'Cavalete', role: 'pe', slot: 'pes', repeat: 2, hide: "pes != 'cavalete'", vars: {cx: '(i == 0 ? -1 : 1) * (W/2 - rec - 0.05)', cd: 'D/2 - 0.06'},
         parts: [
-          {id: 'montante', name: 'Montante', role: 'pe', slot: 'pes', repeat: 2, shape: 'box', geo: ['cx - 0.02', 'cx + 0.02', 0, 'yt', '(i == 0 ? -cd : cd - 0.04)', '(i == 0 ? -cd + 0.04 : cd)']},
+          {id: 'montante', name: 'Montante', role: 'pe', slot: 'pes', repeat: 2, shape: 'box', geo: ['cx - 0.02', 'cx + 0.02', 0.04, 'yt - 0.04', '(i == 0 ? -cd : cd - 0.04)', '(i == 0 ? -cd + 0.04 : cd)']},
           {id: 'topoC', name: 'Travessa', role: 'pe', slot: 'pes', shape: 'box', geo: ['cx - 0.02', 'cx + 0.02', 'yt - 0.04', 'yt', '-cd', 'cd']},
           {id: 'peCav', name: 'Sapata', role: 'pe', slot: 'pes', shape: 'box', geo: ['cx - 0.02', 'cx + 0.02', 0, 0.04, '-cd', 'cd']}
         ]},
-      {id: 'trav', name: 'Travessa longitudinal', role: 'pe', slot: 'pes', hide: "pes != 'cavalete'", shape: 'box', geo: ['-(W/2 - rec - 0.05)', 'W/2 - rec - 0.05', 'yt - 0.04', 'yt', '-0.015', '0.015']},
+      {id: 'trav', name: 'Travessa longitudinal', role: 'pe', slot: 'pes', hide: "pes != 'cavalete'", shape: 'box', geo: ['-(W/2 - rec - 0.05) + 0.02', 'W/2 - rec - 0.05 - 0.02', 'yt - 0.04', 'yt', '-0.015', '0.015']},
       {id: 'central', name: 'Pé central', role: 'pe', slot: 'pes', hide: "pes != 'central'", shape: 'rev',
         geo: [0, 0, [[0.22, 0], [0.22, 0.015], [0.18, 0.03], ['sp * 0.9', 0.06], ['sp * 0.7', 'yt - 0.06'], [0.12, 'yt - 0.01'], [0.12, 'yt']], 40]}
     ]
