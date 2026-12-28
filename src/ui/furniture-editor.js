@@ -148,7 +148,7 @@
     if (!S || !S.res) return;
     const [mn, mx] = S.res.dims.box, size = new THREE.Vector3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
     // zona útil do palco: sem a barra de cima + fichas (~110 px) e sem as cotas/dica de baixo (~56 px)
-    const he = Math.max(120, G.h - (tabletLay() ? 130 : 170)), we = Math.max(120, G.w - 64);
+    const he = Math.max(120, G.h - (tabletLay() ? 140 : 196)), we = Math.max(120, G.w - 64);
     const rad = Math.max(0.25, size.length() / 2), vf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * he / G.h), hf = 2 * Math.atan(Math.tan(G.cam.fov * Math.PI / 360) * we / G.h);
     const fit = rad / Math.sin(Math.min(vf, hf) / 2) * 0.92;
     if (reset || !S.view) S.view = {yaw: 28, pitch: 16, dist: fit, tx: (mn[0] + mx[0]) / 2, ty: (mn[1] + mx[1]) / 2, tz: (mn[2] + mx[2]) / 2, fit};
@@ -159,7 +159,7 @@
     G.cam.position.set(c.x + v.dist * Math.sin(y) * Math.cos(p), c.y + v.dist * Math.sin(p), c.z + v.dist * Math.cos(y) * Math.cos(p));
     G.cam.lookAt(c);
     // a barra de cima tapa ~70 px: desloca a imagem um pouco para baixo
-    const off = tabletLay() ? 30 : 27;   // centro da zona útil um pouco abaixo do centro do palco
+    const off = tabletLay() ? 26 : 20;   // centro da zona útil um pouco abaixo do centro do palco
     G.cam.setViewOffset(G.w, G.h, 0, -off, G.w, G.h); G.cam.updateProjectionMatrix();
   }
   function draw() {
