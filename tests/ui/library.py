@@ -36,7 +36,7 @@ async def main():
         chips = await pg.evaluate("document.querySelectorAll('#libCats .lb-chip').length")
         await pg.wait_for_timeout(500)
         imgs = await pg.evaluate("[...document.querySelectorAll('#libGrid .lb-card img')].slice(0,4).filter(i=>i.complete&&i.naturalWidth>0).length")
-        rec('L1', '61 peças' in t and n == 61 and chips == 15 and imgs == 4, f'{t!r}; {n} cartões, {chips} chips, miniaturas visíveis carregadas {imgs}/4')
+        rec('L1', '61 peças' in t and n == 61 and chips == 16 and imgs == 4, f'{t!r}; {n} cartões, {chips} chips, miniaturas visíveis carregadas {imgs}/4')  # 0.4.3: +1 chip «Os meus móveis»
         await shot('biblioteca-claro.png')
 
         # pesquisa sem acentos e com sinónimos (pela API e pela interface)
