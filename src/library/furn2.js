@@ -167,6 +167,37 @@
     }
     return this;
   };
+  /* (F3 corridas) placa com recortes retangulares (bancada com cuba e placa): [x0,x1]×[y0,y1]×[z0,z1] menos
+     os furos [[hx0,hx1,hz0,hz1],…] atravessados em Y. Faces de cima/baixo com furos (f.h) e paredes dos furos. */
+  G.prototype.slab = function (x0, x1, y0, y1, z0, z1, holes) {
+    if (x1 < x0) [x0, x1] = [x1, x0];
+    if (z1 < z0) [z0, z1] = [z1, z0];
+    if (x1 - x0 < EPS || z1 - z0 < EPS || y1 - y0 < EPS) return this;
+    const H = (holes || []).map(h => [Math.max(x0 + 1e-3, Math.min(h[0], h[1])), Math.min(x1 - 1e-3, Math.max(h[0], h[1])), Math.max(z0 + 1e-3, Math.min(h[2], h[3])), Math.min(z1 - 1e-3, Math.max(h[2], h[3]))])
+      .filter(h => h[1] - h[0] > EPS && h[3] - h[2] > EPS);
+    if (!H.length) return this.box(x0, x1, y0, y1, z0, z1);
+    const b = this.v.length, V = [], ring = (a0, a1, c0, c1, y) => [[a0, y, c0], [a1, y, c0], [a1, y, c1], [a0, y, c1]];
+    const loops = [ring(x0, x1, z0, z1, y0), ring(x0, x1, z0, z1, y1)].concat(...H.map(h => [ring(h[0], h[1], h[2], h[3], y0), ring(h[0], h[1], h[2], h[3], y1)]));
+    loops.forEach(L => L.forEach(p => V.push(p.map(c => (Math.abs(c) < 1e-14 ? 0 : c) + 0))));
+    for (const p of V) this.v.push(p);
+    const idx = k => [0, 1, 2, 3].map(j => b + k * 4 + j);
+    const nrm = L => newell(L.map(i => this.v[i]));
+    const orient = (L, want) => { const n = nrm(L); return n[0] * want[0] + n[1] * want[1] + n[2] * want[2] < 0 ? L.slice().reverse() : L; };
+    const face = (o, h) => this.f.push(Object.assign({o, h: h || []}, this.tag));
+    // cima (+Y) e baixo (−Y) com os furos em sentido contrário
+    face(orient(idx(1), [0, 1, 0]), H.map((_, k) => orient(idx(3 + 2 * k), [0, -1, 0])));
+    face(orient(idx(0), [0, -1, 0]), H.map((_, k) => orient(idx(2 + 2 * k), [0, 1, 0])));
+    const sides = (lo, hi, inward, cx, cz) => {
+      for (let j = 0; j < 4; j++) {
+        const q = [lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], P = q.map(i => this.v[i]);
+        const mx = (P[0][0] + P[1][0]) / 2 - cx, mz = (P[0][2] + P[1][2]) / 2 - cz;
+        face(orient(q, inward ? [-mx, 0, -mz] : [mx, 0, mz]));
+      }
+    };
+    sides(idx(0), idx(1), false, (x0 + x1) / 2, (z0 + z1) / 2);
+    H.forEach((h, k) => sides(idx(2 + 2 * k), idx(3 + 2 * k), true, (h[0] + h[1]) / 2, (h[2] + h[3]) / 2));
+    return this;
+  };
   G.prototype.out = function () {
     const e = [], seen = new Set();
     for (const f of this.f) { const L = f.o; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], k = a < b ? a + '_' + b : b + '_' + a; if (!seen.has(k)) { seen.add(k); e.push([a, b]); } } }
@@ -280,6 +311,8 @@
         const ax = a[0], sh = ax === 'y' ? [ox, oz, oy] : ax === 'x' ? [oz, oy, ox] : [ox, oy, oz];
         return g.prism(ax, a[1].map(p => [p[0] + sh[0], p[1] + sh[1]]), a[2] + sh[2], a[3] + sh[2]);
       }
+      // slab: [x0, x1, y0, y1, z0, z1, [[hx0, hx1, hz0, hz1], …]] (F3: bancada com recortes)
+      case 'slab': return g.slab(a[0] + ox, a[1] + ox, a[2] + oy, a[3] + oy, a[4] + oz, a[5] + oz, (a[6] || []).map(h => [h[0] + ox, h[1] + ox, h[2] + oz, h[3] + oz]));
       // rev: [cx, cz, [[r,y],...], segmentos]
       case 'rev': return g.revolve(a[0] + ox, a[1] + oz, a[2].map(p => [p[0], p[1] + oy]), a[3] || 20);
       default: throw new Error('Forma desconhecida: ' + kind);
