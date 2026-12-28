@@ -34,6 +34,7 @@ svg.pj-i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-w
 .pj-chip:active{transform:scale(.96)}
 .pj-chip.on{background:var(--e-ink);border-color:var(--e-ink);color:var(--e-paper)}
 .pj-chip .n{font-family:var(--e-mono);font-size:13px;opacity:.7}
+@media (max-width:440px){.pj-chips{gap:6px}.pj-chip{padding:0 12px;gap:6px;font-size:14px}.pj-chip svg.pj-i{width:17px;height:17px}}
 .pj-sec{display:flex;align-items:center;gap:8px;margin:6px 0 12px;min-height:44px}
 .pj-sec h2{font-size:16px;font-weight:700;margin:0;margin-right:auto;letter-spacing:-.01em}
 .pj-sort{display:inline-flex;align-items:center;gap:6px;height:44px;padding:0 12px;border-radius:12px;color:var(--e-ink-2);font-size:14px;font-weight:600}

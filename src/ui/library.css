@@ -85,7 +85,7 @@
 #libSheet .lb-sec{display:flex;align-items:center;justify-content:space-between;min-height:30px;margin:14px 4px 8px}
 #libSheet .lb-sec>span{font:700 12px var(--lb-ui);letter-spacing:.09em;text-transform:uppercase;color:var(--lb-ink-3);display:flex;align-items:baseline;gap:8px}
 #libSheet .lb-sec em{font:600 11px var(--lb-mono);font-style:normal;color:var(--lb-ink-4);letter-spacing:0}
-#libSheet .lb-link{flex:none;white-space:nowrap;align-items:center;border:0;background:none;color:var(--lb-acc-2);font:600 14px var(--lb-ui);display:flex;align-items:center;gap:2px;padding:6px 0 6px 10px;cursor:pointer}
+#libSheet .lb-link{flex:none;white-space:nowrap;align-items:center;border:0;background:none;color:var(--lb-acc-2);font:600 14px var(--lb-ui);display:flex;align-items:center;gap:2px;padding:6px 0 6px 10px;cursor:pointer;flex-direction:row;border-radius:10px;box-shadow:none;min-height:0;width:auto}
 #libSheet .lb-link .lb-i{width:16px;height:16px;stroke-width:2}
 :root:not([data-theme=dark]) .lb-link{color:var(--lb-acc)}
 

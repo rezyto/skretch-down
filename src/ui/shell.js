@@ -268,7 +268,7 @@ function menuState() {
   const area = c && c.stats && c.stats.area > 0.05 ? ' · ' + String(c.stats.area).replace('.', ',') + ' m²' : '';
   const sub = $('mHeadSub'); if (sub) sub.textContent = !pj ? 'Guardado neste aparelho' : c ? 'Guardado ' + relTime(c.modified) + area : 'Desenha para criar o projeto';
 }
-$('menu').addEventListener('click', menuState);
+new MutationObserver(() => { if ($('menuSheet').classList.contains('show')) menuState(); }).observe($('menuSheet'), {attributes: true, attributeFilter: ['class']});
 /* ================================================================ snackbar (substitui o toast) */
 const snack = $('snack'), snackTx = $('snackTx'), snackAct = $('snackAct');
 let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0;
@@ -316,7 +316,7 @@ function actions() {
     {t: 'Vista 3D', s: 'Perspetiva', ic: 'cube', k: 'perspetiva 3d iso', run: () => A.setView('iso')},
     {t: 'Vista de frente', s: 'Alçado', ic: 'front', k: 'frente alcado fachada', run: () => A.setView('front')},
     {t: 'Vista de lado', s: 'Alçado lateral', ic: 'side', k: 'lado direito alcado', run: () => A.setView('right')},
-    {t: 'Os meus projetos', s: 'Galeria', ic: 'folder', k: 'projetos galeria abrir guardar casas', run: openProjects},
+    {t: 'Os teus projetos', s: 'Galeria', ic: 'folder', k: 'meus projetos galeria abrir guardar casas', run: openProjects},
     {t: 'Novo projeto', s: 'Vazio ou a partir de uma planta', ic: 'plus', k: 'novo projeto limpar comecar planta modelo t1 t2 moradia estudio', run: PJ('newProject')},
     {t: 'Importar ficheiro', s: '.skretch ou cópia antiga (.json)', ic: 'import', k: 'importar abrir ficheiro carregar json skretch', run: PJ('pickFile')},
     {t: 'Exportar imagem', s: 'PNG da vista atual', ic: 'share', k: 'exportar imagem png foto partilhar captura', run: PJ('exportAs', 'png')},
@@ -384,7 +384,7 @@ function renderFind() {
     const r = recent();
     if (r.length) { html += '<div class="fsec">Recentes</div><div class="recent">' + r.map(x => '<button type="button" data-q="' + esc(x) + '">' + ico('history') + esc(x) + '</button>').join('') + '</div>'; }
     sec('Ferramentas', ['wall', 'rect', 'push', 'tape', 'library', 'floor'].map(t => ({t: NAMES[t], s: TOOL_SUB[t], ic: TOOL_ICO[t], run: () => A.setTool(t)})));
-    sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os meus projetos', 'Definições'].includes(a.t)));
+    sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os teus projetos', 'Definições'].includes(a.t)));
   } else {
     sec('Objetos', objectHits(q));
     const tools = Object.keys(NAMES).filter(t => t !== 'place').map(t => ({t: NAMES[t], s: TOOL_SUB[t] + ' · ferramenta', ic: TOOL_ICO[t], run: () => A.setTool(t), sc: score(q, NAMES[t], SYN[t])}));
