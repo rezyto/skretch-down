@@ -79,6 +79,8 @@
     if (o.params) def.params = clone(o.params);
     if (o.gen) def.gen = o.gen;
     if (o.cut) def.cut = clone(o.cut);
+    // mobília v2: modelo, versão, ranhuras de material, peças alteradas e mapa face → peça
+    for (const k of ['v', 'tpl', 'slots', 'ov', 'parts', 'mats']) if (o[k] != null) def[k] = clone(o[k]);
     m.defs[id] = def;
     return id;
   }
