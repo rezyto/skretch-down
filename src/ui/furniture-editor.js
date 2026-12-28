@@ -1177,7 +1177,7 @@
     }
     A.lastOp = null; A.commit(base); A.rebuild();
     if (window.SkretchFeatures && window.SkretchFeatures.select) window.SkretchFeatures.select(it.id);
-    return (S.name || 'Móvel') + ' atualizado' + (all ? ' (todos os iguais)' : '') + (extra ? ' · e mais ' + extra + (extra === 1 ? ' móvel' : ' móveis') : '');
+    return 'Alterações aplicadas a «' + (S.name || 'Móvel') + '»' + (all ? ' e aos iguais' : '') + (extra ? ' · e mais ' + extra + (extra === 1 ? ' móvel' : ' móveis') : '');
   }
 
   /* ---- diálogo ---- */
@@ -1237,6 +1237,14 @@
     _debug: {get G() { return G; }, payload: () => (S ? payload() : null), select: gid => selectGroup(gid), setParam: (k, v) => { push(); setParam(k, v); }, setSlot: (k, s) => { push(); setSlot(k, s); }, editDim}
   };
   window.FurnitureEditor = api;
+  // «Editar móvel» no menu «Mais» da barra do objeto (features.js mostra-o só nos móveis)
+  (function menuItem() {
+    const more = document.getElementById('instMore'); if (!more || document.getElementById('instFurn')) return;
+    const b = document.createElement('button'); b.className = 'mi'; b.id = 'instFurn'; b.setAttribute('role', 'menuitem'); b.style.display = 'none';
+    b.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-objects"/></svg><span>Editar móvel (peças e materiais)</span>';
+    b.onclick = () => { const ids = window.SkretchFeatures && window.SkretchFeatures.selected(); if (ids && ids.length === 1) { document.getElementById('instBar').classList.remove('more'); api.open({instId: ids[0]}); } };
+    more.prepend(b);
+  })();
   // texturas geradas fora do fotograma → redesenhar a casa; móveis v2 já abertos passam a ter materiais
   if (FMF()) FMF().onReady = () => { if (A.req) A.req(); };
   try { if (A.model && Object.values(A.model.defs || {}).some(d => d && d.v === 2)) A.rebuild(); } catch (e) {}

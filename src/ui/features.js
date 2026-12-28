@@ -361,8 +361,9 @@ function selBar() {
   th.style.backgroundImage = url ? 'url("' + url + '")' : ''; th.innerHTML = url ? '' : '<svg class="i" aria-hidden="true"><use href="#i-objects"/></svg>';
   const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
   $('instColor').style.display = one && cp ? '' : 'none';
-  // v043 mobília v2: nos móveis o botão chama-se «Editar móvel» (abre o editor de ecrã inteiro)
-  { const fe = one && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id), sp = $('instEdit').querySelector('span'); if (sp) sp.textContent = fe ? 'Editar móvel' : 'Medidas'; }
+  // v043 mobília v2: móveis v2 → o botão «Medidas» passa a «Editar móvel»; v1 com modelo v2 → «Editar móvel» no menu Mais e na tabela
+  const feOk = one && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id), feV2 = feOk && def && def.v === 2;
+  { const sp = $('instEdit').querySelector('span'); if (sp) sp.textContent = feV2 ? 'Editar móvel' : 'Medidas'; const mi = $('instFurn'); if (mi) mi.style.display = feOk ? '' : 'none'; }
   const P = $('instProps'); P.innerHTML = '';
   if (one) {
     const row = (k, cells) => { const r = el('div', 'prow'); r.append(el('div', 'k', k)); const v = el('div', 'v'); cells.forEach(c => v.append(c)); r.append(v); P.append(r); };
@@ -372,6 +373,11 @@ function selBar() {
     const rb = el('button', 'pbtn'); rb.type = 'button'; rb.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-rotate"/></svg>+90°'; rb.setAttribute('aria-label', 'Rodar 90°'); rb.onclick = () => $('instRot').click();
     const ang = el('div', 'c3 one'); ang.append(el('span', '', instAngle(it) + '°'));
     row('Rotação', [ang, rb]);
+    if (feOk) {  // v043: entrada para o editor de móveis (peças, materiais, variantes)
+      const eb = el('button', 'pbtn wide fe-open-row'); eb.type = 'button'; eb.id = 'instFurnRow';
+      eb.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-objects"/></svg><span>Editar móvel</span><span class="chev">›</span>';
+      eb.onclick = () => window.FurnitureEditor.open({instId: it.id}); row('Móvel', [eb]);
+    }
     if (cp) {
       const col = (def.params && def.params[cp.key]) || cp.default || '#999999';
       const mb = el('button', 'pbtn wide'); mb.type = 'button'; const sw = el('i', 'sw'); sw.style.background = col;
@@ -452,8 +458,8 @@ $('instDel').onclick = () => withSel(it => { closeHole(it); if (K.removeInst) K.
 $('instEdit').onclick = () => {
   const ids = [...selInst].filter(id => instById(id)); if (ids.length !== 1) return;
   const it = instById(ids[0]), def = A.model.defs[it.def], item = def && L() && L().items.find(i => i.id === def.gen);
-  // v043 mobília v2: móveis abrem no editor de ecrã inteiro (janelas, portas e rodapés ficam com o editor antigo)
-  if (window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { window.FurnitureEditor.open({instId: it.id}); return; }
+  // v043 mobília v2: móveis v2 abrem no editor de ecrã inteiro (os v1 mantêm as «Medidas» rápidas; o editor está em «Editar móvel»)
+  if (window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id) && (def.v === 2 || !item)) { window.FurnitureEditor.open({instId: it.id}); return; }
   if (!item) { A.toast('Este objeto não tem medidas editáveis'); return; }
   openItem(item, def.params || {}, it.id);
 };
