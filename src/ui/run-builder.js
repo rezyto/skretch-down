@@ -215,34 +215,52 @@
     const sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
     const f = new THREE.Mesh(new THREE.BoxGeometry(sz.x, sz.y, sz.z), new THREE.MeshBasicMaterial({color: ACC, transparent: true, opacity: 0.09, depthWrite: false})); f.position.copy(c); f.renderOrder = 8; g.add(f);
   }
-  /* corte da casa (como nos planeadores): esconde as paredes entre a câmara e a corrida, o chão fica todo */
-  const clipA = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), clipB = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.02);
-  let clipMats = [];
+  /* corte da casa (como nos planeadores): as paredes sem móveis e tudo o que fica à frente das corridas deixam de se
+     desenhar (acima do chão); as paredes com corridas ficam. Feito no shader (descarta fragmentos) com uniformes
+     partilhados, para funcionar com «e»/«ou» que os planos de corte do three não fazem. */
+  const CU = {rbOn: {value: 0}, rbO: {value: new THREE.Vector3()}, rbU: {value: new THREE.Vector3(1, 0, 0)}, rbN: {value: new THREE.Vector3(0, 0, 1)},
+    rbY: {value: 0.02}, rbW1: {value: 1e9}, rbU0: {value: -1e9}, rbU1: {value: 1e9}};
+  const patched = new WeakSet(), secMats = [];
+  function patch(m) {
+    if (patched.has(m)) return; patched.add(m);
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev(sh, r);
+      Object.assign(sh.uniforms, CU);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRbW;').replace('#include <project_vertex>', '#include <project_vertex>\nvRbW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRbW;\nuniform float rbOn, rbY, rbW1, rbU0, rbU1;\nuniform vec3 rbO, rbU, rbN;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (rbOn > 0.5) { vec3 q = vRbW - rbO; float uu = dot(q, rbU), ww = dot(q, rbN); if (q.y > rbY && (ww > rbW1 || uu < rbU0 || uu > rbU1)) discard; }');
+    };
+    const ck = m.customProgramCacheKey; m.customProgramCacheKey = () => (ck ? ck.call(m) : '') + '|rbcut';
+    m.needsUpdate = true;
+  }
   function setClip(on) {
-    clipMats.forEach(m => { m.clippingPlanes = null; m.clipIntersection = false; if (m.userData.rbCol != null) { m.color.setHex(m.userData.rbCol); delete m.userData.rbCol; } m.needsUpdate = true; }); clipMats = [];
+    secMats.forEach(m => { if (m.userData.rbCol != null) { m.color.setHex(m.userData.rbCol); delete m.userData.rbCol; } }); secMats.length = 0;
+    CU.rbOn.value = 0;
     if (!on || !S || !S.built || !S.built.length) { A.req(); return; }
     const main = S.built.find(b => b.run.role === 'main' || b.run.role === 'livre') || S.built[0];
-    const T = main.T, n = new THREE.Vector3(T[8], 0, T[10]).normalize(), D = main.run.role === 'livre' ? 0 : (S.type === 'estante' ? (S.spec.opts.D || 0.35) : 0.6) / 2;
-    const p0 = new THREE.Vector3(T[12], T[13], T[14]).addScaledVector(n, -D), d0 = n.dot(p0);
-    // até onde chegam as corridas (a partir da parede principal)
-    let ext = 0.7;
-    S.built.forEach(b => { const M = new THREE.Matrix4().fromArray(b.T), [mn, mx] = b.res.dims.box; for (let i = 0; i < 8; i++) { const q = new THREE.Vector3(i & 1 ? mx[0] : mn[0], 0, i & 4 ? mx[2] : mn[2]).applyMatrix4(M); ext = Math.max(ext, n.dot(q) - d0); } });
-    // a parede da frente (a mais próxima virada para nós, para lá das corridas)
-    let opp = Infinity;
-    if (main.run.role !== 'livre') R.walls(A.model).forEach(w => { if (w.n[0] * n.x + w.n[2] * n.z > -0.99) return; const dd = w.anchor.p0[0] * n.x + w.anchor.p0[2] * n.z - d0; if (dd > ext - 0.05 && dd < opp) opp = dd; });
-    const keep = Math.max(ext - 0.004, Math.min(ext + 1.2, opp - 0.02));
-    clipA.normal.copy(n).negate(); clipA.constant = d0 + keep; clipB.constant = p0.y + 0.02;
-    const skip = new Set([prevGroup]);
-    A.scene.children.forEach(o => {
-      if (skip.has(o) || o.isGroup || !o.material) return;
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach(m => { if (clipMats.includes(m)) return; m.clippingPlanes = [clipA, clipB]; m.clipIntersection = true; m.needsUpdate = true; clipMats.push(m);
+    const T = main.T, n = new THREE.Vector3(T[8], 0, T[10]).normalize(), u = new THREE.Vector3(n.z, 0, -n.x);
+    const D = main.run.role === 'livre' ? 0 : (S.type === 'estante' ? (S.spec.opts.D || 0.35) : 0.6) / 2;
+    const o = new THREE.Vector3(T[12], T[13], T[14]).addScaledVector(n, -D);
+    let u0 = Infinity, u1 = -Infinity, w1 = 0.6;
+    S.built.forEach(b => { const M = new THREE.Matrix4().fromArray(b.T), [mn, mx] = b.res.dims.box; for (let i = 0; i < 8; i++) { const q = new THREE.Vector3(i & 1 ? mx[0] : mn[0], 0, i & 4 ? mx[2] : mn[2]).applyMatrix4(M).sub(o); u0 = Math.min(u0, q.dot(u)); u1 = Math.max(u1, q.dot(u)); w1 = Math.max(w1, q.dot(n)); } });
+    const roles = S.spec.runs.map(r => r.role), multi = roles.includes('left') || roles.includes('right');
+    CU.rbO.value.copy(o); CU.rbU.value.copy(u); CU.rbN.value.copy(n); CU.rbY.value = o.y + 0.02;
+    CU.rbW1.value = multi ? w1 - 0.01 : w1 + 0.45;
+    CU.rbU0.value = multi && !roles.includes('left') ? u0 + 0.012 : -1e9;
+    CU.rbU1.value = multi && !roles.includes('right') ? u1 - 0.012 : 1e9;
+    CU.rbOn.value = main.run.role === 'livre' ? 0 : 1;
+    const visit = o2 => {
+      if (o2 === prevGroup || o2.type === 'GridHelper' || o2.userData.own) return;
+      if (o2.material) (Array.isArray(o2.material) ? o2.material : [o2.material]).forEach(m => {
+        patch(m);
         // o interior das paredes cortadas vê-se como corte de arquitetura (escuro), não como face azulada
-        if (m.side === THREE.BackSide && m.color) { m.userData.rbCol = m.color.getHex(); m.color.setHex(document.documentElement.dataset.theme === 'dark' ? 0x2a2c30 : 0x4a4d53); } });
-    });
-    // objetos (instâncias) também: os da casa ficam cortados como as paredes
-    A.scene.children.forEach(o => { if (!o.isGroup || skip.has(o)) return; o.children.forEach(c => { if (!c.material || c.userData.own) return; const ms = Array.isArray(c.material) ? c.material : [c.material]; ms.forEach(m => { if (clipMats.includes(m)) return; m.clippingPlanes = [clipA, clipB]; m.clipIntersection = true; m.needsUpdate = true; clipMats.push(m); }); }); });
-    A.renderer.localClippingEnabled = true; A.req();
+        if (m.side === THREE.BackSide && m.color && m.userData.rbCol == null) { m.userData.rbCol = m.color.getHex(); m.color.setHex(document.documentElement.dataset.theme === 'dark' ? 0x2a2c30 : 0x4a4d53); secMats.push(m); }
+      });
+      if (o2.isGroup) o2.children.forEach(visit);
+    };
+    A.scene.children.forEach(visit);
+    A.req();
   }
   function hideEditedInsts(on) {
     if (!S || !S.instIds) return;
@@ -275,11 +293,19 @@
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
     const r = freeRect(), W = r.st.width, H = r.st.height, fw = (r.x1 - r.x0) / W, fh = (r.y1 - r.y0) / H;
     const cam = A.camera, vf = cam.fov * Math.PI / 180, hfE = 2 * Math.atan(Math.tan(vf / 2) * cam.aspect * fw), vfE = 2 * Math.atan(Math.tan(vf / 2) * fh);
-    const yaw = (S.spec.runs.length > 1 ? 32 : 11) * Math.PI / 180, pitch = (S.spec.runs.some(x => x.role === 'ilha') ? 30 : S.spec.runs.length > 1 ? 24 : 10) * Math.PI / 180;
-    const dir = n.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw); dir.y = Math.tan(pitch); dir.normalize();
-    // distância para caber largura e altura (com margem)
-    const halfW = Math.max(sz.x, sz.z) / 2 * (S.spec.runs.length > 1 ? 0.95 : 1.0) + 0.12, halfH = sz.y / 2 + 0.1;
-    const dist = Math.max(halfW / Math.tan(hfE / 2), halfH / Math.tan(vfE / 2)) * 1.06 + Math.min(sz.x, sz.z) * 0.35;
+    const roles = S.spec.runs.map(x => x.role), hasL = roles.includes('left'), hasR = roles.includes('right');
+    const yawD = hasL && hasR ? 0 : hasR ? -34 : hasL ? 34 : -11, pitchD = roles.includes('ilha') ? 30 : hasL && hasR ? 38 : hasL || hasR ? 26 : 10;
+    const yaw = yawD * Math.PI / 180, pitch = pitchD * Math.PI / 180;
+    const dir = n.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); dir.y = Math.tan(pitch); dir.normalize();
+    // distância exata para caberem os 8 cantos (com margem) na área livre
+    const up0 = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3().crossVectors(up0, dir).normalize().negate(), upv = new THREE.Vector3().crossVectors(dir, right).normalize().negate();
+    const tx = Math.tan(hfE / 2) * 0.9, ty = Math.tan(vfE / 2) * 0.9;
+    let dist = 1;
+    for (let i = 0; i < 8; i++) {
+      const q = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+      const along = q.dot(dir);
+      dist = Math.max(dist, Math.abs(q.dot(right)) / tx + along, Math.abs(q.dot(upv)) / ty + along);
+    }
     const pos = c.clone().addScaledVector(dir, dist);
     if (instant) { cam.position.copy(pos); A.target.copy(c); A.req(); return; }
     camAnim = {t0: performance.now(), p0: cam.position.clone(), p1: pos, q0: A.target.clone(), q1: c, dur: 420}; A.req();
@@ -615,7 +641,7 @@
       h += tog('livros', !!A2.livros, '', 'Mostrar livros', 'só para ver as proporções');
       h += `<div class="rb-row"><div class="rb-nm"><b>Fundo</b><span>profundidade das prateleiras</span></div></div>${chips('D', [0.30, 0.35, 0.40, 0.45], O.D, v => cm(v) + ' cm')}</div>`;
     }
-    h += `<div class="rb-sec"><div class="rb-lab">Puxadores</div><div class="rb-seg2">${[['barra', 'Barra'], ['botao', 'Botão'], ['gola', t === 'cozinha' ? 'Gola (sem puxador)' : 'Sem puxador']].map(([k, n]) => `<button class="${(O.pux || 'barra') === k ? 'on' : ''}" data-opt="pux" data-v="${k}">${n}</button>`).join('')}</div></div>`;
+    h += `<div class="rb-sec"><div class="rb-lab">Puxadores</div><div class="rb-seg2">${[['barra', 'Barra'], ['botao', 'Botão'], ['gola', t === 'cozinha' ? 'Gola' : 'Sem puxador']].map(([k, n]) => `<button class="${(O.pux || 'barra') === k ? 'on' : ''}" data-opt="pux" data-v="${k}">${n}</button>`).join('')}</div></div>`;
     // materiais por ranhura
     h += `<div class="rb-sec"><div class="rb-lab">Materiais</div>`;
     slotsOf(t).forEach(k => {
