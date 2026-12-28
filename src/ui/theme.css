@@ -803,3 +803,14 @@ html.isEmpty #rail{z-index:5}
 #chip[data-ax=x]::before{background:var(--e-x)} #chip[data-ax=y]::before{background:var(--e-y)} #chip[data-ax=z]::before{background:var(--e-z)}
 #chip.pulse{animation:sd-snap 160ms var(--e-out)}
 @keyframes sd-snap{0%{transform:scale(1)}45%{transform:scale(1.08)}100%{transform:scale(1)}}
+
+/* ================================================================ janela de atualização (platform/updater.js usa estilos em linha; aqui fica com o aspeto Esquadro) */
+#skretch-update{background:var(--sd-scrim,rgba(12,14,18,.45))!important;font-family:var(--e-ui)!important}
+#skretch-update>div{background:var(--e-card)!important;color:var(--e-ink)!important;border-radius:28px!important;padding:24px 22px 18px!important;box-shadow:var(--e-sh-3)!important;border:1px solid var(--e-line)}
+#skretch-update h2{font:800 22px/1.15 var(--e-display)!important;letter-spacing:-.03em;margin:0 0 10px!important}
+#skretch-update p{color:var(--e-ink-2)!important;font-size:14.5px}
+#skretch-update pre{background:var(--e-paper)!important;color:var(--e-ink-2)!important;border-radius:14px!important;padding:12px 14px!important;font:13px/1.5 var(--e-ui)!important}
+#skretch-update button{border-radius:14px!important;min-height:46px!important;font:600 14.5px var(--e-ui)!important;border-color:var(--e-line)!important}
+#skretch-update button[data-action=update]{background:var(--e-acc)!important;color:var(--e-on-acc)!important;border-color:transparent!important}
+#skretch-update [style*="height:8px"]{background:var(--e-paper-2)!important}
+#skretch-update [style*="height:100%"]{background:var(--e-acc)!important}
