@@ -68,7 +68,7 @@
     dimCache.set(it.id, d); return d;
   }
   const cm = v => Math.round((v || 0) * 100);
-  const dimText = (d, unit) => `${cm(d.w)} × ${cm(d.d)} × ${cm(d.h)}${unit ? ' cm' : ''}`;
+  const dimText = (d, unit) => `${cm(d.w)}\u2009×\u2009${cm(d.d)}\u2009×\u2009${cm(d.h)}${unit ? ' cm' : ''}`;
   const dimHTML = d => `${cm(d.w)}<i>×</i>${cm(d.d)}<i>×</i>${cm(d.h)}`;
   const hay = new Map(Lib.items.map(it => [it.id, fold(it.name + ' ' + catName(it.cat) + ' ' + it.id.replace(/-/g, ' '))]));
   function search(q) {

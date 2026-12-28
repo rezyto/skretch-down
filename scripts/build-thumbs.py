@@ -6,7 +6,7 @@ ortográfica, luz de estúdio suave e sombra de contacto, num fundo transparente
 por isso servem no tema claro e no escuro). Grava src/library/thumbs/<id>.webp e uma folha de
 contacto em /tmp/thumbs-contact.png para ver o resultado.
 
-Uso:  python3 scripts/build-thumbs.py [--size 320] [--q 72] [--only id1,id2] [--contact caminho.png]
+Uso:  python3 scripts/build-thumbs.py [--size 288] [--q 62] [--aq 40] [--only id1,id2] [--contact caminho.png]
 Precisa de Playwright (python) e do Chrome em /usr/bin/google-chrome (WebGL por SwiftShader).
 """
 import argparse, asyncio, base64, io, json, os, sys, tempfile
@@ -125,8 +125,9 @@ async def render(size, only):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--size', type=int, default=320)
-    ap.add_argument('--q', type=int, default=72)
+    ap.add_argument('--size', type=int, default=288)
+    ap.add_argument('--q', type=int, default=62)
+    ap.add_argument('--aq', type=int, default=40, help='qualidade do canal alfa')
     ap.add_argument('--only', default='')
     ap.add_argument('--contact', default='/tmp/thumbs-contact.png')
     a = ap.parse_args()
@@ -139,7 +140,7 @@ def main():
         im = Image.open(io.BytesIO(base64.b64decode(v['png'].split(',')[1]))).convert('RGBA')
         im = im.resize((a.size, a.size), Image.LANCZOS)
         path = os.path.join(OUT, k + '.webp')
-        im.save(path, 'WEBP', quality=a.q, method=6, alpha_quality=70)
+        im.save(path, 'WEBP', quality=a.q, method=6, alpha_quality=a.aq)
         total += os.path.getsize(path); tiles.append((k, im))
     print(f'{len(tiles)} miniaturas, {total/1024:.0f} KB no total ({total/1024/max(1,len(tiles)):.1f} KB cada)')
     # folha de contacto: metade em fundo claro, metade em fundo escuro (como nos cartões)
