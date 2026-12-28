@@ -205,7 +205,7 @@
 
   /* ---------------- guardar ---------------- */
   const libItem = id => (Lib && id ? Lib.get(id) : null);
-  const tplOf = def => { const id = def && typeof def.tpl === 'string' ? def.tpl.split('@')[0] : def && def.tpl && def.tpl.id; return id && window.Furn2Defs ? window.Furn2Defs[id] || null : null; };
+  const tplOf = def => { const id = def && typeof def.tpl === 'string' ? def.tpl.split('@')[0] : def && def.tpl && def.tpl.id; return id && window.Furn2Defs && Object.prototype.hasOwnProperty.call(window.Furn2Defs, id) ? window.Furn2Defs[id] : null; };
   function originName(def) {
     if (!def) return '';
     if (def.piece && def.piece.of) return def.piece.of;
@@ -302,15 +302,53 @@
   const resDef = r => { const d = r && (r.def || r); return d && d.geo && Array.isArray(d.geo.v) ? d : null; };
   function edit(id) {
     const e = byId(id); if (!e) return;
-    const FE = editor(), t = tplOf(e.def);
-    if (FE && (t || e.def.v === 2)) {
+    const FE = editor(), t = tplOf(e.def), CAT = window.Furn2Catalog;
+    // v1 com modelo v2 (sofá, roupeiro, mesa, cómoda, cama, estante do catálogo antigo): migra ao abrir o editor
+    const mig = !t && e.def.gen && CAT && CAT.forLib ? CAT.forLib(e.def.gen, e.def.params || {}) : null;
+    if (FE && (t || mig)) {
       try {
-        FE.open({tpl: t ? t.id : e.def.tpl, params: clone(e.def.params || {}), slots: clone(e.def.slots || {}), ov: clone(e.def.ov || {}), name: e.name, myId: e.id,
-          onDone: r => { const d = resDef(r); if (d) update(e.id, {def: Object.assign(clone(d), {name: e.name})}).then(() => snack(`<b>${esc(e.name)}</b> atualizado`, 'Ver', openMine)); }});
+        const o = t ? {tpl: t.id, params: clone(e.def.params || {}), slots: clone(e.def.slots || {}), ov: clone(e.def.ov || {}), alt: e.def.alt ? clone(e.def.alt) : null}
+          : {tpl: mig.tpl, params: mig.params, slots: mig.slots || {}, ov: {}};
+        FE.open(Object.assign(o, {name: e.name, myId: mig ? null : e.id, doneLabel: 'Guardar',
+          onDone: r => { const d = resDef(r); if (d) afterEdit(e, Object.assign(clone(d), {name: e.name})); }}));
         return;
       } catch (x) { console.warn('editor', x); }
     }
     infoSheet(e);
+  }
+  // depois de editar um dos meus: a ficha muda; os iguais na casa só mudam se a pessoa quiser (um passo de Anular)
+  async function afterEdit(e, def) {
+    await update(e.id, {def});
+    const n = inHouse(e.id);
+    if (n) snack(`<b>${esc(e.name)}</b> atualizado · ${n === 1 ? 'há 1 na casa' : 'há ' + n + ' na casa'}`, 'Atualizar na casa', () => updateHouse(e.id), null, 8000);
+    else snack(`<b>${esc(e.name)}</b> atualizado`, 'Ver', openMine);
+  }
+  function updateHouse(id) {
+    const e = byId(id), m = A.model; if (!e || !m) return 0;
+    const olds = Object.keys(m.defs).filter(k => m.defs[k].my === id); if (!olds.length) return 0;
+    const base = A.snapJ();
+    const nid = K.defFromGeo(m, Object.assign(clone(e.def), {name: e.name}));
+    m.defs[nid].my = e.id; m.defs[nid].myRev = e.modified;
+    let n = 0; m.inst.forEach(it => { if (olds.includes(it.def)) { it.def = nid; n++; } });
+    olds.forEach(k => { if (!m.inst.some(it => it.def === k)) delete m.defs[k]; });
+    A.lastOp = null; A.commit(base); A.rebuild();
+    snack(`${n === 1 ? '1 móvel atualizado' : n + ' móveis atualizados'} na casa`, 'Anular', () => A.undo());
+    return n;
+  }
+  // ganchos do editor de móveis: «Guardar como meu móvel» e «Separar» da barra da peça
+  async function saveFromEditor(pl) {
+    try {
+      const d = resDef(pl); if (!d) throw new Error('Nada para guardar');
+      const e = await save({def: d, name: d.name, cat: d.cat});
+      buzz(12); snack(`<b>${esc(e.name)}</b> guardado nos teus móveis`, 'Ver', openMine);
+      return e;
+    } catch (x) { snack(esc(x.message || 'Não consegui guardar'), null, null, 'warn'); return null; }
+  }
+  function wireEditor() {
+    const FE = editor(); if (!FE || !FE.hooks) return false;
+    FE.hooks.saveMine = pl => { saveFromEditor(pl); };
+    FE.hooks.split = (instId, keys) => separateSheet(instId, {keys});
+    return true;
   }
   // sem editor paramétrico: nome, categoria e o caminho para mudar a forma (colocar → separar → puxar)
   function infoSheet(e) {
@@ -702,7 +740,8 @@
     const idx = new Map(); (function walk(L) { (L || []).forEach(p => { if (p.id && p.name) idx.set(p.id, p.name); walk(p.parts); }); })(t.parts);
     return key => { const last = String(key).split('/').pop(), mm = /^(.*?)(?:#(\d+))?$/.exec(last); const n = idx.get(mm[1]); return n ? n + (mm[2] != null ? ' ' + (+mm[2] + 1) : '') : null; };
   }
-  function separateSheet(instId) {
+  function separateSheet(instId, so) {
+    so = so || {};
     const m = A.model, it = K.getInst(m, instId), d = it && m.defs[it.def]; if (!d) return;
     const parts = K.partsOf(d), np = parts.length, img = thumbOf(d, 200);
     const linked = d.my && byId(d.my) && !byId(d.my).deletedAt;
@@ -727,7 +766,7 @@
       h('span', {class: 'mf-ttx'}, h('b', {text: 'Guardar uma cópia editável'}), h('small', {text: linked ? 'Já está nos teus móveis' : 'Fica em «Os meus móveis», com as medidas'})), h('span', {class: 'mf-sw2'}));
     s.body.append(tg);
     s.foot.append(h('button', {class: 'mf-btn sec', text: 'Cancelar', onclick: () => s.close()}),
-      h('button', {class: 'mf-btn pri', id: 'mfSepOk', text: 'Separar', onclick: async () => { s.close(); await separate(instId, {level, keep}); }}));
+      h('button', {class: 'mf-btn pri', id: 'mfSepOk', text: 'Separar', onclick: async () => { s.close(); await separate(instId, {level, keep, keys: so.keys}); }}));
   }
   async function separate(instId, o) {
     o = o || {};
@@ -740,7 +779,9 @@
     else ids = K.explodeToGroups(A.model, instId, {names: names || undefined});
     if (!ids) { A.toast('Não consegui separar este objeto'); return null; }
     A.lastOp = null; A.commit(base); A.rebuild();
-    try { FS() && FS().clearSel(); } catch (x) {}
+    // vindo do editor (peça escolhida → Separar): fica selecionada a peça, pronta para Puxar/Mover
+    const want = o.keys && o.keys.length && ids.length ? ids.filter(nid => { const x = K.getInst(A.model, nid), dd = x && A.model.defs[x.def]; return dd && dd.piece && o.keys.includes(dd.piece.key); }) : [];
+    try { if (want.length && FS() && FS().selectMany) FS().selectMany(want); else if (FS()) FS().clearSel(); } catch (x) {}
     buzz(14);
     snack(o.level === 'mesh' ? 'Separado: agora é geometria solta' : `Separado em <b>${ids.length} ${ids.length === 1 ? 'peça' : 'peças'}</b> · usa o <b>Puxar</b> numa peça`, 'Anular', () => A.undo(), null, 6000);
     return ids;
@@ -823,6 +864,7 @@
   function start() {
     hookLibrary() || setTimeout(hookLibrary, 0);
     instMenu();
+    wireEditor() || setTimeout(wireEditor, 0);
     load().catch(e => console.warn('moveis', e));
     const P = window.SkretchProjects;
     if (P && P.onChange) P.onChange(why => { if (why === 'open' || why === 'ready') setTimeout(checkProjectLib, 300); if (why === 'open' && window.SkretchLibraryUI) window.SkretchLibraryUI.refresh(); });
@@ -833,7 +875,7 @@
   window.MyFurniture = {
     list: async () => { if (!ready) await load(); return list(); },
     get: id => { const e = byId(id); return e && !e.deletedAt ? Object.assign(pub(e), {def: clone(e.def)}) : null; },
-    save, remove, restore, rename, duplicate, place, edit, update,
+    save, remove, restore, rename, duplicate, place, edit, update, updateHouse,
     export: exportOne, import: importFile, pickFile, open: openMine, separate, separateSheet,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     thumb: (def, size) => thumbOf(def, size),

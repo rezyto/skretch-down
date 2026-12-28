@@ -12,7 +12,7 @@
   if (typeof window !== 'undefined') window.Furn2 = F;
 })(this, function () {
   'use strict';
-  const EPS = 1e-5;
+  const EPS = 1e-5, MAX_REPEAT = 400;   // um modelo nunca gera mais do que isto por peça repetida (ficheiros de fora não penduram a app)
 
   /* ===================== fórmulas ===================== */
   // gramática: ternário ?: · || && · == != < <= > >= · + - · * / % · unário - ! · ^ · chamadas f(a,b) · a[i] · números, 'texto', identificadores
@@ -32,7 +32,7 @@
       if (/\s/.test(c)) { i++; continue; }
       if (/[0-9.]/.test(c)) { let j = i; while (j < s.length && /[0-9.eE]/.test(s[j])) { if (/[eE]/.test(s[j]) && /[+-]/.test(s[j + 1])) j++; j++; } T.push({t: 'n', v: parseFloat(s.slice(i, j))}); i = j; continue; }
       if (/[A-Za-z_À-ÿ]/.test(c)) { let j = i; while (j < s.length && /[A-Za-z0-9_À-ÿ.]/.test(s[j])) j++; T.push({t: 'id', v: s.slice(i, j)}); i = j; continue; }
-      if (c === "'" || c === '"') { const j = s.indexOf(c, i + 1); T.push({t: 's', v: s.slice(i + 1, j)}); i = j + 1; continue; }
+      if (c === "'" || c === '"') { const j = s.indexOf(c, i + 1); if (j < 0) throw new Error('Texto sem fim na fórmula'); T.push({t: 's', v: s.slice(i + 1, j)}); i = j + 1; continue; }
       const two = s.slice(i, i + 2);
       if (['==', '!=', '<=', '>=', '&&', '||'].includes(two)) { T.push({t: 'op', v: two}); i += 2; continue; }
       T.push({t: 'op', v: c}); i++;
@@ -40,8 +40,11 @@
     return T;
   }
   const BP = {'?': 1, '||': 2, '&&': 3, '==': 4, '!=': 4, '<': 5, '<=': 5, '>': 5, '>=': 5, '+': 6, '-': 6, '*': 7, '/': 7, '%': 7, '^': 9, '[': 10, '(': 10};
+  const MAX_SRC = 4000, MAX_DEPTH = 64, BAD = new Set(['__proto__', 'constructor', 'prototype']);
+  const isBad = k => BAD.has(k);
   function parse(src) {
-    const T = tokenize(src); let p = 0;
+    if (src.length > MAX_SRC) throw new Error('Fórmula demasiado comprida');
+    const T = tokenize(src); let p = 0, depth = 0;
     const peek = () => T[p], next = () => T[p++];
     const expect = v => { const t = next(); if (!t || t.v !== v) throw new Error('Esperava «' + v + '» em ' + src); };
     function nud(t) {
@@ -56,11 +59,12 @@
           next(); const args = [];
           if (peek().v !== ')') { do { args.push(expr(0)); } while (peek().v === ',' && next()); }
           expect(')');
-          const f = FN[name]; if (!f) throw new Error('Função desconhecida: ' + name);
+          const f = Object.prototype.hasOwnProperty.call(FN, name) ? FN[name] : null; if (!f) throw new Error('Função desconhecida: ' + name);
           if (name === 'if') return s => (args[0](s) ? args[1](s) : args[2](s));
           return s => f(...args.map(a => a(s)));
         }
         const path = name.split('.');
+        if (path.some(isBad)) throw new Error('Nome proibido na fórmula: ' + name);
         if (path.length === 1) return s => { const v = s(name); if (v === undefined) throw new Error('Variável desconhecida: ' + name); return v; };
         return s => { let v = s(path[0]); for (let k = 1; k < path.length; k++) v = v == null ? undefined : v[path[k]]; return v; };
       }
@@ -72,6 +76,10 @@
       throw new Error('Símbolo inesperado «' + t.v + '» em ' + src);
     }
     function expr(rbp) {
+      if (++depth > MAX_DEPTH) throw new Error('Fórmula demasiado funda');
+      try { return expr1(rbp); } finally { depth--; }
+    }
+    function expr1(rbp) {
       let left = nud(next());
       while (peek() && peek().t === 'op' && (BP[peek().v] || 0) > rbp) {
         const op = next().v, L = left;
@@ -96,7 +104,7 @@
     if (typeof x === 'number' || typeof x === 'boolean' || x == null) return () => x;
     if (Array.isArray(x)) { const a = x.map(compile); return s => a.map(f => f(s)); }
     if (typeof x === 'object') { const ks = Object.keys(x), fs = ks.map(k => compile(x[k])); return s => { const o = {}; ks.forEach((k, i) => { o[k] = fs[i](s); }); return o; }; }
-    let f = CACHE.get(x); if (!f) { f = parse(String(x)); CACHE.set(x, f); }
+    let f = CACHE.get(x); if (!f) { f = parse(String(x)); if (CACHE.size > 5000) CACHE.clear(); CACHE.set(x, f); }
     return f;
   }
   const evalIn = (x, scope) => compile(x)(scope);
@@ -228,7 +236,7 @@
         if (d.max != null) v = Math.min(d.max, v);
       } else if (d.type === 'bool') v = v == null ? !!d.default : !!v;
       else if (d.type === 'choice') { if (!d.choices.some(c => (c.v != null ? c.v : c) === v)) v = d.default; }
-      else if (d.type === 'list') { v = Array.isArray(v) ? v.slice() : (d.default || []).slice(); }
+      else if (d.type === 'list') { v = Array.isArray(v) && v.length <= 64 && v.every(x => (typeof x === 'number' && isFinite(x)) || (typeof x === 'string' && x.length <= 40)) ? v.slice() : (d.default || []).slice(); }
       else if (v == null) v = d.default;
       out[d.key] = v;
     }
@@ -261,7 +269,7 @@
 
     function walk(list, scope, off, path) {
       for (const pt of list || []) {
-        const n = pt.repeat != null ? Math.max(0, Math.round(evalIn(pt.repeat, scope))) : 1;
+        const n = pt.repeat != null ? Math.max(0, Math.min(MAX_REPEAT, Math.round(+evalIn(pt.repeat, scope)) || 0)) : 1;
         for (let i = 0; i < n; i++) {
           const loc = {i, n, ['i_' + (pt.id || 'p')]: i};
           let s = makeScope(loc, scope);

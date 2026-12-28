@@ -829,8 +829,7 @@
     const s = selectedRun(), key = s ? s.it.id : '';
     if (key === ieKey) return; ieKey = key;
     const b = $('instEdit'); if (!b) return; const sp = b.querySelector('span');
-    if (!b.dataset.rbLabel && sp) b.dataset.rbLabel = sp.textContent;
-    if (sp) sp.textContent = s ? 'Editar ' + TYPE_NAME[s.d.run.type || 'cozinha'].toLowerCase() : b.dataset.rbLabel;
+    if (s && sp) sp.textContent = 'Editar ' + TYPE_NAME[s.d.run.type || 'cozinha'].toLowerCase();   // o resto do rótulo é de features.js (selBar)
     b.classList.toggle('rb-runedit', !!s);
   }
   document.addEventListener('click', e => {

@@ -92,7 +92,7 @@ async def main():
               return {shown: getComputedStyle(b).display === 'flex', txt: b.innerText, overlap: hv && hr.bottom > r.top + 1 && hr.top < r.bottom - 1,
                 nameW: getComputedStyle(nm).display === 'none' ? -1 : Math.round(nr.width), tool: SkretchApp.tool}; }""")
             await pg.screenshot(path=os.path.join(SH, f'colocar-{ui}.png'))
-            t(f'{ui}: barra Colocar com Rodar e Medidas', pb['shown'] and 'Rodar' in pb['txt'] and 'Medidas' in pb['txt'] and pb['tool'] == 'place', pb)
+            t(f'{ui}: barra Colocar com Rodar e Medidas/Personalizar', pb['shown'] and 'Rodar' in pb['txt'] and ('Medidas' in pb['txt'] or 'Personalizar' in pb['txt']) and pb['tool'] == 'place', pb)
             t(f'{ui}: a dica não tapa a barra Colocar', not pb['overlap'], pb)
             t(f'{ui}: nome do objeto não fica cortado numa letra', pb['nameW'] == -1 or pb['nameW'] >= 40, pb['nameW'])
             await pg.evaluate("SkretchApp.setTool('select')"); await pg.wait_for_timeout(200)

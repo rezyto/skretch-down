@@ -85,7 +85,7 @@
     if (d.gen != null) { const g = cleanText(d.gen, 64); if (g) out.gen = g; }
     if (d.v === 2) out.v = 2;
     if (d.tpl != null) out.tpl = typeof d.tpl === 'string' ? cleanText(d.tpl, 80) : plain(d.tpl);
-    for (const k of ['params', 'slots', 'ov', 'mats', 'parts', 'anchor']) if (d[k] != null) out[k] = plain(d[k]);
+    for (const k of ['params', 'slots', 'ov', 'mats', 'parts', 'anchor', 'alt']) if (d[k] != null) out[k] = plain(d[k]);
     if (d.parts != null) {
       if (!Array.isArray(out.parts)) throw new Error('mapa de peças inválido');
       const nf = geo.f.length;

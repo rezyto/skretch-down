@@ -420,7 +420,7 @@
     } else {
       S.tpl = typeof opts.tpl === 'string' ? cat.tpl(opts.tpl) : opts.tpl;
       if (!S.tpl) return false;
-      S.params = clone(opts.params) || {}; S.slots = clone(opts.slots) || {}; S.ov = clone(opts.ov) || {}; S.name = opts.name || S.tpl.name; S.dirty = true; S.standalone = true;
+      S.params = clone(opts.params) || {}; S.slots = clone(opts.slots) || {}; S.ov = clone(opts.ov) || {}; S.name = opts.name || S.tpl.name; S.dirty = !opts.myId; S.standalone = true; S.myId = opts.myId || null; if (opts.alt) S.alt = clone(opts.alt) || [];
       S.doneLabel = opts.doneLabel;
     }
     if (S.mode === 'v2') { S.params = cat.resolveTeto(S.tpl, F2().normalize(S.tpl, cat.resolveTeto(S.tpl, S.params, teto())), teto()); S.orig = {slots: clone(slotsFull())}; }
@@ -1057,7 +1057,7 @@
     });
     B.append(ab);
     B.append(el('p', 'fe-tip', ic('info', 's') + '<span>As versões A e B ficam guardadas no próprio móvel: úteis para mostrar duas opções a alguém.</span>'));
-    if (api.hooks.saveMine) {
+    if (api.hooks.saveMine && !S.myId) {  // a editar um dos meus: «Concluir» já atualiza a ficha
       const s = btn('fe-wide', ic('save') + '<span>Guardar como meu móvel</span>');
       s.onclick = () => { try { api.hooks.saveMine(payload()); note('Guardado nos teus móveis'); } catch (e) { note('Não consegui guardar'); } };
       B.append(s);
@@ -1142,7 +1142,7 @@
   function finish() {
     if (!S) return;
     window.MeasureKeypad.close(true);
-    if (S.standalone) { const pl = payload(), cb = S.onDone; close(); if (cb) cb(pl); return; }
+    if (S.standalone) { if (S.myId && !S.dirty && !S.hist.length) { close(); return; } const pl = payload(), cb = S.onDone; close(); if (cb) cb(pl); return; }
     const m = A.model, it = (m.inst || []).find(i => i.id === S.instId);
     if (!it) { close(); return; }
     if (!S.dirty && !S.hist.length && !Object.keys(S.applyTo).length) { close(); return; }

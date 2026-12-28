@@ -60,7 +60,7 @@ async def main():
         xy = await pg.evaluate(PT, c)
         await pen_tap(ctx, pg, *xy); await pg.wait_for_timeout(250)
         lab = await pg.evaluate("[!!document.getElementById('instFurnRow'), document.getElementById('instFurn').style.display, document.querySelector('#instEdit span').textContent]")
-        t('barra do objeto: «Editar móvel» (tabela e menu Mais); «Medidas» rápidas mantêm-se no v1', lab[0] and lab[1] == '' and lab[2] == 'Medidas', lab)
+        t('barra do objeto: «Editar móvel» na tabela e no botão principal (também no v1; o item repetido do Mais fica escondido)', lab[0] and lab[1] == 'none' and lab[2] == 'Editar móvel', lab)
         before = await pg.evaluate("SkretchApp.snapJ()")
         await pg.wait_for_timeout(500)
         await pen_tap(ctx, pg, *xy); await pg.wait_for_timeout(120); await pen_tap(ctx, pg, *xy); await pg.wait_for_timeout(900)

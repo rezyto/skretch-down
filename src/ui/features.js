@@ -362,8 +362,14 @@ function selBar() {
   const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
   $('instColor').style.display = one && cp ? '' : 'none';
   // v043 mobília v2: móveis v2 → o botão «Medidas» passa a «Editar móvel»; v1 com modelo v2 → «Editar móvel» no menu Mais e na tabela
-  const feOk = one && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id), feV2 = feOk && def && def.v === 2;
-  { const sp = $('instEdit').querySelector('span'); if (sp) sp.textContent = feV2 ? 'Editar móvel' : 'Medidas'; const mi = $('instFurn'); if (mi) mi.style.display = feOk ? '' : 'none'; }
+  // v042: um só botão para editar — «Editar móvel» (editor de ecrã inteiro: v2, v1 com modelo v2 migra, v1 sem modelo abre só Medidas),
+  // «Editar cozinha/roupeiro/estante» nas corridas (run-builder.js apanha o toque), «Medidas» nas janelas/portas/rodapés
+  const feOk = one && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id), isRun = one && def && def.run;
+  { const b = $('instEdit'), sp = b.querySelector('span'), us = b.querySelector('use');
+    if (sp) sp.textContent = isRun ? 'Editar ' + ({roupeiro: 'roupeiro', estante: 'estante'}[def.run.type] || 'cozinha') : feOk ? 'Editar móvel' : 'Medidas';
+    if (us) us.setAttribute('href', isRun || feOk ? '#i-pen' : '#i-dims');
+    const mi = $('instFurn'); if (mi) mi.style.display = 'none';
+    if (isRun) $('instColor').style.display = ''; }
   const P = $('instProps'); P.innerHTML = '';
   if (one) {
     const row = (k, cells) => { const r = el('div', 'prow'); r.append(el('div', 'k', k)); const v = el('div', 'v'); cells.forEach(c => v.append(c)); r.append(v); P.append(r); };
@@ -458,8 +464,8 @@ $('instDel').onclick = () => withSel(it => { closeHole(it); if (K.removeInst) K.
 $('instEdit').onclick = () => {
   const ids = [...selInst].filter(id => instById(id)); if (ids.length !== 1) return;
   const it = instById(ids[0]), def = A.model.defs[it.def], item = def && L() && L().items.find(i => i.id === def.gen);
-  // v043 mobília v2: móveis v2 abrem no editor de ecrã inteiro (os v1 mantêm as «Medidas» rápidas; o editor está em «Editar móvel»)
-  if (window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id) && (def.v === 2 || !item)) { window.FurnitureEditor.open({instId: it.id}); return; }
+  // v042: todos os móveis editáveis abrem no editor de ecrã inteiro (v1 com modelo v2 ganha peças; «Manter como está» volta às Medidas)
+  if (window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { window.FurnitureEditor.open({instId: it.id}); return; }
   if (!item) { A.toast('Este objeto não tem medidas editáveis'); return; }
   openItem(item, def.params || {}, it.id);
 };
@@ -486,7 +492,9 @@ A.EXT.downHooks.push((tool, x, y) => {
   const it = instById(pi.id); if (!it) return false;
   // v043 mobília v2: toque duplo num móvel abre o editor
   if (tool === 'select') { const now = performance.now(), dbl = lastInstTap && lastInstTap.id === it.id && now - lastInstTap.t < 380; lastInstTap = {id: it.id, t: now};
-    if (dbl && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { lastInstTap = null; selInst.clear(); selInst.add(it.id); A.clearSel(); drawInsts(); window.FurnitureEditor.open({instId: it.id}); return true; } }
+    if (dbl && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { lastInstTap = null; selInst.clear(); selInst.add(it.id); A.clearSel(); drawInsts(); window.FurnitureEditor.open({instId: it.id}); return true; }
+    const dd = dbl && A.model.defs[it.def];  // v042: toque duplo numa cozinha/roupeiro/estante → construtor
+    if (dd && dd.run && window.RunBuilder) { lastInstTap = null; window.RunBuilder.open(dd.run.type || 'cozinha', {instId: it.id}); return true; } }
   if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa o menu junto dele' : 'Toca num objeto, face ou aresta'); return true; }
   if (tool === 'erase') { const base = A.snapJ(); holeWarn = null; closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); if (holeWarn) A.toast(holeWarn); return true; }
   if (tool === 'rotate') { const base = A.snapJ(); holeWarn = null; rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Rodado 90°'); return true; }
@@ -897,6 +905,8 @@ A.registerTool({
     ghost.children[1].renderOrder = 20;
     ghost.matrixAutoUpdate = false; ghost.visible = false; scene.add(ghost);
     $('placeBar').style.display = 'flex'; $('placeName').textContent = curItem.name;
+    { const C = window.Furn2Catalog, cust = !!(curItem.v2 || curItem.myDef || (C && C.libSupported && C.libSupported(curItem.id) && window.FurnitureEditor)), pe = $('placeEdit');
+      pe.querySelector('span').textContent = cust ? 'Personalizar' : 'Medidas'; const us = pe.querySelector('use'); if (us) us.setAttribute('href', cust ? '#i-pen' : '#i-dims'); }
   },
   cancel() { clearGhost(); $('placeBar').style.display = 'none'; },
   move(x, y) {
@@ -923,7 +933,7 @@ A.registerTool({
   }
 });
 $('placeRot').onclick = () => { ghostRot += Math.PI / 2; A.toast('Rodado 90°'); };
-$('placeEdit').onclick = () => { if (curItem && curItem.v2 && window.FurnitureEditor) { const it0 = curItem; window.FurnitureEditor.open({tpl: it0.v2.tpl, params: it0.v2.params, slots: it0.v2.slots, ov: it0.v2.ov, name: it0.name, doneLabel: 'Colocar', onDone: pl => window.FurnitureEditor.placeCustom(pl, null)}); return; } if (curItem) openItem(curItem, curParams); };  // v043: personalizado → editor
+$('placeEdit').onclick = () => { if (curItem && curItem.v2 && window.FurnitureEditor) { const it0 = curItem; window.FurnitureEditor.open({tpl: it0.v2.tpl, params: it0.v2.params, slots: it0.v2.slots, ov: it0.v2.ov, name: it0.name, doneLabel: 'Colocar', onDone: pl => window.FurnitureEditor.placeCustom(pl, null)}); return; } if (curItem && window.FurnitureEditor && window.Furn2Catalog && window.Furn2Catalog.libSupported(curItem.id) && window.FurnitureEditor.customize(curItem, curParams)) return; if (curItem) openItem(curItem, curParams); };  // v043: personalizado → editor; v042: v1 com modelo v2 → «Personalizar»
 $('placeDone').onclick = () => A.setTool('select');
 
 /* ================= Chão (materiais) ================= */
@@ -1026,7 +1036,8 @@ function doorGaps(pts) {
 /* para a casca (shell.js): pesquisa, abrir biblioteca/definições */
 window.SkretchFeatures = {fields: SET_FIELDS, settings: S, openSettings, set: (k, v) => { S[k] = v; saveSet(); }, closeSettings: closeSet, openLib: () => openLib(), openItem: (it, p) => openItem(it, p),
   selected: () => [...selInst].filter(id => instById(id)), clearSel: () => { selInst.clear(); drawInsts(); A.req(); },
-  select: id => { if (!instById(id)) return; selInst.clear(); selInst.add(id); drawInsts(); A.req(); }};  // v043: o editor de móveis volta a selecionar o móvel
+  select: id => { if (!instById(id)) return; selInst.clear(); selInst.add(id); drawInsts(); A.req(); },
+  selectMany: ids => { selInst.clear(); (ids || []).forEach(id => { if (instById(id)) selInst.add(id); }); drawInsts(); A.req(); }};  // v043: o editor de móveis volta a selecionar o móvel
 
 /* arranque */
 A.rebuild();

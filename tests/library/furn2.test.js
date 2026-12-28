@@ -162,4 +162,13 @@ t('motor: ranhuras próprias (p:…) e alterações de peça por grupo e individ
   assert(!r.parts.some(p => p.key === 'deco#0'));
   const sc = F.scopeOf(S2, {nL: 2, lw: 0.7, braco: 'largo'}); near(sc('W'), 1.84);
 });
+t('fórmulas seguras: sem protótipo, sem funções fora da lista, texto sem fim e fórmulas fundas falham depressa; repetições limitadas', () => {
+  const bad = ["'abc", 'x.constructor.constructor', 'constructor(1)', 'toString()', '__proto__', 'a.__proto__.b', 'hasOwnProperty(1)', '('.repeat(200) + '1' + ')'.repeat(200), '1+'.repeat(3000) + '1'];
+  const t0 = Date.now();
+  for (const b of bad) assert.throws(() => F.evalIn(b, n => ({x: {}, a: {}})[n]), b.slice(0, 20));
+  assert(Date.now() - t0 < 200);
+  assert.strictEqual(({}).polluted, undefined);
+  const tpl = {params: [{key: 'n', type: 'int', default: 2, min: 0}], slots: {a: {mat: 'lacado'}}, parts: [{id: 'b', name: 'B', role: 'x', slot: 'a', repeat: 'n', shape: 'box', geo: ['i*0.01', 'i*0.01+0.005', 0, 0.01, 0, 0.01]}]};
+  const t1 = Date.now(); const r = F.build(tpl, {n: 1e9}); assert(r.parts.length <= 400); assert(Date.now() - t1 < 2000);
+});
 console.log(n + ' testes ok');

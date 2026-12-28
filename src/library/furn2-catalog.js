@@ -24,7 +24,7 @@
   const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
   const IDS = ['sofa-modular', 'roupeiro', 'mesa', 'comoda', 'cama', 'estante'];
 
-  function tpl(id) { if (!id) return null; id = String(id).split('@')[0]; return defs()[id] || null; }
+  function tpl(id) { if (!id || typeof id !== 'string') return null; id = id.split('@')[0]; const D = defs(); return Object.prototype.hasOwnProperty.call(D, id) ? D[id] : null; }  // só modelos da app (nunca um vindo de um ficheiro)
   function tplRef(t) { return t.id + '@' + (t.rev || 1); }
 
   // itens do catálogo v1 com equivalente v2 (para «Editar móvel» e «Personalizar antes de colocar»)
