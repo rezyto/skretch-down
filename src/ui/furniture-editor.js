@@ -318,7 +318,7 @@
       if (!S) return;
       if (!pts.has(e.pointerId)) { if (e.pointerType === 'pen' || e.pointerType === 'mouse') hover(xy(e)); return; }
       pts.set(e.pointerId, xy(e));
-      const v = S.view, sens = +(settings().orbitSpeed || 1) || 1;
+      const v = S.view, SS = window.SkretchSettings || {}, sens = (+SS.orbit || 1) * (SS.invertOrbit ? -1 : 1);  // sensibilidade das Definições (como na casa)
       if (g && g.mode === 'rot' && pts.size === 1) {
         const [x, y] = xy(e), dx = x - g.x0, dy = y - g.y0; g.moved = Math.max(g.moved, Math.hypot(dx, dy));
         if (g.moved < 6) return;
@@ -344,7 +344,7 @@
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', () => { if (S && S.hover) { S.hover = null; req(); } });
-    cv.addEventListener('wheel', e => { if (!S) return; e.preventDefault(); S.view.dist = Math.max(S.view.fit * 0.25, Math.min(S.view.fit * 3, S.view.dist * (e.deltaY > 0 ? 1.1 : 0.9))); req(); }, {passive: false});
+    cv.addEventListener('wheel', e => { if (!S) return; e.preventDefault(); const SS = window.SkretchSettings || {}, k = Math.exp(e.deltaY * 0.0015 * (+SS.zoomSpeed || 1) * (SS.invertWheel ? -1 : 1)); S.view.dist = Math.max(S.view.fit * 0.25, Math.min(S.view.fit * 3, S.view.dist * k)); req(); }, {passive: false});
   }
   function hitAt(p) {
     const ndc = {x: p[0] / G.w * 2 - 1, y: -(p[1] / G.h) * 2 + 1};
@@ -1237,6 +1237,13 @@
     _debug: {get G() { return G; }, payload: () => (S ? payload() : null), select: gid => selectGroup(gid), setParam: (k, v) => { push(); setParam(k, v); }, setSlot: (k, s) => { push(); setSlot(k, s); }, editDim}
   };
   window.FurnitureEditor = api;
+  // botão Voltar do Android: fecha o teclado, o diálogo ou o editor (antes das folhas da app)
+  if (A.EXT && A.EXT.onBack) A.EXT.onBack.unshift(() => {
+    if (!S) return false;
+    if (window.MeasureKeypad.isOpen()) { window.MeasureKeypad.close(true); return true; }
+    if (D && !D.modal.hidden) { closeModal(); return true; }
+    back(); return true;
+  });
   // «Editar móvel» no menu «Mais» da barra do objeto (features.js mostra-o só nos móveis)
   (function menuItem() {
     const more = document.getElementById('instMore'); if (!more || document.getElementById('instFurn')) return;
