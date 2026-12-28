@@ -3,18 +3,30 @@
 (function (root) {
   const T = {
     v: 2, id: 'roupeiro', name: 'Roupeiro', cat: 'armarios', mount: 'floor',
+    rev: 1, doors: true, interior: 'col',
+    dims: {w: 'W', d: 'D', h: 'H'},
     params: [
-      {key: 'W', label: 'Largura', type: 'len', default: 2.00, min: 0.8, max: 4.0, step: 0.01, group: 'medidas'},
-      {key: 'H', label: 'Altura', type: 'len', default: 2.36, min: 1.8, max: 2.7, step: 0.01, group: 'medidas', presets: [2.01, 2.36]},
-      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.35, 0.58, 0.60]},
-      {key: 'nP', label: 'Portas', type: 'int', default: 3, min: 2, max: 4, group: 'pecas'},
-      {key: 'abertura', label: 'Abertura', type: 'choice', choices: ['batente', 'correr'], default: 'batente', group: 'pecas'},
-      {key: 'puxador', label: 'Puxador', type: 'choice', choices: ['barra', 'botao', 'gola'], default: 'barra', group: 'pecas'},
-      {key: 'rod', label: 'Rodapé', type: 'len', default: 0.08, min: 0, max: 0.15, step: 0.01, group: 'medidas'},
-      {key: 'col', label: 'Interior por coluna', type: 'list', of: ['cabide', 'cabide2', 'prateleiras', 'gavetas'], default: ['cabide', 'gavetas', 'cabide2', 'prateleiras'], group: 'interior'},
+      {key: 'W', label: 'Largura', type: 'len', default: 2.00, min: 0.8, max: 4.0, step: 0.01, group: 'medidas', presets: [1.00, 1.50, 2.00, 2.50],
+        help: '{nP} portas de {W/nP:cm} cm · máx. 4,00 m'},
+      {key: 'H', label: 'Altura', type: 'len', default: 2.36, min: 1.8, max: 2.7, step: 0.01, group: 'medidas', presets: [2.01, 2.36, 'teto'], help: 'Até ao teto: {teto:m} m'},
+      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.58, 0.60], help: '{D >= 0.58 ? "58–60 cm para cabides" : "Pouco fundo: cabides só de frente"}'},
+      {key: 'nP', label: 'Portas', type: 'int', default: 3, min: 2, max: 4, group: 'pecas', part: ['porta', 'correr']},
+      {key: 'abertura', label: 'Abertura', type: 'choice', default: 'batente', group: 'pecas', part: ['porta', 'correr', 'calha'],
+        choices: [{v: 'batente', label: 'Batente', sub: 'abre para fora', ic: 'door'}, {v: 'correr', label: 'Correr', sub: 'sobrepostas', ic: 'slide'}]},
+      {key: 'puxador', label: 'Puxador', type: 'choice', default: 'barra', group: 'pecas', part: ['pux', 'botao', 'gola'],
+        choices: [{v: 'barra', label: 'Barra', sub: '44 cm', ic: 'h-bar'}, {v: 'botao', label: 'Botão', sub: 'Ø 3 cm', ic: 'h-knob'}, {v: 'gola', label: 'Gola', sub: 'perfil', ic: 'h-gola'}]},
+      {key: 'rod', label: 'Rodapé', type: 'len', default: 0.08, min: 0, max: 0.15, step: 0.01, group: 'medidas', part: ['rodape']},
+      {key: 'col', label: 'Interior por coluna', type: 'list', default: ['cabide', 'gavetas', 'cabide2', 'prateleiras'], group: 'interior',
+        of: [{v: 'cabide', label: 'Cabide', sub: 'roupa comprida', ic: 'hanger'}, {v: 'cabide2', label: 'Cabide duplo', sub: 'camisas', ic: 'hanger2'}, {v: 'prateleiras', label: 'Prateleiras', sub: 'dobrada', ic: 'shelves'}, {v: 'gavetas', label: 'Gavetas', sub: '+ prateleiras', ic: 'drawers'}]},
       {key: 'nPr', label: 'Prateleiras', type: 'int', default: 5, min: 2, max: 8, group: 'interior'},
       {key: 'nG', label: 'Gavetas', type: 'int', default: 3, min: 1, max: 5, group: 'interior'},
       {key: 'roupa', label: 'Mostrar roupa', type: 'bool', default: false, group: 'interior'}
+    ],
+    variants: [
+      {name: 'Batente 3 portas', sub: '1,50 × 2,36', params: {W: 1.5, H: 2.36, nP: 3, abertura: 'batente', puxador: 'barra'}},
+      {name: 'Correr 2 folhas', sub: '2,00 × 2,36', params: {W: 2.0, H: 2.36, nP: 2, abertura: 'correr'}},
+      {name: 'Embutido teto a teto', sub: '2,40 × teto', params: {W: 2.4, H: 'teto', nP: 4, abertura: 'batente', puxador: 'gola', rod: 0.06}, slots: {frentes: {mat: 'lacado', tint: '#f1f0ec'}}},
+      {name: 'Quarto de criança', sub: '1,00 × 2,01', params: {W: 1.0, H: 2.01, nP: 2, puxador: 'botao', col: ['prateleiras', 'cabide2']}, slots: {frentes: {mat: 'lacado', tint: '#7f8b74'}, puxadores: {mat: 'carvalho'}}}
     ],
     constraints: [
       {if: 'cw < 0.3', msg: 'Portas demasiado estreitas: menos portas ou mais largura', fix: {nP: 'max(2, floor((W - esp) / (0.3 + esp)))'}},
@@ -22,13 +34,13 @@
     ],
     vars: {
       esp: 0.018, ft: 0.019, gap: 0.003, cos: 0.008,
-      zb: '-D/2', zf: 'D/2 - ft - 0.002',
+      zb: '-D/2', zf: 'D/2 - ft',
       cw: '(W - (nP + 1) * esp) / nP',
       yIn0: 'rod + esp', yIn1: 'H - esp', hIn: 'yIn1 - yIn0'
     },
     slots: {
-      corpo: {label: 'Corpo', mat: 'lacado', tint: '#efeeea'},
-      frentes: {label: 'Portas', mat: 'carvalho', tint: null},
+      corpo: {label: 'Corpo', mat: 'lacado', tint: '#efeeea', sug: ['lacado', 'melamina', 'carvalho', 'carvalho-claro', 'nogueira']},
+      frentes: {label: 'Portas', mat: 'carvalho', tint: null, sug: ['carvalho', 'carvalho-claro', 'nogueira', 'lacado', 'lacado-brilho', 'vidro-fumado']},
       puxadores: {label: 'Puxadores', mat: 'metal-preto'},
       interior: {label: 'Interior', mat: 'carvalho-claro'},
       varao: {label: 'Varão', mat: 'inox'},
@@ -37,7 +49,7 @@
       roupa3: {label: 'Roupa', mat: 'linho', tint: '#8a8f84', decor: true}
     },
     parts: [
-      {id: 'rodape', name: 'Rodapé', role: 'rodape', slot: 'corpo', shape: 'box', hide: 'rod < 0.005', geo: ['-W/2 + 0.01', 'W/2 - 0.01', 0, 'rod', 'zb + 0.02', 'zf - 0.04']},
+      {id: 'rodape', name: 'Rodapé', role: 'rodape', slot: 'corpo', shape: 'box', hide: 'rod < 0.005', geo: ['-W/2 + esp', 'W/2 - esp', 0, 'rod', 'zb + 0.02', 'zf - 0.04']},
       {id: 'lat', name: 'Lateral', role: 'estrutura', slot: 'corpo', repeat: 2, shape: 'box', grain: 'y', geo: ['i==0 ? -W/2 : W/2 - esp', 'i==0 ? -W/2 + esp : W/2', 0, 'H', 'zb', 'zf']},
       {id: 'div', name: 'Divisória', role: 'estrutura', slot: 'interior', repeat: 'nP - 1', shape: 'box', grain: 'y', vars: {x: '-W/2 + esp + (i + 1) * cw + i * esp'}, geo: ['x', 'x + esp', 'yIn0', 'yIn1', 'zb + cos', 'zf']},
       {id: 'topo', name: 'Tampo', role: 'estrutura', slot: 'corpo', shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp', 'H', 'zb', 'zf']},
@@ -78,10 +90,10 @@
       /* ---- portas ---- */
       {id: 'porta', name: 'Porta', role: 'porta', slot: 'frentes', repeat: 'nP', hide: "abertura != 'batente'", shape: 'box', grain: 'y',
         vars: {dw: 'W / nP', a: '-W/2 + i * dw + gap', b: '-W/2 + (i + 1) * dw - gap'},
-        geo: ['a', 'b', 'rod + gap', 'H - gap', 'zf', 'zf + ft'], pivot: ['i % 2 == 0 && i != n - 1 ? a : b', 0, 'zf + ft']},
+        geo: ['a', 'b', 'rod + gap', "puxador == 'gola' ? H - 0.035 : H - gap", 'zf', 'zf + ft'], pivot: ['i % 2 == 0 && i != n - 1 ? a : b', 0, 'zf + ft']},
       {id: 'correr', name: 'Porta de correr', role: 'porta', slot: 'frentes', repeat: 'nP', hide: "abertura != 'correr'", shape: 'box',
-        vars: {lw: '(W - 2*esp + (nP - 1) * 0.03) / nP', a: '-W/2 + esp + i * (lw - 0.03)', zc: 'i % 2 == 0 ? zf + 0.002 : zf - 0.028'},
-        geo: ['a', 'a + lw', 'rod + esp + 0.004', 'H - esp - 0.004', 'zc', 'zc + ft']},
+        vars: {lw: '(W - 2*esp + (nP - 1) * 0.03) / nP', a: '-W/2 + esp + i * (lw - 0.03)', zc: 'i % 2 == 0 ? zf + 0.026 : zf + 0.002'},  // duas calhas à frente do corpo
+        geo: ['a', 'a + lw', 'rod + esp + 0.004', 'H - esp - 0.024', 'zc', 'zc + ft']},
       {id: 'pux', name: 'Puxador', role: 'puxador', slot: 'puxadores', repeat: 'nP', hide: "abertura != 'batente' || puxador != 'barra'",
         vars: {dw: 'W / nP', hx: 'i % 2 == 0 && i != n - 1 ? -W/2 + (i + 1) * dw - 0.045 : -W/2 + i * dw + 0.045', zp: 'zf + ft'},
         parts: [
@@ -90,8 +102,8 @@
         ]},
       {id: 'botao', name: 'Botão', role: 'puxador', slot: 'puxadores', repeat: 'nP', hide: "abertura != 'batente' || puxador != 'botao'", shape: 'cyl',
         vars: {dw: 'W / nP', hx: 'i % 2 == 0 && i != n - 1 ? -W/2 + (i + 1) * dw - 0.05 : -W/2 + i * dw + 0.05'}, geo: ['z', 'hx', 1.05, 0.016, 'zf + ft', 'zf + ft + 0.022', 16]},
-      {id: 'gola', name: 'Perfil gola', role: 'puxador', slot: 'puxadores', hide: "puxador != 'gola' || abertura != 'batente'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - 0.035', 'H - 0.015', 'zf - 0.004', 'zf']},
-      {id: 'calha', name: 'Calha', role: 'estrutura', slot: 'puxadores', hide: "abertura != 'correr'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp - 0.02', 'H - esp', 'zf - 0.03', 'zf + 0.022']}
+      {id: 'gola', name: 'Perfil gola', role: 'puxador', slot: 'puxadores', hide: "puxador != 'gola' || abertura != 'batente'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - 0.035', 'H - esp', 'zf - 0.002', 'zf']},
+      {id: 'calha', name: 'Calha', role: 'estrutura', slot: 'puxadores', hide: "abertura != 'correr'", shape: 'box', geo: ['-W/2 + esp', 'W/2 - esp', 'H - esp - 0.02', 'H - esp', 'zf', 'zf + 0.048']}
     ]
   };
   // o varão é um cilindro ao longo de X: ['x', cz, cy, r, x0, x1]

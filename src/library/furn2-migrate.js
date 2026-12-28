@@ -22,6 +22,32 @@
     'mesa-centro': p => ({tpl: 'mesa', params: {W: p.width, D: lc(p.shape) === 'redonda' ? p.width : p.depth, H: p.height, forma: lc(p.shape) === 'redonda' ? 'redonda' : 'retangular', pes: 'retos', sp: 0.04},
       slots: {tampo: {mat: 'nogueira', tint: p.color}, pes: {mat: 'nogueira', tint: p.color}}})
   };
+  /* cor v1 → material v2: madeira parecida (se houver) ou lacado tingido; kinds limita as famílias */
+  function lib() { try { return typeof window !== 'undefined' && window.FurnMat ? window.FurnMat.LIB : require('./furn-materials.js').LIB; } catch (e) { return null; } }
+  function rgb(h) { const n = parseInt(String(h || '#888888').slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function nearMat(hex, fallback, kinds) {
+    const L = lib(); if (!hex || !L) return {mat: fallback || 'lacado', tint: hex || undefined};
+    const c = rgb(hex); let best = null, bd = 1e9;
+    for (const id in L) { const m = L[id]; if (!(kinds || ['madeira']).includes(m.kind) || m.tint) continue; const q = rgb(m.color), d = Math.hypot(c[0] - q[0], c[1] - q[1], c[2] - q[2]); if (d < bd) { bd = d; best = id; } }
+    return bd < 48 ? {mat: best} : {mat: fallback || 'lacado', tint: hex};
+  }
+  const BEDS = [[0.90, 1.90, '90x190'], [1.35, 1.90, '135x190'], [1.50, 2.00, '150x200'], [1.60, 2.00, '160x200'], [1.80, 2.00, '180x200'], [2.00, 2.00, '200x200']];
+  function bed(p) {
+    const w = p.width || 1.46, d = p.depth || 2.06; let best = BEDS[2], bs = 1e9;
+    for (const b of BEDS) { const s = Math.abs(w - (b[0] + 0.07)) + 0.5 * Math.abs(d - (b[1] + 0.17)); if (s < bs) { bs = s; best = b; } }
+    return {tpl: 'cama', params: {colchao: best[2], hc: Math.max(0.75, Math.min(1.5, p.height || 1.0)), cab: 'lisa', base: 'pes', mc: false, roupa: true, hm: 0.55},
+      slots: {estrutura: nearMat(p.color, 'lacado'), cabeceira: nearMat(p.color, 'lacado'), edredao: {mat: 'linho', tint: p.color2 || '#9fb3c8'}}};
+  }
+  Object.assign(MAP, {
+    'cama-solteiro': bed, 'cama-casal': bed, 'cama-king': bed,
+    'comoda': p => ({tpl: 'comoda', params: {W: p.width, D: p.depth, H: p.height, rows: +p.rows || 4, cols: +p.cols || 1, base: 'pes', hb: 0.08, puxador: 'barra'},
+      slots: {corpo: nearMat(p.color), frentes: nearMat(p.color), tampo: nearMat(p.color), puxadores: nearMat(p.color2, 'metal-preto', ['metal'])}}),
+    'mesa-cabeceira': p => ({tpl: 'comoda', params: {W: p.width, D: p.depth, H: p.height, rows: +p.drawers || 2, cols: 1, base: p.legs === 'Não' ? 'rodape' : 'pes', hb: p.legs === 'Não' ? 0.03 : 0.12, puxador: 'botao'},
+      slots: {corpo: nearMat(p.color), frentes: nearMat(p.color), tampo: nearMat(p.color)}}),
+    'estante': p => { const n = +p.shelves || 5, w = p.width || 0.8;
+      return {tpl: 'estante', params: {W: w, D: p.depth, H: p.height, nR: Math.max(2, n), nC: w > 1.0 ? 2 : 1, costas: p.back !== 'Não', livros: p.books !== 'Não', baixo: 'aberto', base: 'rodape', esp: 0.018},
+        slots: {corpo: nearMat(p.color), costas: nearMat(p.color)}}; }
+  });
   function sofa(p, n) {
     const arm = 0.2, lw = Math.max(0.55, Math.min(0.95, ((p.width || 2) - 2 * arm) / n));
     return {tpl: 'sofa-modular', params: {nL: n, lw, D: p.depth, H: p.height, chaise: 'sem', braco: 'largo', pes: lc(p.legs) === 'metal' ? 'metal' : lc(p.legs) === 'sem pernas' ? 'sem' : 'madeira', almof: 0},
