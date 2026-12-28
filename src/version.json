@@ -1,5 +1,5 @@
 {
-  "version": "0.3.2",
+  "version": "0.4.0",
   "minNative": "0.3.0",
-  "notes": "Visual profissional: interface Normal ou Minimal e tema Claro, Escuro ou Automático. A caneta desenha e os dedos navegam, sem o botão «Dedo»; dois dedos deslocam e fazem zoom. Sensibilidade de toque, deslocar e zoom nas Definições, agora organizadas por secções. Objeto selecionado sempre à vista, com a caixa à medida certa."
+  "notes": "Os teus projetos ficam guardados sozinhos, com galeria, versões e reciclagem. Começa de uma planta pronta (Estúdio, T1, T2 ou Moradia) ou de uma folha em branco. Exporta em .skretch, imagem, GLB ou OBJ e abre ficheiros que te enviem. Interface nova: catálogo com miniaturas, pesquisa e menu junto ao objeto."
 }
