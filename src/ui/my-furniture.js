@@ -738,7 +738,12 @@
   function partNames(def) {
     const t = tplOf(def); if (!t) return null;
     const idx = new Map(); (function walk(L) { (L || []).forEach(p => { if (p.id && p.name) idx.set(p.id, p.name); walk(p.parts); }); })(t.parts);
-    return key => { const last = String(key).split('/').pop(), mm = /^(.*?)(?:#(\d+))?$/.exec(last); const n = idx.get(mm[1]); return n ? n + (mm[2] != null ? ' ' + (+mm[2] + 1) : '') : null; };
+    // «col#2/porta#0» → «Porta 1 · Coluna 3» (as portas de colunas diferentes não ficam todas «Porta 1»)
+    return key => {
+      const segs = String(key).split('/').map(x => /^(.*?)(?:#(\d+))?$/.exec(x)), last = segs.pop(), n = idx.get(last[1]); if (!n) return null;
+      const up = segs.filter(m => m[2] != null && idx.get(m[1])).map(m => idx.get(m[1]) + ' ' + (+m[2] + 1));
+      return n + (last[2] != null ? ' ' + (+last[2] + 1) : '') + (up.length ? ' · ' + up.reverse().join(' · ') : '');
+    };
   }
   function separateSheet(instId, so) {
     so = so || {};
@@ -771,6 +776,7 @@
   async function separate(instId, o) {
     o = o || {};
     const m = A.model, it = K.getInst(m, instId), d = it && m.defs[it.def]; if (!d) return null;
+    const T0 = it.T.slice();
     const base = A.snapJ();   // antes de tudo: Anular volta exatamente ao modelo de antes (igual ao byte)
     if (o.keep) { try { await save({instId, link: true}); } catch (x) { console.warn(x); } }
     const names = partNames(d);
@@ -781,7 +787,15 @@
     A.lastOp = null; A.commit(base); A.rebuild();
     // vindo do editor (peça escolhida → Separar): fica selecionada a peça, pronta para Puxar/Mover
     const want = o.keys && o.keys.length && ids.length ? ids.filter(nid => { const x = K.getInst(A.model, nid), dd = x && A.model.defs[x.def]; return dd && dd.piece && o.keys.includes(dd.piece.key); }) : [];
-    try { if (want.length && FS() && FS().selectMany) { FS().selectMany(want); const f = $('instFocus'); if (f) f.click(); } else if (FS()) FS().clearSel(); } catch (x) {}
+    try {
+      if (want.length && FS() && FS().selectMany) {
+        FS().selectMany(want);
+        // enquadrar as peças vistas de frente do móvel (a vista de antes podia estar atrás de uma parede)
+        const box = new T3.Box3(); want.forEach(nid => { const x = K.getInst(A.model, nid), dd = x && A.model.defs[x.def]; if (!dd || !dd.box) return; for (let i = 0; i < 8; i++) box.expandByPoint(new T3.Vector3(...K.M4.applyToPoint(x.T, [dd.box[i & 1][0], dd.box[(i >> 1) & 1][1], dd.box[(i >> 2) & 1][2]]))); });
+        const fz = [T0[8], T0[10]], fl = Math.hypot(fz[0], fz[1]) || 1;
+        if (!box.isEmpty() && A.fitBox) A.fitBox(box.expandByScalar(0.5), new T3.Vector3(fz[0] / fl * 0.55, 1.5, fz[1] / fl * 0.55).normalize());
+      } else if (FS()) FS().clearSel();
+    } catch (x) { console.warn(x); }
     buzz(14);
     snack(o.level === 'mesh' ? 'Separado: agora é geometria solta' : `Separado em <b>${ids.length} ${ids.length === 1 ? 'peça' : 'peças'}</b> · usa o <b>Puxar</b> numa peça`, 'Anular', () => A.undo(), null, 6000);
     return ids;

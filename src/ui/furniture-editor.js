@@ -1086,6 +1086,7 @@
         try {
           const params = isAlt ? v.params : CAT().resolveTeto(S.tpl, Object.assign({}, S.params, v.params), teto());
           const slots = isAlt ? v.slots : Object.assign({}, S.slots, v.slots || {});
+          if (thCache.size > 48) thCache.delete(thCache.keys().next().value);   // miniaturas em memória: no máximo ~48 (data URLs)
           thCache.set(key, shot(CAT().build(S.tpl, params, {slots, ov: isAlt ? v.ov : S.ov, teto: teto()}), 260, 180));
         } catch (err) { thCache.set(key, ''); }
       }
