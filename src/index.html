@@ -9,6 +9,7 @@
 <script>/* aplicar o aspeto antes de desenhar (sem piscar) */try{var s=JSON.parse(localStorage.getItem('skretch.settings')||'{}'),r=document.documentElement;r.dataset.ui=s.ui==='minimal'?'minimal':'normal';if(s.theme==='light'||s.theme==='dark')r.dataset.theme=s.theme;r.dataset.density=s.density||'normal';r.dataset.labels=s.toolLabels===false?'off':'on';var w=innerWidth,h=innerHeight;r.dataset.lay=r.dataset.ui==='minimal'||(h<=520&&w>h)?'col':(w>=900&&h>520?'tab':'dock');}catch(e){}</script>
 <link rel="stylesheet" href="ui/tokens.css">
 <link rel="stylesheet" href="ui/theme.css">
+<link rel="stylesheet" href="ui/projects.css">
 <!-- v040:css-projetos -->
 <!-- v040:css-biblioteca -->
 <link rel="stylesheet" href="ui/library.css">
@@ -290,6 +291,9 @@
 <script src="ui/app.js"></script>
 <script src="ui/features.js"></script>
 <script src="ui/shell.js"></script>
+<script src="platform/store.js"></script>
+<script src="platform/plans.js"></script>
+<script src="ui/projects.js"></script>
 <!-- v040:js-projetos -->
 <!-- v040:js-biblioteca -->
 <script src="ui/library-ui.js"></script>

@@ -17,7 +17,8 @@ const fmt = m => { const x = Math.round(m * 1000) / 1000; return NF ? NF.format(
 const now = () => performance.now();
 
 /* ================= extensões ================= */
-const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {}};
+const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {},
+  onSave: [], onBack: [], store: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo
 
 /* ================= modelo e histórico ================= */
 let model = K.create();
@@ -29,7 +30,12 @@ function save() {
   try { if (K.purgeDefs) K.purgeDefs(model); } catch (e) {}
   // o «Guardado» do topo mostra o estado real (antes ficava sempre verde, mesmo sem espaço para guardar)
   const ss = document.querySelector('#top h1 small');
-  try { localStorage.setItem(KEY, snapJ()); if (ss && ss.classList.contains('err')) { ss.classList.remove('err'); ss.textContent = 'Guardado'; } }
+  // v0.4 projetos: o projects.js grava no IndexedDB (com debounce). O localStorage passa a espelho de compatibilidade
+  // (um recuo do OTA para a 0.3.x continua a ver o desenho mais recente); com o IndexedDB ativo, falhar o espelho não é «Não guardado».
+  const j = snapJ();
+  for (let i = 0; i < EXT.onSave.length; i++) { try { EXT.onSave[i](j); } catch (e) { console.warn(e); } }
+  if (EXT.store) { hotSnap(); return; } // o projects.js escreve o espelho (com o número de revisão)
+  try { localStorage.setItem(KEY, j); if (ss && ss.classList.contains('err')) { ss.classList.remove('err'); ss.textContent = 'Guardado'; } }
   catch (e) { if (ss && !ss.classList.contains('err')) { ss.classList.add('err'); ss.textContent = 'Não guardado'; }
     if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }
   hotSnap();
@@ -71,8 +77,9 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72));
 const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(6, 12, 8); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xffffff, 0.18); sun2.position.set(-8, 4, -6); scene.add(sun2);
 const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.transparent = true; grid.material.opacity = 0.6; grid.position.y = -0.002; scene.add(grid);
+const axLines = []; // (v0.4: guardadas para as miniaturas as esconderem)
 [[[-500, 0, 0], [500, 0, 0], AX[0].c], [[0, 0, -500], [0, 0, 500], AX[1].c], [[0, 0, 0], [0, 500, 0], AX[2].c]].forEach(([a, b, c]) => {
-  scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([T3(a), T3(b)]), new THREE.LineBasicMaterial({color: c})));
+  scene.add(axLines[axLines.push(new THREE.Line(new THREE.BufferGeometry().setFromPoints([T3(a), T3(b)]), new THREE.LineBasicMaterial({color: c}))) - 1]);
 });
 const frontMat = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const backMat = new THREE.MeshLambertMaterial({color: 0x9aaabb, side: THREE.BackSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
@@ -1291,6 +1298,8 @@ cv.addEventListener('pointercancel', e => {
 /* botão Voltar do Android: fecha painéis ou cancela a ferramenta em vez de sair da app */
 try { history.pushState({skretch: 1}, ''); } catch (e) {}
 addEventListener('popstate', () => {
+  // v0.4 projetos: galeria e folhas dos projetos tratam o Voltar primeiro (devolvem true se o usaram)
+  if (EXT.onBack.some(fn => { try { return fn(); } catch (e) { return false; } })) { try { history.pushState({skretch: 1}, ''); } catch (e) {} return; }
   const open = [...document.querySelectorAll('.sheet.show, #pad.show')];
   if (open.length) open.forEach(el => el.classList.remove('show'));
   else if (st) cancelTool();
@@ -1425,6 +1434,38 @@ function start(d) {
   if (!d.cam) { const box = modelBox(); const s = box.getBoundingSphere(new THREE.Sphere()); target.copy(s.center); camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(Math.max(12, s.radius * 3))); }
   req(); hotSnap();
 }
+/* v0.4 projetos: abrir outro modelo (limpa o desfazer, que era do projeto anterior) e fotografar a vista para miniaturas/PNG */
+function openModel(m, o) {
+  o = o || {}; cancelTool(); model = K.migrate(m || K.create()); undoStack = []; redoStack = []; lastOp = null; clearSel(); triCache.clear();
+  rebuild(); updUndo(); setPlan(false);
+  const s = modelBox().getBoundingSphere(new THREE.Sphere()); anim = inertia = null; target.copy(s.center);
+  const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect), d = Math.max(1, s.radius) / Math.sin(Math.min(vf, hf) / 2) * 1.05;
+  camera.position.copy(s.center).add(new THREE.Vector3(1, 0.85, 1.25).normalize().multiplyScalar(model.v.length ? d : Math.max(12, d))); req();
+  if (o.save) save();
+}
+// desenha a cena num alvo fora do ecrã (w×h px) e devolve um canvas 2D. iso: câmara «ver tudo» em perspetiva; senão a vista atual
+function shot(w, h, o) {
+  o = o || {}; const helpers = [hl, selMesh, selLines, fx, snapPt].concat(o.iso ? axLines : []), vis = helpers.map(x => x.visible);
+  const cam = camera.clone(); cam.aspect = w / h;
+  const s = modelBox().getBoundingSphere(new THREE.Sphere()), r = Math.max(1, s.radius);
+  if (o.iso) {
+    const dir = new THREE.Vector3(1, 0.8, 1.2).normalize();
+    const vf = cam.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * cam.aspect), d = r / Math.sin(Math.min(vf, hf) / 2) * (o.pad || 0.8);
+    cam.position.copy(s.center).addScaledVector(dir, d); cam.up.set(0, 1, 0); cam.lookAt(s.center);
+  }
+  // profundidade apertada à volta do modelo (o alvo fora do ecrã tem menos precisão do que o ecrã)
+  const dc = cam.position.distanceTo(s.center); cam.near = Math.max(0.01, dc - r * 1.5, dc / 1000); cam.far = dc + r * 3 + 20;
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const rt = new THREE.WebGLRenderTarget(w, h); rt.depthTexture = new THREE.DepthTexture(w, h); rt.depthTexture.type = THREE.UnsignedIntType;
+  const buf = new Uint8Array(w * h * 4), bg = scene.background;
+  helpers.forEach(x => { x.visible = false; }); const gy = grid.position.y; if (o.iso) grid.position.y = -0.03 - r * 0.004; // a grelha não atravessa o chão na miniatura
+  if (o.background) scene.background = new THREE.Color(o.background);
+  try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf); }
+  finally { renderer.setRenderTarget(null); rt.depthTexture.dispose(); rt.dispose(); scene.background = bg; grid.position.y = gy; helpers.forEach((x, i) => { x.visible = vis[i]; }); req(); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), row = w * 4;
+  for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * row, (h - y) * row), y * row); // o WebGL lê de baixo para cima
+  ctx.putImageData(img, 0, 0); return c;
+}
 window.SkretchApp = {
   EXT, K, THREE, scene, camera, target, COLORS, AX, setView, applyTheme, get planMode() { return planMode; },
   get model() { return model; }, set model(m) { model = m; },
@@ -1436,7 +1477,8 @@ window.SkretchApp = {
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },
   stage, cv, T3, A3,
-  get meshF() { return meshF; }, get triFace() { return triFace; }   // para raios do lado de trás (Colocar)
+  get meshF() { return meshF; }, get triFace() { return triFace; },   // para raios do lado de trás (Colocar)
+  renderer, openModel, shot // v0.4 projetos
 };
 window.__casa = {
   get model() { return model; }, camera, target, get tool() { return tool; }, get state() { return st; },
