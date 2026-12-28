@@ -52,6 +52,9 @@ async def main():
         mid = r['id']
 
         # ---------- gravação automática sobrevive a recarregar ----------
+        await pg.evaluate("""() => { const A = SkretchApp, b = A.snapJ(); A.model.f[3].c = '#e9d8a6'; A.commit(b); }""")
+        await pg.wait_for_timeout(1200)
+        old_pair = await pg.evaluate("[localStorage.getItem('skretch.model.v3'), localStorage.getItem('skretch.mirror.v4')]")
         await pg.evaluate("""() => { const A = SkretchApp, b = A.snapJ(); A.model.f[1].c = '#4f6d7a'; A.commit(b); A.rebuild(); }""")
         await pg.wait_for_timeout(1300)
         st = await pg.evaluate("SkretchProjects.status")
@@ -67,9 +70,16 @@ async def main():
         r = await pg.evaluate("""async () => ({j: SkretchApp.snapJ(), head: await SkretchProjects._.store().head(SkretchProjects.current().id)})""")
         t('recarregar logo a seguir a editar: nada se perde', r['j'] == before and r['head'] == before)
 
-        # espelho antigo (já visto) → o IndexedDB ganha; espelho desconhecido (editado pela 0.3.x depois de um recuo) → o espelho ganha
+        # desfazer até um estado já gravado e recarregar logo: fica o estado do desfazer
+        await pg.evaluate("""() => { const A = SkretchApp, b = A.snapJ(); A.model.f[4].c = '#2f3237'; A.commit(b); }""")
+        await pg.wait_for_timeout(1200)
+        await pg.tap('#undo'); await pg.wait_for_timeout(50)
+        before = await pg.evaluate("SkretchApp.snapJ()")
+        await pg.reload(); await wait_ready(pg)
+        t('desfazer para um estado antigo + recarregar logo: mantém', await pg.evaluate("SkretchApp.snapJ()") == before)
+        # espelho antigo (rev menor, como uma leitura atrasada) → o IndexedDB ganha; espelho mudado por fora (a 0.3.x depois de um recuo) → o espelho ganha
         cur_j = await pg.evaluate("SkretchApp.snapJ()")
-        await pg.evaluate("(t) => localStorage.setItem('skretch.model.v3', t)", V03)
+        await pg.evaluate("(p) => { localStorage.setItem('skretch.model.v3', p[0]); localStorage.setItem('skretch.mirror.v4', p[1]); }", old_pair)
         await pg.reload(); await wait_ready(pg)
         t('espelho antigo: abre o mais recente do IndexedDB', await pg.evaluate("SkretchApp.snapJ()") == cur_j)
         t('espelho antigo: o espelho é reposto', await pg.evaluate("localStorage.getItem('skretch.model.v3')") == cur_j)

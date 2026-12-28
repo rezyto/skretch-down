@@ -34,7 +34,7 @@ function save() {
   // (um recuo do OTA para a 0.3.x continua a ver o desenho mais recente); com o IndexedDB ativo, falhar o espelho não é «Não guardado».
   const j = snapJ();
   for (let i = 0; i < EXT.onSave.length; i++) { try { EXT.onSave[i](j); } catch (e) { console.warn(e); } }
-  if (EXT.store) { if (j.length <= EXT.store.mirrorMax) try { localStorage.setItem(KEY, j); } catch (e) {} hotSnap(); return; }
+  if (EXT.store) { hotSnap(); return; } // o projects.js escreve o espelho (com o número de revisão)
   try { localStorage.setItem(KEY, j); if (ss && ss.classList.contains('err')) { ss.classList.remove('err'); ss.textContent = 'Guardado'; } }
   catch (e) { if (ss && !ss.classList.contains('err')) { ss.classList.add('err'); ss.textContent = 'Não guardado'; }
     if (now() - saveWarned > 60000) { saveWarned = now(); setTimeout(() => toast('Atenção: não há espaço para guardar o projeto. Usa «Copiar projeto» no menu para não o perderes.'), 0); } }

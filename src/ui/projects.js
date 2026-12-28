@@ -135,6 +135,7 @@
 
   /* ================= gravação automática ================= */
   function onSave(json) {
+    if (store) writeMirror(json); // com o IndexedDB ativo, o app.js deixa o espelho para aqui
     if (suppress) return;
     lastJson = json; dirty = true; thumbDirty = true; editsSinceVersion++;
     if (!store) return; // ainda a arrancar (ou modo antigo): grava quando ficar pronto
@@ -143,14 +144,20 @@
     if (!tMax) tMax = setTimeout(flush, MAX_WAIT);
   }
   // espelho de compatibilidade (o app.js escreve-o; aqui só se lê o hash para saber quem é mais recente no arranque)
-  // mirrorHash = o último texto espelhado; mirrorSeen = os últimos 40. No arranque, um espelho com um hash já visto é antigo
-  // (o IndexedDB ganha); um hash desconhecido foi escrito sem passar por aqui (fecho antes de gravar, ou a 0.3.x) e ganha o espelho.
-  let seenHashes = [];
-  const mirrorKv = json => {
-    if (json.length > MIRROR_MAX) return {};
-    const h = SS.hash(json); seenHashes = seenHashes.filter(x => x !== h).concat(h).slice(-40);
-    return {mirrorHash: h, mirrorSeen: seenHashes.slice()};
-  };
+  // Espelho de compatibilidade (localStorage 'skretch.model.v3', lido pela 0.3.x num recuo do OTA) + 'skretch.mirror.v4' = {rev, h, id}.
+  // rev sobe a cada gravação; o IndexedDB guarda o rev da cabeça (kv mirrorRev). No arranque: espelho com rev maior → ainda não
+  // chegou ao IndexedDB (a app fechou antes); rev menor ou igual → o IndexedDB é mais recente; hash diferente do registado →
+  // o espelho foi mudado por fora (a 0.3.x depois de um recuo) e ganha.
+  const MKEY = 'skretch.mirror.v4';
+  let mirRev = 0, mirJson = null;
+  function writeMirror(json) {
+    if (json.length > MIRROR_MAX) return;
+    try { localStorage.setItem(KEY, json); } catch (e) { return; }
+    mirRev++; mirJson = json;
+    try { localStorage.setItem(MKEY, JSON.stringify({rev: mirRev, h: SS.hash(json), id: cur ? cur.id : null})); } catch (e) {}
+  }
+  const readMirror = () => { try { const o = JSON.parse(localStorage.getItem(MKEY) || 'null'); return o && typeof o.rev === 'number' ? o : null; } catch (e) { return null; } };
+  const mirrorKv = json => (json === mirJson ? {mirrorRev: mirRev} : {});
   const putKv = (S, o) => Object.keys(o).forEach(k => S.kv.put({k, v: o[k]}));
   function flush() {
     clearTimeout(tDeb); clearTimeout(tMax); tDeb = tMax = 0;
@@ -158,7 +165,7 @@
     const run = async () => {
       if (!dirty) return;
       dirty = false;
-      const json = lastJson != null ? lastJson : A.snapJ();
+      const json = lastJson != null ? lastJson : A.snapJ(), rev = json === mirJson ? mirRev : null;
       try {
         const stats = statsOf(A.model);
         if (!cur) {
@@ -167,7 +174,7 @@
           lastVersionAt = Date.now(); SS.persist();
           await store.kvSet('lastOpen', cur.id);
         }
-        cur = await store.saveHead(cur.id, json, {stats, kv: Object.assign({lastOpen: cur.id}, mirrorKv(json))});
+        cur = await store.saveHead(cur.id, json, {stats, kv: Object.assign({lastOpen: cur.id}, rev != null ? {mirrorRev: rev} : {})});
         upsert(cur);
         if (!dirty) setStatus('saved');
         emit('saved');
@@ -1108,23 +1115,24 @@
     await refresh();
     const active = projects.filter(p => !p.deletedAt);
     const lastId = await store.kvGet('lastOpen');
-    seenHashes = (await store.kvGet('mirrorSeen')) || [];
-    { const mh0 = await store.kvGet('mirrorHash'); if (mh0 && !seenHashes.includes(mh0)) seenHashes.unshift(mh0); }
+    const mir = readMirror(), idbRev = (await store.kvGet('mirrorRev')) || 0;
+    mirRev = Math.max(mir ? mir.rev : 0, idbRev);
     cur = active.find(p => p.id === lastId) || null;
     // quem é mais recente: o espelho do localStorage (o editor já o mostra) ou a cabeça no IndexedDB?
     let ls = null; try { ls = localStorage.getItem(KEY); } catch (e) {}
     const lsModel = SS.parseModel(ls);
     if (cur) {
-      const head = await store.head(cur.id), mh = await store.kvGet('mirrorHash');
-      const known = new Set(seenHashes.concat(mh || []));
+      const head = await store.head(cur.id);
       if (!lsModel) {
         // sem espelho legível: o IndexedDB é a fonte (o espelho volta a ser escrito)
         if (head && SS.parseModel(head)) loadIntoEditor(SS.parseModel(head)); else cur = null;
       } else if (ls !== head) {
-        if (!known.has(SS.hash(ls))) {
+        const foreign = !mir || mir.h !== SS.hash(ls);
+        if (foreign || mir.rev > idbRev) {
           // o espelho foi escrito sem passar por aqui (a app fechou antes de gravar, ou uma versão antiga editou): o espelho ganha
-          if (head) await store.addVersion(cur.id, {kind: 'safety', name: 'Antes de recuperar', json: head, stats: statsOf(head)});
-          cur = await store.saveHead(cur.id, ls, {stats: statsOf(lsModel), kv: Object.assign({lastOpen: cur.id}, mirrorKv(ls))});
+          if (head && foreign) await store.addVersion(cur.id, {kind: 'safety', name: 'Antes de recuperar', json: head, stats: statsOf(head)});
+          mirJson = ls;
+          cur = await store.saveHead(cur.id, ls, {stats: statsOf(lsModel), kv: {lastOpen: cur.id, mirrorRev: mirRev}});
         } else if (head) loadIntoEditor(SS.parseModel(head)); // espelho antigo: o IndexedDB é mais recente
       }
     }
@@ -1133,7 +1141,7 @@
       const known = await Promise.all(active.map(p => store.head(p.id)));
       if (!known.includes(ls)) {
         cur = await store.create({name: defaultName(), json: ls, stats: statsOf(lsModel), app: appVersion(), origin: 'recuperado'});
-        await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: cur.id}, mirrorKv(ls))));
+        await store.tx(['kv'], 'readwrite', S => putKv(S, {lastOpen: cur.id, mirrorRev: mirRev}));
       }
     }
     if (cur) upsert(cur);
