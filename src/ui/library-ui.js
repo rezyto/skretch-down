@@ -147,12 +147,15 @@
   /* ---------- estado ---------- */
   let mode = 'all', query = '', selId = null, counts = {}, inDetails = false, selFresh = false;
   const qIn = $('lbQ'), qX = $('lbQx');
-  $('lbSub').textContent = `${Lib.items.length} peças · tudo editável à medida`;
+  const EXT = [];   // 0.4.3: secções registadas por outros módulos (ui/my-furniture.js) — {id,label,icon,count,html,top,search,after,sub}
+  const setSub = () => { const extra = EXT.map(x => (x.sub ? x.sub() : '')).filter(Boolean).join(' '); $('lbSub').textContent = extra ? `${Lib.items.length} peças ${extra}` : `${Lib.items.length} peças · tudo editável à medida`; };
+  setSub();
 
   function renderChips() {
     const fv = favs().length;
     const chip = (attrs, icon, label, n, on) => `<button role="tab" ${attrs} class="lb-chip${on ? ' on' : ''}" aria-selected="${on}">${icon}<span>${esc(label)}</span>${n != null ? `<em>${n}</em>` : ''}</button>`;
     old.cats.innerHTML = chip('data-mode="all"', svg('all'), 'Tudo', Lib.items.length, mode === 'all' && !query) +
+      EXT.map(x => chip(`data-mode="${esc(x.id)}"`, x.icon || '', x.label, x.count() || null, mode === x.id && !query)).join('') +   // 0.4.3: secções de fora (Os meus móveis)
       chip('data-mode="fav"', svg('heart', 'lb-ih'), 'Favoritos', fv || null, mode === 'fav' && !query) +
       cats.map(c => chip(`data-cat="${esc(c.id)}"`, catIcon(c.id), c.name, c.items.length, mode === c.id && !query)).join('');
   }
@@ -178,11 +181,14 @@
   function renderContent() {
     const fv = favs(), rc = recents(); counts = inHouse();
     let h = '';
+    const ext = EXT.find(x => x.id === mode);
     if (query) {
+      h += EXT.map(x => (x.search ? x.search(query) : '')).join('');
       const r = search(query);
       h += sec(r.length ? `${r.length} ${r.length === 1 ? 'resultado' : 'resultados'}` : 'Sem resultados', null);
       if (r.length) h += `<div class="lb-grid">${r.map(it => card(it, fv)).join('')}</div>`;
       else h += `<div class="lb-empty">${svg('search')}<b>Nada com «${esc(query)}»</b><span>Experimenta: sofá, cama, janela, luz, armário</span></div>`;
+    } else if (ext) { h += ext.html();
     } else if (mode === 'fav') {
       const its = fv.map(id => Lib.get(id)).filter(Boolean);
       h += sec('Favoritos', its.length || null);
@@ -192,13 +198,15 @@
       const c = cats.find(x => x.id === mode);
       if (c) h += sec(c.name, c.items.length) + `<div class="lb-grid">${c.items.map(it => card(it, fv)).join('')}</div>`;
     } else {
+      h += EXT.map(x => (x.top ? x.top() : '')).join('');
       if (rc.length) h += sec('Usados há pouco', null, '<button class="lb-link" data-act="clear-rec">Limpar</button>') + `<div class="lb-row">${rc.map(id => mini(Lib.get(id))).join('')}</div>`;
       if (fv.length) h += sec('Favoritos', fv.length) + `<div class="lb-row">${fv.map(id => mini(Lib.get(id))).join('')}</div>`;
       cats.forEach(c => { h += sec(c.name, c.items.length, `<button class="lb-link" data-goto="${esc(c.id)}">Ver ${svg('chev')}</button>`) + `<div class="lb-grid">${c.items.map(it => card(it, fv)).join('')}</div>`; });
     }
     old.grid.innerHTML = h;
+    EXT.forEach(x => { if (x.after) try { x.after(old.grid, mode, query); } catch (e) { console.warn(e); } });
   }
-  function render() { renderChips(); renderContent(); renderBar(); }
+  function render() { setSub(); renderChips(); renderContent(); renderBar(); }
   function renderBar() {
     const it = selId && Lib.get(selId);
     bar.classList.toggle('show', !!it || inDetails);
@@ -389,7 +397,11 @@
 
   /* ---------- API ---------- */
   const pub = it => ({id: it.id, name: it.name, cat: it.cat, catName: catName(it.cat), dims: dimText(dimsOf(it), true), size: dimsOf(it), thumb: thumbUrl(it.id), mount: it.mount});
-  window.SkretchLibraryUI = {show, showDetails, used, paramsChanged, close: closeSheet};
+  window.SkretchLibraryUI = {show, showDetails, used, paramsChanged, close: closeSheet,
+    // 0.4.3: secções de fora no catálogo (chip + conteúdo); refresh() volta a desenhar se a folha estiver aberta
+    extend(x) { if (x && x.id && !EXT.some(e => e.id === x.id)) EXT.push(x); if (sheet.classList.contains('show') && !inDetails) render(); },
+    refresh() { if (sheet.classList.contains('show') && !inDetails) { setSub(); renderChips(); renderContent(); } else setSub(); },
+    setMode(m) { setMode(m); }, get mode() { return mode; }, get isOpen() { return sheet.classList.contains('show'); }};
   window.SkretchLibrary = {
     items: () => Lib.items.map(pub),
     search: q => search(q).map(pub),
@@ -399,7 +411,7 @@
     /* abre o catálogo; opts: {cat, query, item} — item marca o objeto (e mostra a barra «Colocar») */
     open(opts) {
       opts = opts || {};
-      if (opts.cat && (cats.some(c => c.id === opts.cat) || opts.cat === 'fav' || opts.cat === 'all')) { mode = opts.cat; query = ''; qIn.value = ''; qX.hidden = true; }
+      if (opts.cat && (cats.some(c => c.id === opts.cat) || opts.cat === 'fav' || opts.cat === 'all' || EXT.some(x => x.id === opts.cat))) { mode = opts.cat; query = ''; qIn.value = ''; qX.hidden = true; }
       if (opts.query != null) { query = String(opts.query).trim(); qIn.value = query; qX.hidden = !query; }
       if (A.tool !== 'library' && A.setTool) A.setTool('library');
       show();

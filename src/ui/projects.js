@@ -804,8 +804,11 @@
   async function buildSkretch(id) {
     await needZip();
     if (cur && cur.id === id) await flushNow();
-    const p = await store.get(id), json = await store.head(id);
+    const p = await store.get(id);
+    let json = await store.head(id);
     if (!p || json == null) throw new Error('projeto inexistente');
+    // 0.4.3: leva dentro (meta.lib) os «meus móveis» que o projeto usa, para abrir igual noutro telemóvel (ui/my-furniture.js)
+    try { if (window.MyFurniture && window.MyFurniture._embed) json = await window.MyFurniture._embed(json); } catch (e) { console.warn('meta.lib', e); }
     const F = window.fflate, enc = s => F.strToU8(s);
     const model = enc(json), thumb = await toJpeg(await store.getThumb(id));
     const thumbU8 = thumb ? new Uint8Array(await thumb.arrayBuffer()) : null;
@@ -1214,7 +1217,7 @@
     flush: flushNow, get status() { return status; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // para testes e para outras partes da app
-    _: {statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
+    _: {saveFile, statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
   };
   init().catch(e => { console.warn('projetos: arranque falhou', e); emit('unavailable'); });
 })();

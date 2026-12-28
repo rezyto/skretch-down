@@ -714,6 +714,11 @@ function buildCur() {
 // reutilizar a definição de um objeto igual (mesmo gerador e medidas) em vez de duplicar a geometria a cada colocação
 function defForCur(built) {
   const m = A.model, pj = JSON.stringify(curParams);
+  // 0.4.3 «Os meus móveis» (ui/my-furniture.js): definição completa guardada (com os campos v2); reutiliza-se enquanto a ficha não mudar
+  if (curItem.myDef) {
+    for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.my === curItem.id && d.myRev === curItem.myRev) return id; }
+    const id = K.defFromGeo(m, curItem.myDef); m.defs[id].my = curItem.id; m.defs[id].myRev = curItem.myRev; return id;
+  }
   for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.gen === curItem.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.cut || null) === JSON.stringify(built.cut || null)) return id; }
   return K.defFromGeo(m, {name: curItem.name, cat: curItem.cat, geo: built.geo, params: Object.assign({}, curParams), gen: curItem.id, cut: built.cut});
 }
