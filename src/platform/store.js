@@ -213,6 +213,7 @@
         S.kv.put({k: 'migration.v4', v: {done: true, projectId: main.id, at: Date.now(), hash: h, from: prim.key, extra: created.length - 1}});
         S.kv.put({k: 'lastOpen', v: main.id});
         S.kv.put({k: 'mirrorHash', v: h});
+        S.kv.put({k: 'mirrorSeen', v: [h]});
       });
       return {status: 'done', projectId: main.id, created: created.slice()};
     } catch (e) {

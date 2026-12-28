@@ -134,7 +134,15 @@
     if (!tMax) tMax = setTimeout(flush, MAX_WAIT);
   }
   // espelho de compatibilidade (o app.js escreve-o; aqui só se lê o hash para saber quem é mais recente no arranque)
-  const mirrorKv = json => (json.length <= MIRROR_MAX ? {mirrorHash: SS.hash(json)} : {});
+  // mirrorHash = o último texto espelhado; mirrorSeen = os últimos 40. No arranque, um espelho com um hash já visto é antigo
+  // (o IndexedDB ganha); um hash desconhecido foi escrito sem passar por aqui (fecho antes de gravar, ou a 0.3.x) e ganha o espelho.
+  let seenHashes = [];
+  const mirrorKv = json => {
+    if (json.length > MIRROR_MAX) return {};
+    const h = SS.hash(json); seenHashes = seenHashes.filter(x => x !== h).concat(h).slice(-40);
+    return {mirrorHash: h, mirrorSeen: seenHashes.slice()};
+  };
+  const putKv = (S, o) => Object.keys(o).forEach(k => S.kv.put({k, v: o[k]}));
   function flush() {
     clearTimeout(tDeb); clearTimeout(tMax); tDeb = tMax = 0;
     if (!ready || !store) return Promise.resolve();
@@ -303,7 +311,7 @@
     cur = await store.update(id, {opened: Date.now()});
     // o modelo pode mudar ao abrir (migração do kernel): a cabeça fica igual ao espelho, sem mexer na data
     if (j !== json) cur = await store.saveHead(id, j, {modified: p.modified, stats: statsOf(A.model), kv: Object.assign({lastOpen: id}, mirrorKv(j))});
-    else await store.tx(['kv'], 'readwrite', S => { S.kv.put({k: 'lastOpen', v: id}); const mk = mirrorKv(j); if (mk.mirrorHash) S.kv.put({k: 'mirrorHash', v: mk.mirrorHash}); });
+    else await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: id}, mirrorKv(j))));
     upsert(cur); lastVersionAt = Date.now(); editsSinceVersion = 0; thumbDirty = false; lastThumbAt = Date.now();
     setStatus('saved'); emit('open');
     if (!o.stay) hideGallery();
@@ -316,7 +324,7 @@
     const m = model || SS.parseModel(json) || K.create();
     const j = loadIntoEditor(m);
     cur = await store.create({name: name || defaultName(), json: j, stats: stats || statsOf(A.model), thumb, origin, app: appVersion()});
-    await store.tx(['kv'], 'readwrite', S => { S.kv.put({k: 'lastOpen', v: cur.id}); const mk = mirrorKv(j); if (mk.mirrorHash) S.kv.put({k: 'mirrorHash', v: mk.mirrorHash}); });
+    await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: cur.id}, mirrorKv(j))));
     upsert(cur); lastVersionAt = Date.now(); editsSinceVersion = 0; setStatus('saved'); emit('open');
     SS.persist();
     hideGallery();
@@ -342,7 +350,7 @@
       await leaveCurrent();
       // o projeto aberto vai para a reciclagem: o editor fica vazio (o espelho também, para um recuo da app não o mostrar)
       const j = loadIntoEditor(K.create()); cur = null;
-      await store.kvSet('mirrorHash', SS.hash(j)); await store.kvSet('lastOpen', null);
+      await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: null}, mirrorKv(j))));
       emit('close');
     }
     const p = await store.trash(id); upsert(p); renderGallery();
@@ -696,7 +704,7 @@
         upsert(await store.get(id));
         if (isCur()) {
           const j = loadIntoEditor(SS.parseModel(json));
-          if (j !== json) await store.saveHead(id, j, {kv: mirrorKv(j)}); else { const mk = mirrorKv(j); if (mk.mirrorHash) await store.kvSet('mirrorHash', mk.mirrorHash); }
+          if (j !== json) await store.saveHead(id, j, {kv: mirrorKv(j)}); else await store.tx(['kv'], 'readwrite', S => putKv(S, mirrorKv(j)));
           cur = await store.get(id); upsert(cur); emit('restore');
         }
       });
@@ -1060,6 +1068,9 @@
     const rows = [row('mProjects', 'Os meus projetos', showGallery), row('mExport', 'Exportar… (.skretch, imagem, 3D)', () => exportSheet()), row('mImport', 'Importar ficheiro…', pickFile), row('mVersions', 'Histórico de versões', () => versionsSheet())];
     const after = head && head.nextElementSibling && head.nextElementSibling.tagName === 'P' ? head.nextElementSibling : head;
     if (after) after.after(...rows); else box.prepend(...rows);
+    // a cópia por texto e o OBJ para a área de transferência passam a «Exportar…» / «Importar ficheiro…»
+    ['mCopy', 'mObj', 'mPaste', 'mLoad'].forEach(k => { const e = document.getElementById(k); if (e) e.style.display = 'none'; });
+    const mf = document.getElementById('mFile'); if (mf && mf.closest('label')) mf.closest('label').style.display = 'none';
     const mNew = document.getElementById('mNew');
     if (mNew) mNew.onclick = () => { close(); newProjectSheet(); };
   }
@@ -1081,22 +1092,24 @@
     await refresh();
     const active = projects.filter(p => !p.deletedAt);
     const lastId = await store.kvGet('lastOpen');
+    seenHashes = (await store.kvGet('mirrorSeen')) || [];
+    { const mh0 = await store.kvGet('mirrorHash'); if (mh0 && !seenHashes.includes(mh0)) seenHashes.unshift(mh0); }
     cur = active.find(p => p.id === lastId) || null;
     // quem é mais recente: o espelho do localStorage (o editor já o mostra) ou a cabeça no IndexedDB?
     let ls = null; try { ls = localStorage.getItem(KEY); } catch (e) {}
     const lsModel = SS.parseModel(ls);
     if (cur) {
       const head = await store.head(cur.id), mh = await store.kvGet('mirrorHash');
+      const known = new Set(seenHashes.concat(mh || []));
       if (!lsModel) {
-        // sem espelho (ou apagado): o editor está vazio — fica assim, sem projeto aberto, exceto se o projeto é grande demais para o espelho
-        if (head && head.length > MIRROR_MAX) { const j = loadIntoEditor(SS.parseModel(head)); void j; }
-        else cur = null;
+        // sem espelho legível: o IndexedDB é a fonte (o espelho volta a ser escrito)
+        if (head && SS.parseModel(head)) loadIntoEditor(SS.parseModel(head)); else cur = null;
       } else if (ls !== head) {
-        if (SS.hash(ls) !== mh) {
-          // o espelho mudou depois da última gravação (a app fechou antes de gravar, ou uma versão antiga editou): o espelho ganha
+        if (!known.has(SS.hash(ls))) {
+          // o espelho foi escrito sem passar por aqui (a app fechou antes de gravar, ou uma versão antiga editou): o espelho ganha
           if (head) await store.addVersion(cur.id, {kind: 'safety', name: 'Antes de recuperar', json: head, stats: statsOf(head)});
-          cur = await store.saveHead(cur.id, ls, {stats: statsOf(lsModel), kv: {mirrorHash: SS.hash(ls), lastOpen: cur.id}});
-        } else if (head) loadIntoEditor(SS.parseModel(head));
+          cur = await store.saveHead(cur.id, ls, {stats: statsOf(lsModel), kv: Object.assign({lastOpen: cur.id}, mirrorKv(ls))});
+        } else if (head) loadIntoEditor(SS.parseModel(head)); // espelho antigo: o IndexedDB é mais recente
       }
     }
     if (!cur && lsModel && (lsModel.f && lsModel.f.length || lsModel.inst && lsModel.inst.length || lsModel.e && lsModel.e.length)) {
@@ -1104,7 +1117,7 @@
       const known = await Promise.all(active.map(p => store.head(p.id)));
       if (!known.includes(ls)) {
         cur = await store.create({name: defaultName(), json: ls, stats: statsOf(lsModel), app: appVersion(), origin: 'recuperado'});
-        await store.tx(['kv'], 'readwrite', S => { S.kv.put({k: 'lastOpen', v: cur.id}); S.kv.put({k: 'mirrorHash', v: SS.hash(ls)}); });
+        await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: cur.id}, mirrorKv(ls))));
       }
     }
     if (cur) upsert(cur);
