@@ -605,7 +605,7 @@ function pvRender() {
   const w = cvs.clientWidth || 300, h = cvs.clientHeight || 180; pv.r.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.r.setSize(w, h, false);
   pv.cam.aspect = w / h; pv.cam.updateProjectionMatrix();
   const d = new THREE.Vector3(0.78, 0.62, 1.15).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), pvAng);
-  const fit = sp.radius / Math.sin(Math.PI * 30 / 360) * (w < h ? h / w : 1) * 0.92;
+  const fit = sp.radius / Math.sin(Math.PI * 30 / 360) * (w < h ? h / w : 1) * 1.08;
   pv.cam.position.copy(sp.center).add(d.multiplyScalar(fit)); pv.cam.lookAt(sp.center);
   pv.r.render(pv.sc, pv.cam);
 }
