@@ -15,6 +15,8 @@
   const MIME = 'application/vnd.skretchdown.project+zip';
   const SCHEMA = 3, CONTAINER = 1;
   const MAX_FILE = 100 * 1024 * 1024, MAX_UNZIP = 300 * 1024 * 1024, MAX_ENTRIES = 500;
+  // o fflate corta cada entrada ao tamanho declarado no diretório central, por isso estes limites também travam bombas zip
+  const MAX_MODEL = 64 * 1024 * 1024, MAX_THUMB = 8 * 1024 * 1024;
   const appVersion = () => (window.SkretchPlatform && window.SkretchPlatform.version) || '0.4.0';
 
   /* ================= pequenos utilitários de DOM ================= */
@@ -674,7 +676,8 @@
     const isCur = () => cur && cur.id === id;
     if (isCur()) { await flushNow(); if (thumbDirty) await saveThumb(); }
     const p = projects.find(x => x.id === id) || (await store.get(id));
-    const s = sheet({title: 'Versões', sub: p.name, full: true, back: true});
+    const urls = [];
+    const s = sheet({title: 'Versões', sub: p.name, full: true, back: true, onClose: () => setTimeout(() => urls.splice(0).forEach(u => URL.revokeObjectURL(u)), 400)});
     let selV = null, vs = [];
     const prevImg = h('img', {alt: ''}), tag = h('span', {class: 'tag'}), diffs = h('div', {class: 'diffs'});
     const prev = h('div', {class: 'pj-prev'}, prevImg, tag, diffs);
@@ -683,7 +686,6 @@
     s.foot.append(btnCopy, btnRest);
     const saveBtn = h('button', {class: 'pj-savev', html: icon('plus') + 'Guardar o estado atual como versão…', onclick: async () => { if (await saveVersion(id)) load(); }});
     s.body.append(prev, saveBtn, list, h('p', {class: 'pj-rule', text: 'Automáticas: de 10 em 10 minutos enquanto desenhas. Ficam as 30 mais recentes; as que têm nome só se apagam quando quiseres. Restaurar guarda primeiro o estado atual.'}));
-    const urls = [];
     const vURL = v => { if (!v.thumb) return null; const u = URL.createObjectURL(v.thumb); urls.push(u); return u; };
     const curURL = await getThumbURL(id);
     const curStats = (projects.find(x => x.id === id) || p).stats || {};
@@ -857,7 +859,8 @@
           count++; total += f.originalSize || 0;
           if (/(^|[\\/])\.\.([\\/]|$)/.test(f.name) || /^[\\/]/.test(f.name) || /^[a-z]:/i.test(f.name)) bad = 'caminho inválido no ficheiro';
           if (count > MAX_ENTRIES || total > MAX_UNZIP) bad = 'o ficheiro tem demasiado conteúdo';
-          return !bad && want.has(f.name) && (f.originalSize || 0) <= MAX_FILE;
+          if (f.name === 'model.json' && (f.originalSize || 0) > MAX_MODEL) bad = 'o modelo é demasiado grande';
+          return !bad && want.has(f.name) && (f.originalSize || 0) <= (f.name === 'model.json' ? MAX_MODEL : MAX_THUMB);
         }});
       } catch (e) { throw new Error('O ficheiro está estragado ou não é um projeto.'); }
       if (bad) throw new Error('Ficheiro recusado: ' + bad + '.');
@@ -915,9 +918,9 @@
   function importSheet(r) {
     return new Promise(resolve => {
       const clash = projects.find(p => !p.deletedAt && (p.id === r.id || p.name.toLocaleLowerCase('pt-PT') === r.name.toLocaleLowerCase('pt-PT')));
-      const s = sheet({title: 'Importar projeto', sub: r.kind === 'skretch' ? 'Ficheiro do Skretch Down' : 'Cópia antiga (texto)', onClose: v => resolve(v || null)});
-      const st = r.manifest && r.manifest.stats || statsOf(r.model) || {};
       const thumbU = r.thumb ? URL.createObjectURL(r.thumb) : null;
+      const s = sheet({title: 'Importar projeto', sub: r.kind === 'skretch' ? 'Ficheiro do Skretch Down' : 'Cópia antiga (texto)', onClose: v => { if (thumbU) setTimeout(() => URL.revokeObjectURL(thumbU), 400); if (v !== 'import') resolve(null); }});
+      const st = r.manifest && r.manifest.stats || statsOf(r.model) || {};
       s.body.append(h('div', {class: 'pj-imp'}, thumbBox(null, '', Promise.resolve(thumbU)),
         h('div', null, h('b', {text: r.name}), h('small', {text: (r.kind === 'skretch' ? '.skretch' : '.json') + ' · ' + kb(r.size) + (r.appVersion ? ' · feito na versão ' + r.appVersion : '')}),
           r.verified ? h('span', {class: 'pj-ver', html: icon('check') + 'Ficheiro verificado'}) : h('span', {class: 'pj-ver', html: icon('check') + 'Modelo válido'}))));
@@ -935,7 +938,7 @@
         r._clash = clash; r._name2 = n2;
       }
       s.foot.append(h('button', {class: 'pj-btn sec', text: 'Cancelar', onclick: () => s.close(null)}),
-        h('button', {class: 'pj-btn pri', text: 'Importar e abrir', onclick: async () => { s.close(); const p = await doImport(r, mode); if (thumbU) URL.revokeObjectURL(thumbU); resolve(p); }}));
+        h('button', {class: 'pj-btn pri', text: 'Importar e abrir', onclick: async () => { s.close('import'); resolve(await doImport(r, mode)); }}));
     });
   }
   function uniqueName(n) {
