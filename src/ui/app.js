@@ -82,7 +82,7 @@ const guideMat = new THREE.LineDashedMaterial({color: 0x6b6f76, dashSize: 0.15, 
 const selEdgeMat = new THREE.LineBasicMaterial({color: 0x1c64d1, depthTest: false});
 let meshF = null, meshB = null, lines = null, freeLines = null, guides = null, triFace = [];
 const ovMat = c => new THREE.MeshBasicMaterial({color: c, transparent: true, opacity: 0.28, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1});
-const hl = new THREE.Mesh(new THREE.BufferGeometry(), ovMat(0xe8590c));
+const hl = new THREE.Mesh(new THREE.BufferGeometry(), ovMat(0x1a6fe0));
 const selMesh = new THREE.Mesh(new THREE.BufferGeometry(), ovMat(0x1c64d1));
 const selLines = new THREE.LineSegments(new THREE.BufferGeometry(), selEdgeMat);
 selLines.renderOrder = 4;
@@ -630,7 +630,7 @@ function lineHover(x, y, inf) {
   if (!st) { showInf(inf); chip(x, y, chipText(inf)); return; }
   showInf(inf, st.last);
   if (inf) {
-    fxLine(st.last, inf.p, 0xe8590c, false);
+    fxLine(st.last, inf.p, 0x1a6fe0, false);
     const L = dist(st.last, inf.p); vlabel(fmt(L));
     chip(x, y, fmt(L) + ' m' + (chipText(inf) ? ' · ' + chipText(inf) : ''));
     st.cur = inf;
@@ -694,8 +694,8 @@ function rectHover(x, y, infNoAnchor) {
   let sq = '';
   if (!snapped && Math.abs(Math.abs(st.du) - Math.abs(st.dv)) * pxPerM(st.c1) < 8 && Math.abs(st.du) > 0) { st.dv = Math.sign(st.dv || 1) * Math.abs(st.du); sq = 'quadrado'; }
   const c = st.c1, pts = [c, add(c, mul(st.u, st.du)), add(add(c, mul(st.u, st.du)), mul(st.v, st.dv)), add(c, mul(st.v, st.dv))];
-  fxLine(pts, null, 0xe8590c, false, true);
-  if (sq) fxLine(pts[0], pts[2], 0xe8590c, true);
+  fxLine(pts, null, 0x1a6fe0, false, true);
+  if (sq) fxLine(pts[0], pts[2], 0x1a6fe0, true);
   const t = fmt(Math.abs(st.du)) + ' × ' + fmt(Math.abs(st.dv));
   vlabel(t); chip(x, y, t + (sq ? ' · ' + sq : '') + (snapped && inf ? ' · ' + TYPE_PT[inf.type] : ''));
   req();
@@ -790,7 +790,7 @@ function moveHover(x, y, inf) {
   showInf(inf, st.from);
   st.delta = sub(inf.p, st.from); st.cur = inf;
   const s0 = st; preview(() => { if (st !== s0) return; model = cloneGeom(s0.baseObj); K.moveVerts(model, s0.verts, s0.delta); rebuild({geom: true}); });
-  fxLine(st.from, inf.p, 0xe8590c, true);
+  fxLine(st.from, inf.p, 0x1a6fe0, true);
   vlabel(fmt(len(st.delta))); chip(x, y, fmt(len(st.delta)) + ' m' + (chipText(inf) ? ' · ' + chipText(inf) : ''));
   req();
 }
@@ -843,7 +843,7 @@ function offsetHover(x, y) {
   if (!p) return;
   let d = roundTo(distToBoundary(st.fi, p), stepAt(p));
   st.d = d;
-  if (Math.abs(d) > 1e-6) fxLine(insetLoop(st.fi, d), null, 0xe8590c, false, true);
+  if (Math.abs(d) > 1e-6) fxLine(insetLoop(st.fi, d), null, 0x1a6fe0, false, true);
   vlabel(fmt(d)); chip(x, y, fmt(d) + ' m para dentro'); req();
 }
 function offsetCommit(d) {
@@ -891,10 +891,10 @@ function tapeHover(x, y, inf) {
   let p = inf.p, txt;
   if (st.aType === 'edge' && st.aDir) {
     const perp = tapePerp(x, y, inf) || [0, 0, 0], dd = len(perp);
-    txt = fmt(dd) + ' m (guia)'; fxLine(st.a, add(st.a, perp), 0xe8590c, true);
+    txt = fmt(dd) + ' m (guia)'; fxLine(st.a, add(st.a, perp), 0x1a6fe0, true);
     fxLine(add(add(st.a, perp), mul(st.aDir, -50)), add(add(st.a, perp), mul(st.aDir, 50)), 0x6b6f76, true);
     vlabel(fmt(dd));
-  } else { showInf(inf, st.a); txt = fmt(dist(st.a, p)) + ' m'; fxLine(st.a, p, 0xe8590c, true); vlabel(fmt(dist(st.a, p))); }
+  } else { showInf(inf, st.a); txt = fmt(dist(st.a, p)) + ' m'; fxLine(st.a, p, 0x1a6fe0, true); vlabel(fmt(dist(st.a, p))); }
   chip(x, y, txt + (chipText(inf) ? ' · ' + chipText(inf) : '')); req();
 }
 function tapeCommit(p, typedLen) {
@@ -994,7 +994,7 @@ function toolMove(x, y, pressed, finger) {
   else if (tool === 'erase' || tool === 'paint' || tool === 'select') {
     const pe = (tool !== 'paint') ? pickEdge(x, y, 10) : null, h = hitFace(x, y);
     clearFx();
-    if (pe && (!h || pe.d < 8)) { const [a, b] = model.e[pe.ei]; fxLine(model.v[a], model.v[b], 0xe8590c, false); setHL([]); }
+    if (pe && (!h || pe.d < 8)) { const [a, b] = model.e[pe.ei]; fxLine(model.v[a], model.v[b], 0x1a6fe0, false); setHL([]); }
     else setHL(h ? [h.fi] : []);
     req();
   }

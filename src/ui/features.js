@@ -31,47 +31,46 @@ applyTheme();
    Campos: k, label, type ('bool' | 'number' | 'range' | 'choice' | 'segmented' | 'info' | 'action'), group (secção),
    note (texto pequeno por baixo), min/max/step, unit, choices [[valor, texto]…], fmt(v) para o valor mostrado.
    Também se aceitam entradas antigas {sec: 'Nome'}, que mudam a secção das seguintes. */
-const SET_GROUPS = ['Aparência', 'Desenho', 'Paredes e rodapé', 'Toque e navegação', 'Projeto', 'Sobre'];
-const SEC_ALIAS = {'Aspeto': 'Aparência', 'Paredes': 'Paredes e rodapé', 'Rodapé': 'Paredes e rodapé', 'Navegação': 'Toque e navegação', 'Toque': 'Toque e navegação'};
+const SET_GROUPS = ['Aparência', 'S Pen e toque', 'Desenho', 'Paredes e rodapé', 'Ajuda', 'Sobre'];
+const SEC_ALIAS = {'Aspeto': 'Aparência', 'Paredes': 'Paredes e rodapé', 'Rodapé': 'Paredes e rodapé', 'Navegação': 'S Pen e toque', 'Toque': 'S Pen e toque', 'Toque e navegação': 'S Pen e toque'};
+const dec = (v, n) => v.toFixed(n).replace('.', ',');
+/* ic = ícone do sprite (#i-…), tint = cor do mosaico (classe t-…), vis = segmentado com pré-visualização */
 const SET_FIELDS = [
   {sec: 'Aparência'},
-  {k: 'ui', label: 'Interface', type: 'segmented', choices: [['normal', 'Normal'], ['minimal', 'Minimal']], note: 'Minimal: só o modelo e uma coluna de ferramentas, para quem já é experiente'},
-  {k: 'theme', label: 'Tema', type: 'segmented', choices: [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']]},
+  {k: 'ui', label: 'Interface', type: 'segmented', vis: 'layout', choices: [['normal', 'Normal', 'Doca com nomes'], ['minimal', 'Minimal', 'Só o modelo, para quem já sabe']]},
+  {k: 'theme', label: 'Tema', type: 'segmented', vis: 'swatch', choices: [['light', 'Claro'], ['dark', 'Escuro'], ['auto', 'Sistema']]},
   {k: 'density', label: 'Tamanho dos ícones e texto', type: 'segmented', choices: [['compact', 'Compacto'], ['normal', 'Normal'], ['large', 'Grande']]},
-  {k: 'toolLabels', label: 'Mostrar nomes das ferramentas', type: 'bool'},
+  {k: 'toolLabels', label: 'Nomes nas ferramentas', note: 'Desliga para uma doca só com ícones', type: 'bool', ic: 'text', tint: 'grey'},
+  {sec: 'S Pen e toque'},
+  {k: 'fingerDrawsWithPen', label: 'Desenhar também com o dedo', note: 'Por omissão a caneta desenha e os dedos navegam', type: 'bool', ic: 'pen', tint: 'acc'},
+  {k: 'palmReject', label: 'Ignorar a palma da mão', type: 'bool', ic: 'hand', tint: 'navy'},
+  {k: 'orbit', label: 'Rodar a vista', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => dec(v, 1) + '×', ic: 'rotate', tint: 'green', ends: ['Lento', 'Rápido']},
+  {k: 'panSpeed', label: 'Deslocar a vista', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => dec(v, 1) + '×', ic: 'pan', tint: 'teal', ends: ['Lento', 'Rápido']},
+  {k: 'zoomSpeed', label: 'Zoom com dois dedos', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => dec(v, 1) + '×', ic: 'zoom', tint: 'brown', ends: ['Lento', 'Rápido']},
+  {k: 'tapSlop', label: 'Distância para começar a arrastar', type: 'range', step: 1, min: 4, max: 20, fmt: v => Math.round(v) + ' px', ic: 'gesture', tint: 'violet', ends: ['Sensível', 'Firme']},
+  {k: 'zoomToPoint', label: 'Zoom para o ponto tocado', type: 'bool', ic: 'zoom', tint: 'grey'},
+  {k: 'dblTapFit', label: 'Toque duplo para ver tudo', type: 'bool', ic: 'fit', tint: 'grey'},
+  {k: 'invertOrbit', label: 'Inverter rotação', type: 'bool', ic: 'reset', tint: 'grey'},
+  {k: 'invertWheel', label: 'Inverter zoom da roda', note: 'Rato ou trackpad (DeX)', type: 'bool', ic: 'reset', tint: 'grey'},
+  {k: 'haptics', label: 'Vibrar ao encaixar', type: 'bool', ic: 'vibe', tint: 'amber'},
   {sec: 'Desenho'},
-  {k: 'units', label: 'Unidades', type: 'info', value: () => 'Metros', note: 'No teclado de medidas também podes escrever cm ou mm'},
-  {k: 'snapAxes', label: 'Prender aos eixos', type: 'bool'},
-  {k: 'snapPoints', label: 'Encaixar em pontos e arestas', type: 'bool'},
-  {k: 'loupe', label: 'Lupa ao desenhar', type: 'bool'},
-  {k: 'haptics', label: 'Vibrar ao encaixar', type: 'bool', note: 'Precisa da app nova'},
+  {k: 'units', label: 'Unidades', type: 'info', value: () => 'Metros', note: 'No teclado também podes escrever cm ou mm', ic: 'tape', tint: 'navy'},
+  {k: 'snapAxes', label: 'Prender aos eixos', type: 'bool', ic: 'axes', tint: 'red'},
+  {k: 'snapPoints', label: 'Encaixar em pontos e arestas', type: 'bool', ic: 'magnet', tint: 'acc'},
+  {k: 'loupe', label: 'Lupa ao desenhar', type: 'bool', ic: 'search', tint: 'teal'},
   {sec: 'Paredes'},
-  {k: 'wallHeight', label: 'Altura das paredes', type: 'number', unit: 'm', step: 0.05, min: 0.5, max: 10},
-  {k: 'wallThickness', label: 'Espessura das paredes', type: 'number', unit: 'm', step: 0.01, min: 0.05, max: 1},
+  {k: 'wallHeight', label: 'Altura das paredes', type: 'number', unit: 'm', step: 0.05, min: 0.5, max: 10, ic: 'wall', tint: 'ink'},
+  {k: 'wallThickness', label: 'Espessura das paredes', type: 'number', unit: 'm', step: 0.01, min: 0.05, max: 1, ic: 'offset', tint: 'ink'},
   {k: 'wallAlign', label: 'Parede em relação à linha', type: 'segmented', choices: [['left', 'À esquerda'], ['center', 'Ao centro'], ['right', 'À direita']]},
-  {k: 'skirtHeight', label: 'Altura do rodapé', type: 'number', unit: 'm', step: 0.01, min: 0.02, max: 0.3},
-  {k: 'skirtThickness', label: 'Espessura do rodapé', type: 'number', unit: 'm', step: 0.005, min: 0.005, max: 0.05},
-  {sec: 'Toque e navegação'},
-  {k: 'orbit', label: 'Sensibilidade de rotação', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
-  {k: 'panSpeed', label: 'Sensibilidade de deslocar', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
-  {k: 'zoomSpeed', label: 'Sensibilidade do zoom', type: 'range', step: 0.1, min: 0.3, max: 3, fmt: v => v.toFixed(1) + '×'},
-  {k: 'invertOrbit', label: 'Inverter rotação', type: 'bool'},
-  {k: 'invertWheel', label: 'Inverter zoom da roda', type: 'bool'},
-  {k: 'zoomToPoint', label: 'Zoom para o ponto tocado', type: 'bool'},
-  {k: 'tapSlop', label: 'Distância mínima para arrastar', type: 'range', step: 1, min: 4, max: 20, fmt: v => Math.round(v) + ' px'},
-  {k: 'palmReject', label: 'Ignorar a palma da mão', type: 'bool'},
-  {k: 'fingerDrawsWithPen', label: 'Desenhar com o dedo quando há caneta', type: 'bool'},
-  {k: 'dblTapFit', label: 'Toque duplo para ver tudo', type: 'bool'},
-  {sec: 'Projeto'},
-  {k: 'pNew', label: 'Novo projeto', type: 'action', run: () => { closeSet(); $('mNew').click(); }},
-  {k: 'pOpen', label: 'Abrir ficheiro de projeto', type: 'action', run: () => $('mFile').click()},
-  {k: 'pCopy', label: 'Copiar projeto (cópia de segurança)', type: 'action', run: () => $('mCopy').click()},
-  {k: 'pObj', label: 'Exportar modelo OBJ', type: 'action', run: () => $('mObj').click()},
-  {k: 'pMore', label: 'Mais opções do projeto', type: 'action', run: () => { closeSet(); $('menuSheet').classList.add('show'); }},
+  {k: 'skirtHeight', label: 'Altura do rodapé', type: 'number', unit: 'm', step: 0.01, min: 0.02, max: 0.3, ic: 'skirt', tint: 'brown'},
+  {k: 'skirtThickness', label: 'Espessura do rodapé', type: 'number', unit: 'm', step: 0.005, min: 0.005, max: 0.05, ic: 'skirt', tint: 'brown'},
+  {sec: 'Ajuda'},
+  {k: 'tour', label: 'Repetir o tutorial', note: 'Desenhar, medir e navegar em 3 passos', type: 'action', ic: 'spark', tint: 'acc', run: () => { closeSet(); window.SkretchShell && window.SkretchShell.tour(); }},
+  {k: 'project', label: 'Projeto e ficheiros', note: 'Novo, abrir, exportar', type: 'action', ic: 'folder', tint: 'green', run: () => { closeSet(); $('menuSheet').classList.add('show'); }},
   {sec: 'Sobre'},
-  {k: 'version', label: 'Versão', type: 'info', value: () => verText()},
-  {k: 'update', label: 'Verificar atualizações', type: 'action', run: checkUpdates},
-  {k: 'reset', label: 'Repor valores de origem', type: 'action', danger: true, run: () => {
+  {k: 'version', label: 'Versão', type: 'info', value: () => verText(), ic: 'info', tint: 'grey'},
+  {k: 'update', label: 'Verificar atualizações', type: 'action', run: checkUpdates, ic: 'update', tint: 'acc'},
+  {k: 'reset', label: 'Repor valores de origem', type: 'action', danger: true, ic: 'reset', tint: 'red', run: () => {
     const keep = {ui: S.ui, theme: S.theme}; Object.assign(S, DEF_SET, keep); saveSet(); buildSettings(); A.toast('Definições repostas'); }}
 ];
 let appVer = null;
@@ -105,37 +104,54 @@ function setFields() {
   return order.map(g => [g, by.get(g)]);
 }
 function numText(f, v) { return f.fmt ? f.fmt(v) : A.fmt(v).replace(/(,\d*?)0+$/, '$1').replace(/,$/, '') + (f.unit ? ' ' + f.unit : ''); }
+function icTile(f) { if (!f.ic) return null; const t = el('span', 'sIc t-' + (f.tint || 'acc')); t.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-' + f.ic + '"/></svg>'; return t; }
+const LP = {normal: '<span class="lp"><span class="lp-top"></span><span class="lp-h"></span><span class="lp-dock"><i></i><i></i><i class="a"></i><i></i><i></i></span></span>',
+  minimal: '<span class="lp"><span class="lp-top"></span><span class="lp-col"><i class="a"></i><i></i><i></i><i></i></span><span class="lp-h"></span></span>'};
 function setRow(f) {
   const id = 'set_' + f.k, lab = el('span', 'sLab'); lab.append(el('span', 'sT', f.label)); if (f.note) lab.append(el('small', 'sN', f.note));
+  const ic = icTile(f);
   let row;
   if (f.type === 'bool') {
     row = el('label', 'setRow sBool'); const inp = el('input'); inp.type = 'checkbox'; inp.setAttribute('role', 'switch'); inp.id = id; inp.checked = !!S[f.k];
-    inp.onchange = () => { S[f.k] = inp.checked; saveSet(); }; row.append(lab, inp);
+    inp.onchange = () => { S[f.k] = inp.checked; saveSet(); }; if (ic) row.append(ic); row.append(lab, inp);
   } else if (f.type === 'segmented') {
-    row = el('div', 'setRow sStack'); lab.id = id + '_l'; const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', lab.id); seg.id = id;
-    f.choices.forEach(([v, t]) => { const b = el('button', '', t); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = v; const on = String(S[f.k]) === String(v); b.setAttribute('aria-checked', on); if (on) b.classList.add('on');
+    row = el('div', 'setRow sStack'); lab.id = id + '_l'; const seg = el('div', 'seg' + (f.vis === 'layout' ? ' vis' : f.vis === 'swatch' ? ' sw' : '')); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', lab.id); seg.id = id;
+    f.choices.forEach(([v, t, sub]) => { const b = el('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = v;
+      if (f.vis === 'layout') b.innerHTML = (LP[v] || '') + '<b>' + esc(t) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '');
+      else if (f.vis === 'swatch') b.innerHTML = '<span class="swc ' + esc(v) + '"></span>' + esc(t);
+      else b.textContent = t;
+      const on = String(S[f.k]) === String(v); b.setAttribute('aria-checked', on); if (on) b.classList.add('on');
       b.onclick = () => { S[f.k] = v; saveSet(); seg.querySelectorAll('button').forEach(x => { const o = x === b; x.classList.toggle('on', o); x.setAttribute('aria-checked', o); }); }; seg.append(b); });
-    row.append(lab, seg);
+    if (f.vis) lab.classList.add('vh');
+    row.append(f.vis ? seg : lab, ...(f.vis ? [] : [seg]));
+    if (f.vis) seg.setAttribute('aria-label', f.label);
   } else if (f.type === 'range') {
-    row = el('div', 'setRow sStack sRange'); const top = el('div', 'sTop'); const out = el('output', 'sVal', numText(f, S[f.k] ?? f.min)); top.append(lab, out);
+    row = el('div', 'setRow sStack sRange'); const top = el('div', 'sTop'); const out = el('output', 'sVal', numText(f, S[f.k] ?? f.min)); if (ic) top.append(ic); top.append(lab, out);
+    const wrap = el('div', 'rWrap');
     const inp = el('input'); inp.type = 'range'; inp.id = id; inp.min = f.min; inp.max = f.max; inp.step = f.step || 'any'; inp.value = S[f.k] ?? f.min; inp.setAttribute('aria-label', f.label);
-    const paint = () => inp.style.setProperty('--p', ((inp.value - f.min) / ((f.max - f.min) || 1) * 100) + '%'); paint();
-    inp.oninput = () => { out.textContent = numText(f, +inp.value); paint(); };
+    const pct = v => ((v - f.min) / ((f.max - f.min) || 1) * 100);
+    const paint = () => inp.style.setProperty('--p', pct(inp.value) + '%'); paint();
+    let last = +inp.value;
+    inp.oninput = () => { out.textContent = numText(f, +inp.value); paint(); if (+inp.value !== last) { last = +inp.value; if (A.buzz && S.haptics) try { A.buzz('selection'); } catch (e) {} } };
     inp.onchange = () => { S[f.k] = +inp.value; saveSet(); };
-    row.append(top, inp);
+    wrap.append(inp);
+    if (DEF_SET[f.k] != null) { const tk = el('i', 'rTick'); tk.style.left = 'calc(15px + (100% - 30px) * ' + (pct(DEF_SET[f.k]) / 100) + ')'; tk.title = 'Valor de origem'; wrap.append(tk); }
+    row.append(top, wrap);
+    if (f.ends) { const e2 = el('div', 'rEnds'); e2.append(el('span', '', f.ends[0]), el('span', '', f.ends[1])); row.append(e2); }
   } else if (f.type === 'choice') {
     row = el('label', 'setRow'); const inp = el('select'); inp.id = id; f.choices.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; inp.append(o); }); inp.value = S[f.k];
-    inp.onchange = () => { S[f.k] = inp.value; saveSet(); }; row.append(lab, inp);
+    inp.onchange = () => { S[f.k] = inp.value; saveSet(); }; if (ic) row.append(ic); row.append(lab, inp);
   } else if (f.type === 'info') {
-    row = el('div', 'setRow sInfo'); row.id = id; row.append(lab, el('span', 'sVal', f.value ? f.value() : String(S[f.k] ?? '')));
+    row = el('div', 'setRow sInfo'); row.id = id; if (ic) row.append(ic); row.append(lab, el('span', 'sVal', f.value ? f.value() : String(S[f.k] ?? '')));
   } else if (f.type === 'action') {
-    row = el('button', 'setRow sAct' + (f.danger ? ' danger' : '')); row.type = 'button'; row.id = id; row.append(lab); row.onclick = () => f.run && f.run();
+    row = el('button', 'setRow sAct' + (f.danger ? ' danger' : '')); row.type = 'button'; row.id = id; if (ic) row.append(ic); row.append(lab); row.onclick = () => f.run && f.run();
   } else {
     row = el('label', 'setRow sNum'); const box = el('span', 'numBox'); const inp = el('input'); inp.type = 'number'; inp.inputMode = 'decimal'; inp.id = id;
     if (f.step != null) inp.step = f.step; if (f.min != null) inp.min = f.min; if (f.max != null) inp.max = f.max; inp.value = S[f.k];
     inp.onchange = () => { const v = parseFloat(String(inp.value).replace(',', '.')); if (isFinite(v)) { S[f.k] = Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v)); inp.value = S[f.k]; saveSet(); } };
-    box.append(inp); if (f.unit) box.append(el('i', '', f.unit)); row.append(lab, box);
+    box.append(inp); if (f.unit) box.append(el('i', '', f.unit)); if (ic) row.append(ic); row.append(lab, box);
   }
+  row.dataset.k = f.k;
   return row;
 }
 function buildSettings() {
@@ -147,10 +163,12 @@ function buildSettings() {
   });
 }
 function closeSet() { $('setSheet').classList.remove('show'); }
-$('settingsBtn').onclick = () => {
+function openSettings(k) {
   buildSettings(); $('setSheet').classList.add('show');
+  if (k) requestAnimationFrame(() => { const r = $('setBody').querySelector('[data-k="' + k + '"]'); if (r) { r.scrollIntoView({block: 'center'}); r.classList.add('flash'); } });
   if (!appVer && location.protocol !== 'file:') fetch('version.json', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.version) { appVer = j.version; const r = $('set_version'); if (r) r.querySelector('.sVal').textContent = verText(); } }).catch(() => {});
-};
+}
+$('settingsBtn').onclick = () => openSettings();
 $('setClose').onclick = closeSet;
 
 /* ================= componentes: desenho e escolha ================= */
@@ -298,68 +316,105 @@ function rotateInst(it, ang) {
 const f2 = x => A.fmt(Math.abs(x) < 5e-4 ? 0 : x).replace('-', '−');
 function instSize(it) { const def = A.model.defs[it.def], bb = (def && def.box) || [[0, 0, 0], [0, 0, 0]]; return [bb[1][0] - bb[0][0], bb[1][2] - bb[0][2], bb[1][1] - bb[0][1]]; }
 function instAngle(it) { let a = Math.round(Math.atan2(-it.T[2], it.T[0]) * 180 / Math.PI); if (a < 0) a += 360; return a % 360; }
-let popAt = null;  // ponto do mundo onde se ancora o popover (Minimal)
+let popAt = null;  // caixa do objeto selecionado no mundo (8 cantos), para ancorar o menu de contexto
+/* miniatura do objeto (renderizada uma vez por definição, a partir da própria geometria) */
+let thumbR = null; const thumbCache = new Map();
+function thumbOf(defId, def) {
+  if (!def || !def.geo) return null;
+  const SL = window.SkretchLibrary;
+  if (SL && typeof SL.thumb === 'function' && def.gen) { try { const u = SL.thumb(def.gen, def.params); if (u) return u; } catch (e) {} }
+  const c = defGeom(defId, def); if (thumbCache.has(c.key)) return thumbCache.get(c.key);
+  try {
+    if (!thumbR) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 160;
+      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85)); const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(3, 5, 4); sc.add(dl);
+      thumbR = {r, sc, cv, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100)};
+    }
+    const grp = new THREE.Group(); grp.add(new THREE.Mesh(c.g, instFront), new THREE.LineSegments(c.e, instEdge)); thumbR.sc.add(grp);
+    if (!c.bb) c.bb = new THREE.Box3().setFromBufferAttribute(c.g.attributes.position);
+    const sp = c.bb.getBoundingSphere(new THREE.Sphere());
+    thumbR.cam.position.copy(sp.center).add(new THREE.Vector3(1, 0.75, 1.35).normalize().multiplyScalar(sp.radius / Math.sin(Math.PI * 30 / 360) * 1.02)); thumbR.cam.lookAt(sp.center);
+    thumbR.r.setClearColor(0x000000, 0); thumbR.r.render(thumbR.sc, thumbR.cam); thumbR.sc.remove(grp);
+    const url = thumbR.cv.toDataURL('image/png'); thumbCache.set(c.key, url); return url;
+  } catch (e) { thumbCache.set(c.key, null); return null; }
+}
+const tabLay = () => document.documentElement.dataset.lay === 'tab';
 function selBar() {
   const bar = $('instBar'); const ids = [...selInst].filter(id => instById(id));
-  if (!ids.length) { bar.style.display = 'none'; popAt = null; shownSel = ''; return; }
+  if (!ids.length) { bar.classList.remove('more'); bar.style.display = 'none'; popAt = null; shownSel = ''; return; }
+  const wasHidden = bar.style.display !== 'flex';
   bar.style.display = 'flex';
   const it = instById(ids[0]), def = A.model.defs[it.def], one = ids.length === 1;
   $('instName').textContent = one ? (def ? def.name : 'Objeto') : ids.length + ' objetos';
   const sz = instSize(it);
   $('instSub').textContent = one ? f2(sz[0]) + ' × ' + f2(sz[1]) + ' × ' + f2(sz[2]) + ' m' : 'Seleção múltipla';
+  const th = $('instThumb'), url = one ? thumbOf(it.def, def) : null;
+  th.style.backgroundImage = url ? 'url("' + url + '")' : ''; th.innerHTML = url ? '' : '<svg class="i" aria-hidden="true"><use href="#i-objects"/></svg>';
+  const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
+  $('instColor').style.display = one && cp ? '' : 'none';
   const P = $('instProps'); P.innerHTML = '';
   if (one) {
     const row = (k, cells) => { const r = el('div', 'prow'); r.append(el('div', 'k', k)); const v = el('div', 'v'); cells.forEach(c => v.append(c)); r.append(v); P.append(r); };
     const c3 = (b, val, cls) => { const c = el('div', 'c3'); const t = el('b', cls || '', b); c.append(t, el('span', '', val)); return c; };
+    row('Medidas', [c3('Largura', f2(sz[0]), 'ax-x'), c3('Fundo', f2(sz[1]), 'ax-y'), c3('Altura', f2(sz[2]), 'ax-z')]);
     row('Posição', [c3('X', f2(it.T[12]), 'ax-x'), c3('Y', f2(it.T[14]), 'ax-y'), c3('Z', f2(it.T[13]), 'ax-z')]);
-    row('Tamanho', [c3('L', f2(sz[0])), c3('P', f2(sz[1])), c3('A', f2(sz[2]))]);
     const rb = el('button', 'pbtn'); rb.type = 'button'; rb.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-rotate"/></svg>+90°'; rb.setAttribute('aria-label', 'Rodar 90°'); rb.onclick = () => $('instRot').click();
     const ang = el('div', 'c3 one'); ang.append(el('span', '', instAngle(it) + '°'));
     row('Rotação', [ang, rb]);
-    const item = def && L() && L().items.find(i => i.id === def.gen), cp = item && (item.params || []).find(q => q.type === 'color');
     if (cp) {
       const col = (def.params && def.params[cp.key]) || cp.default || '#999999';
       const mb = el('button', 'pbtn wide'); mb.type = 'button'; const sw = el('i', 'sw'); sw.style.background = col;
       mb.append(sw, el('span', '', cp.label || 'Cor'), el('span', 'chev', '›')); mb.onclick = () => $('instEdit').click();
-      row('Material', [mb]);
+      row('Acabamento', [mb]);
     }
   }
   bar.classList.toggle('multi', !one);
-  popAt = A3(instCenterBase(it)); const bb = def && def.box; if (bb) popAt[1] += (bb[1][1] - bb[0][1]);
-  placePop();
-  // Normal: ao selecionar um objeto novo que fica tapado pelo inspetor, a vista desliza para o mostrar por cima dele
+  // os 8 cantos da caixa do objeto (no mundo): o menu fica fora deles, nunca por cima
+  const bb = (def && def.box) || [[0, 0, 0], [0, 0, 0]], M = M4(it.T);
+  popAt = []; for (let i = 0; i < 8; i++) popAt.push(new THREE.Vector3(bb[i & 1][0], bb[(i >> 1) & 1][1], bb[(i >> 2) & 1][2]).applyMatrix4(M));
+  placePop(true);
   const key = ids.join(',');
-  if (key !== shownSel) { shownSel = key; if (one && document.documentElement.dataset.ui !== 'minimal') keepAbove(bar, it, bb); }
+  if (key !== shownSel) { shownSel = key; bar.classList.remove('more'); $('instMoreBtn').setAttribute('aria-expanded', 'false');
+    if (!tabLay() && wasHidden) { bar.classList.remove('pop'); void bar.offsetWidth; bar.classList.add('pop'); } }
 }
 let shownSel = '';
-function keepAbove(bar, it, bb) {
-  const c = A3(instCenterBase(it)); if (bb) c[1] += (bb[1][1] - bb[0][1]) / 2;
-  requestAnimationFrame(() => requestAnimationFrame(() => {   // depois de o inspetor aparecer e a vista se ajustar
-    const st = A.stage.getBoundingClientRect(), br = bar.getBoundingClientRect();
-    if (bar.style.display === 'none' || br.width < st.width * 0.6) return; // tablet: o inspetor fica de lado, não tapa
-    const top = st.top + 70, bottom = br.top - 40; if (bottom - top < 80) return;
-    const p0 = A.scr(c); if (!p0.ok || (p0.y >= top && p0.y <= bottom)) return;
-    // deslocamento numérico ao longo do «para cima» da câmara: mede quantos píxeis dá 1 unidade e corrige
-    const T = A.THREE, up = new T.Vector3().setFromMatrixColumn(A.camera.matrixWorld, 1), k = A.camera.position.distanceTo(A.target) * 0.01;
-    const mv = s => { const d = up.clone().multiplyScalar(s); A.camera.position.add(d); A.target.add(d); A.camera.updateMatrixWorld(); };
-    mv(k); const p1 = A.scr(c); mv(-k);
-    const ppu = (p1.y - p0.y) / k; if (!p1.ok || Math.abs(ppu) < 1e-6) return;
-    mv(((top + bottom) / 2 - p0.y) / ppu); A.req();
-  }));
-}
-
-// Minimal: o popover segue o objeto quando a vista se mexe
-function placePop() {
+// menu de contexto: segue o objeto quando a vista se mexe; vira para baixo junto às margens e nunca tapa o objeto
+let lastPop = '';
+function placePop(force) {
   const bar = $('instBar');
-  if (document.documentElement.dataset.ui !== 'minimal' || !popAt || bar.style.display === 'none') { if (bar.style.left) { bar.style.left = bar.style.top = ''; } return; }
-  const sr = A.stage.getBoundingClientRect(), p = A.scr(popAt), w = bar.offsetWidth, h = bar.offsetHeight, m = 10;
-  let x = p.x - sr.left - w / 2, y = p.y - sr.top - h - 18, below = false;
-  if (!p.ok) { x = (sr.width - w) / 2; y = sr.height - h - 70; }
-  if (y < 70) { y = Math.min(sr.height - h - m, p.y - sr.top + 40); below = true; }
-  const tr = $('tools').getBoundingClientRect(), lo = tr.width && tr.right < sr.left + sr.width / 2 ? tr.right - sr.left + 8 : m;
-  x = Math.max(lo, Math.min(sr.width - w - m, x)); y = Math.max(m, y);
-  bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px'; bar.classList.toggle('below', below);
-  bar.style.setProperty('--ax', Math.round(Math.max(16, Math.min(w - 16, p.x - sr.left - x))) + 'px');
+  if (tabLay() || !popAt || bar.style.display === 'none') { if (bar.style.left) { bar.style.left = bar.style.top = ''; lastPop = ''; } return; }
+  const sr = A.stage.getBoundingClientRect(), w = bar.offsetWidth, h = bar.offsetHeight, m = 12;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, vis = 0;
+  popAt.forEach(v => { const p = A.scr([v.x, v.y, v.z]); if (!p.ok) return; vis++; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+  const rs = document.documentElement, cs = getComputedStyle(rs);
+  const topLim = (parseFloat(cs.getPropertyValue('--over-px')) || 74) + 4;
+  const under = rs.dataset.lay === 'dock' ? (parseFloat(cs.getPropertyValue('--under')) || 76) : 90;
+  const botLim = sr.height - under - 6;
+  let x, y, mode = 'above', cxs = null;
+  if (!vis) { x = (sr.width - w) / 2; y = botLim - h; mode = 'side'; }
+  else {
+    x0 -= sr.left; x1 -= sr.left; y0 -= sr.top; y1 -= sr.top;
+    const cx = (x0 + x1) / 2;
+    x = Math.max(m, Math.min(sr.width - w - m, cx - w / 2));
+    if (y0 - h - 14 >= topLim) y = y0 - h - 14;
+    else if (y1 + 14 + h <= botLim) { y = y1 + 14; mode = 'below'; }
+    else {
+      // sem espaço em cima nem em baixo: fica do lado com mais espaço (o objeto fica à vista quanto possível)
+      const up = y0 - topLim, dn = botLim - y1;
+      if (up > dn) y = Math.max(topLim, y0 - h - 14); else { y = Math.min(botLim - h, y1 + 14); mode = 'below'; }
+      if (Math.max(up, dn) < h) mode = 'side';
+    }
+    cxs = cx;
+  }
+  y = Math.max(m, y);
+  { const rl = $('rail').getBoundingClientRect(); if (rl.width && y < rl.bottom - sr.top && y + h > rl.top - sr.top) x = Math.max(m, Math.min(x, rl.left - sr.left - w - 8)); }
+  if (cxs != null) { const ax = Math.round(Math.max(26, Math.min(w - 26, cxs - x)));
+    bar.style.setProperty('--ax', ax + 'px'); bar.style.setProperty('--ox', ax + 'px'); bar.style.setProperty('--oy', mode === 'below' ? '0%' : '100%'); }
+  const k = Math.round(x) + ',' + Math.round(y) + mode;
+  if (k === lastPop && !force) return; lastPop = k;
+  bar.style.left = Math.round(x) + 'px'; bar.style.top = Math.round(y) + 'px';
+  bar.classList.toggle('below', mode === 'below'); bar.classList.toggle('side', mode === 'side');
 }
 A.EXT.onFrame.push(placePop);
 function withSel(fn, msg) {
@@ -391,7 +446,16 @@ $('instEdit').onclick = () => {
 };
 $('instExplode').onclick = () => withSel(it => { if (K.explode) { K.explode(A.model, it.id); selInst.delete(it.id); } else A.toast('Ainda não disponível'); }, 'Separado: agora é geometria solta');
 $('instClose').onclick = () => { selInst.clear(); drawInsts(); A.req(); };
-$('instMove').onclick = () => { A.setTool('move'); A.toast('Toca no objeto e leva-o até ao destino'); };
+$('instMove').onclick = () => { A.setTool('move'); A.hint('Toca no objeto e leva-o até ao destino'); };
+$('instMoreBtn').onclick = () => { const b = $('instBar'), on = !b.classList.contains('more'); b.classList.toggle('more', on); $('instMoreBtn').setAttribute('aria-expanded', on); lastPop = ''; placePop(true); };
+$('instColor').onclick = () => $('instEdit').click();
+$('instFocus').onclick = () => {
+  const ids = [...selInst].filter(id => instById(id)); if (!ids.length) return;
+  const box = new THREE.Box3(); ids.forEach(id => { const it = instById(id), d = A.model.defs[it.def], bb = d && d.box; if (!bb) return;
+    const M = M4(it.T); for (let i = 0; i < 8; i++) box.expandByPoint(new THREE.Vector3(bb[i & 1][0], bb[(i >> 1) & 1][1], bb[(i >> 2) & 1][2]).applyMatrix4(M)); });
+  if (!box.isEmpty()) { box.expandByScalar(0.6); A.fitBox(box); }
+  $('instBar').classList.remove('more');
+};
 
 /* ganchos: selecionar, apagar, mover e pintar componentes */
 A.EXT.downHooks.push((tool, x, y) => {
@@ -400,7 +464,7 @@ A.EXT.downHooks.push((tool, x, y) => {
   if (tool === 'move' && A.st && A.st.kind === 'moveInst') { moveInstCommit(); return true; }
   const pi = pickInst(x, y); if (!pi || pi.dist > faceDist(x, y) + 1e-6) { if (tool === 'select') { selInst.clear(); drawInsts(); } return false; }
   const it = instById(pi.id); if (!it) return false;
-  if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa a barra para rodar, copiar ou apagar' : 'Toca num objeto, face ou aresta'); return true; }
+  if (tool === 'select') { selInst.has(it.id) ? selInst.delete(it.id) : selInst.add(it.id); A.clearSel(); drawInsts(); A.hint(selInst.size ? 'Objeto selecionado · usa o menu junto dele' : 'Toca num objeto, face ou aresta'); return true; }
   if (tool === 'erase') { const base = A.snapJ(); holeWarn = null; closeHole(it); if (K.removeInst) K.removeInst(A.model, it.id); else A.model.inst = A.model.inst.filter(i => i !== it); selInst.delete(it.id); A.lastOp = null; A.commit(base); A.rebuild(); if (holeWarn) A.toast(holeWarn); return true; }
   if (tool === 'rotate') { const base = A.snapJ(); holeWarn = null; rotateInst(it, Math.PI / 2); A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Rodado 90°'); return true; }
   // os objetos não se pintam com a paleta (a cor vem das medidas): não mexe no modelo nem no histórico (R-22)
@@ -437,7 +501,7 @@ A.EXT.moveHooks.push((tool, x, y, pressed) => {
   const inf = A.infer(x, y, {anchor: s.from}); if (!inf) return true;
   A.clearFx(); A.showInf(inf, s.from);
   let d = sub(inf.p, s.from); if (Math.abs(d[1]) < 1e-9 || inf.axis !== 2) d = [d[0], inf.axis === 2 ? d[1] : 0, d[2]];
-  moveInstApply(d); A.fxLine(s.from, add(s.from, d), 0xe8590c, true);
+  moveInstApply(d); A.fxLine(s.from, add(s.from, d), 0x1a6fe0, true);
   A.vlabel(A.fmt(len(d))); A.chip(x, y, A.fmt(len(d)) + ' m' + (A.chipText(inf) ? ' · ' + A.chipText(inf) : '')); A.req();
   return true;
 });
@@ -478,7 +542,7 @@ function wallPreview(pts, closed) {
   A.clearFx();
   if (pts.length < 2) return;
   for (let i = 0; i + 1 < pts.length; i++) A.fxLine(pts[i], pts[i + 1], 0x6b6f76, true);
-  wallFootprint(pts, closed).forEach(loop => A.fxLine(loop, null, 0xe8590c, false, true));
+  wallFootprint(pts, closed).forEach(loop => A.fxLine(loop, null, 0x1a6fe0, false, true));
 }
 A.registerTool({
   id: 'wall', key: 'w', lock: true, wantsInfer: true, label: 'Comprimento',
@@ -666,7 +730,7 @@ A.registerTool({
     ghostRot = 0; clearGhost();
     let built; try { built = buildCur(); } catch (e) { return; }
     ghost = new THREE.Group(); const gm = geoTris(built.geo);
-    ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0xe8590c})));
+    ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0x1a6fe0})));
     ghost.matrixAutoUpdate = false; ghost.visible = false; scene.add(ghost);
     $('placeBar').style.display = 'flex'; $('placeName').textContent = curItem.name;
   },
@@ -794,6 +858,10 @@ function doorGaps(pts) {
   }
   return out;
 }
+
+/* para a casca (shell.js): pesquisa, abrir biblioteca/definições */
+window.SkretchFeatures = {fields: SET_FIELDS, settings: S, openSettings, set: (k, v) => { S[k] = v; saveSet(); }, closeSettings: closeSet, openLib: () => openLib(), openItem: (it, p) => openItem(it, p),
+  selected: () => [...selInst].filter(id => instById(id)), clearSel: () => { selInst.clear(); drawInsts(); A.req(); }};
 
 /* arranque */
 A.rebuild();
