@@ -9,7 +9,7 @@ window.SkretchUI = Object.assign(window.SkretchUI || {}, {handlesProjectName: tr
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const NAMES = {select: 'Selecionar', wall: 'Parede', line: 'Linha', rect: 'Retângulo', push: 'Puxar', move: 'Mover', rotate: 'Rodar', offset: 'Contorno',
-  tape: 'Medir', library: 'Objetos', floor: 'Chão', skirt: 'Rodapé', paint: 'Pintar', erase: 'Apagar', place: 'Colocar'};
+  tape: 'Medir', library: 'Mobília', floor: 'Chão', skirt: 'Rodapé', paint: 'Pintar', erase: 'Apagar', place: 'Colocar'};
 const MEASURE = new Set(['line', 'rect', 'push', 'move', 'offset', 'tape', 'wall']);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -123,8 +123,9 @@ $('tools').addEventListener('click', e => {
 $('stage').addEventListener('pointerdown', e => { if (!fly.contains(e.target)) closeFly(); }, true);
 
 /* ================================================================ estado no <html> */
-let lastTool = null, lastDraw = null, lastMeas = null, lastPlan = null, lastMT = null, lastSel = null, lastDone = null, lastPad = null, lastSheet = null;
+let lastTool = null, lastDraw = null, lastMeas = null, lastPlan = null, lastMT = null, lastSel = null, lastDone = null, lastPad = null, lastSheet = null, lastBar = null;
 const padEl = $('pad'), barEl = $('instBar'), doneEl = $('doneBtn'), sheets = document.getElementsByClassName('sheet');
+const placeEl = $('placeBar'), palEl = $('palette'), matEl = $('matBar');
 // classes no <html> em vez de :has() (o :has no <body> torna cada mudança do DOM mais cara)
 function updFlags() {
   const sel = barEl.style.display === 'flex', done = doneEl.style.display === 'flex', pad = padEl.classList.contains('show');
@@ -133,6 +134,9 @@ function updFlags() {
   if (done !== lastDone) { lastDone = done; root.classList.toggle('doneOn', done); }
   if (pad !== lastPad) { lastPad = pad; root.classList.toggle('padOn', pad); }
   if (sh !== lastSheet) { lastSheet = sh; root.classList.toggle('sheetOn', sh); }
+  // barra de baixo (Colocar / cores / materiais) aberta: na coluna a dica sobe para não tapar os botões da barra
+  const bar = placeEl.style.display === 'flex' || palEl.classList.contains('show') || matEl.style.display === 'flex';
+  if (bar !== lastBar) { lastBar = bar; root.classList.toggle('barOn', bar); }
 }
 function updState() {
   updFlags();

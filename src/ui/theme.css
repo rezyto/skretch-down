@@ -167,6 +167,8 @@ header h1 small.err::before{background:var(--e-danger)}
 :root[data-labels=off] #strip{height:52px}
 :root[data-labels=off] #strip button{height:44px}
 :root[data-labels=off] .sind{height:44px}
+/* a Mobília mantém sempre o nome, mesmo com os nomes das ferramentas desligados */
+:root[data-labels=off] .dk.fab>span{display:block}
 
 /* cápsula de medidas (só para ferramentas com medida) */
 #vcbRow{display:none;align-items:center;gap:8px;max-width:100%}
@@ -622,6 +624,8 @@ html.padOn #snack{bottom:calc(360px + var(--safe-b))}
   .mark{width:36px;height:36px;border-radius:12px}
   header h1 .ttl{font-size:15.5px}
   #value label{display:none}
+  #placeBar b{display:none} /* só cabia a 1.ª letra do nome («S…»); o nome já está na dica e no catálogo */
+  #placeBar{padding-left:6px}
   .emHero h2{font-size:34px} .emHero h2 em{font-size:40px}
 }
 @media (max-height:760px){
@@ -649,6 +653,13 @@ html.padOn #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=col] #tools button[data-tool].on{background:var(--e-acc-soft);color:var(--e-acc-2)}
 :root[data-lay=col] .fabc{width:auto;height:auto;margin:0;background:none;box-shadow:none;color:inherit;border-radius:0}
 :root[data-lay=col] .dk.fab svg.i{color:inherit}
+/* Mobília na coluna (Minimal / deitado): centrada (o justify-content:flex-end da doca empurrava o sofá para a borda) e destacada,
+   com o nome sempre visível — é a única entrada para o catálogo */
+:root[data-lay=col] #tools button.dk.fab{height:58px;min-height:58px;justify-content:center;align-content:center;place-items:center;gap:2px;padding:0;
+  background:var(--e-acc);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--e-acc) 35%,transparent)}
+:root[data-lay=col] #tools button.dk.fab span{display:block;font:700 9.5px/1 var(--e-ui);letter-spacing:-.01em;color:#fff}
+:root[data-lay=col] #tools button.dk.fab svg.i{width:22px;height:22px;color:#fff}
+:root[data-lay=col] #tools button.dk.fab.on{background:var(--e-acc-2);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--e-acc) 25%,transparent)}
 :root[data-lay=col] [data-tool=select]{order:0} :root[data-lay=col] [data-tool=wall]{order:1} :root[data-lay=col] [data-tool=line]{order:2} :root[data-lay=col] [data-tool=rect]{order:3}
 :root[data-lay=col] [data-tool=tape]{order:4} :root[data-lay=col] [data-tool=push]{order:5} :root[data-lay=col] [data-tool=move]{order:6} :root[data-lay=col] [data-tool=rotate]{order:7}
 :root[data-lay=col] [data-tool=offset]{order:8} :root[data-lay=col] [data-tool=library]{order:9} :root[data-lay=col] [data-tool=floor]{order:10} :root[data-lay=col] [data-tool=skirt]{order:11}
@@ -672,6 +683,8 @@ html.padOn #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=col].mtool #hint,:root[data-lay=col].measuring #hint{bottom:calc(var(--safe-b) + 80px)}
 :root[data-lay=col] #palette,:root[data-lay=col] #matBar,:root[data-lay=col] #placeBar{bottom:calc(var(--safe-b) + 16px)}
 :root[data-lay=col].mtool #palette,:root[data-lay=col].mtool #placeBar{bottom:calc(var(--safe-b) + 80px)}
+:root[data-lay=col].barOn #hint{bottom:calc(var(--safe-b) + 90px)}
+:root[data-lay=col].barOn.mtool #hint,:root[data-lay=col].barOn.measuring #hint{bottom:calc(var(--safe-b) + 154px)}
 :root[data-ui=minimal] #hint::before{display:none}
 :root[data-ui=minimal] header h1 small:not(.err){display:none}
 :root[data-ui=minimal] header h1{flex-direction:row;align-items:center;gap:8px}
@@ -730,6 +743,9 @@ html.padOn #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=tab] .fabc{width:auto;height:auto;margin:0;background:none;box-shadow:none;color:inherit;border-radius:0}
 :root[data-lay=tab] .dk.fab{justify-content:center;padding:0}
 :root[data-lay=tab] .dk.fab svg.i{color:inherit}
+:root[data-lay=tab] #tools button.dk.fab{height:54px;min-height:54px;background:var(--e-acc);color:#fff;font-weight:700}
+:root[data-lay=tab] #tools button.dk.fab svg.i{color:#fff}
+:root[data-lay=tab] #tools button.dk.fab.on{background:var(--e-acc-2);color:#fff}
 :root[data-lay=tab] [data-tool=select]{order:0} :root[data-lay=tab] [data-tool=wall]{order:1} :root[data-lay=tab] [data-tool=line]{order:2} :root[data-lay=tab] [data-tool=rect]{order:3}
 :root[data-lay=tab] [data-tool=tape]{order:4} :root[data-lay=tab] [data-tool=push]{order:5} :root[data-lay=tab] [data-tool=move]{order:6} :root[data-lay=tab] [data-tool=rotate]{order:7}
 :root[data-lay=tab] [data-tool=offset]{order:8} :root[data-lay=tab] [data-tool=library]{order:9} :root[data-lay=tab] [data-tool=floor]{order:10} :root[data-lay=tab] [data-tool=skirt]{order:11}
