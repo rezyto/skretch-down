@@ -375,12 +375,12 @@ addEventListener('keydown', e => {
 let started = false, emptyDismissed = false;
 function updEmpty() {
   const show = started && !emptyDismissed && isEmptyModel() && !A.st && !root.classList.contains('touring');
-  if (show !== root.classList.contains('isEmpty')) { root.classList.toggle('isEmpty', show); $('empty').classList.remove('out'); updSave(); }
+  if (show !== root.classList.contains('isEmpty')) { root.classList.toggle('isEmpty', show); updSave(); }
 }
 function hideEmpty() {
   if (!root.classList.contains('isEmpty')) { emptyDismissed = true; return; }
-  emptyDismissed = true; const e = $('empty'); e.classList.add('out');
-  setTimeout(() => { root.classList.remove('isEmpty'); e.classList.remove('out'); }, reduced() ? 0 : 220);
+  emptyDismissed = true; root.classList.remove('isEmpty'); root.classList.add('emptyOut');
+  setTimeout(() => root.classList.remove('emptyOut'), reduced() ? 0 : 240);
 }
 // a S Pen a aproximar-se ou um toque fora dos cartões: o papel fica livre para desenhar
 addEventListener('pointermove', e => { if (e.pointerType === 'pen' && root.classList.contains('isEmpty')) hideEmpty(); }, true);
@@ -440,14 +440,24 @@ const tour = (() => {
       try { A.buzz && A.buzz('success'); } catch (e) {}
     }
     if (readyAt && performance.now() - readyAt > 900 && i < STEPS.length - 1) go(i + 1);
+    // alvo tracejado: onde tocar a seguir (só no passo de desenhar)
+    const g = $('tourGoal'); let w = null, lab = '';
+    if (i === 0 && !readyAt) { const st = A.st; if (!st) { w = [0, 0, 0]; lab = 'começa aqui'; } else if (st.pts && st.pts.length === 1) { const p = st.pts[0]; lab = 'toca aqui a seguir';
+      const sr = A.stage.getBoundingClientRect(), inside = q => { const o = A.scr(q); return o.ok && o.x > sr.left + 40 && o.x < sr.right - 60 && o.y > sr.top + 80 && o.y < sr.bottom - 300; };
+      w = [[4.2, 0, 0], [-4.2, 0, 0], [0, 0, -4.2], [0, 0, 4.2]].map(d => [p[0] + d[0], p[1], p[2] + d[2]]).find(inside) || null; } }
+    const sp = w && A.scr(w);
+    if (sp && sp.ok) { g.classList.add('on'); g.style.transform = 'translate(' + Math.round(sp.x) + 'px,' + Math.round(sp.y) + 'px)'; g.querySelector('span').textContent = lab; }
+    else g.classList.remove('on');
     raf = requestAnimationFrame(loop);
   }
   function start() {
     hideEmpty(); $('instBar').style.display = 'none';
-    root.classList.add('touring'); T.classList.add('show'); ctx = {}; go(0); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+    root.classList.add('touring'); T.classList.add('show'); ctx = {};
+    if (isEmptyModel()) { const V = A.THREE.Vector3; A.fitBox(new A.THREE.Box3(new V(-1.5, 0, -3), new V(5.5, 0.5, 2.5))); }
+    go(0); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
   function finish(done) {
-    cancelAnimationFrame(raf); i = -1; T.classList.remove('show'); root.classList.remove('touring', 'tour-vcb');
+    cancelAnimationFrame(raf); i = -1; T.classList.remove('show'); $('tourGoal').classList.remove('on'); root.classList.remove('touring', 'tour-vcb');
     if (done !== null) lsSet('skretch.tour', done ? 'done' : 'skipped');
     if (done) A.toast('Pronto! Agora é contigo');
   }
