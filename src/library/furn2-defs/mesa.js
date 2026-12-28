@@ -3,17 +3,29 @@
 (function (root) {
   const T = {
     v: 2, id: 'mesa', name: 'Mesa', cat: 'mesas', mount: 'floor',
+    rev: 1,
+    dims: {w: 'W', d: 'D', h: 'H'},
     params: [
-      {key: 'W', label: 'Comprimento', type: 'len', default: 1.80, min: 0.60, max: 3.20, step: 0.01, group: 'medidas', presets: [1.20, 1.40, 1.60, 1.80, 2.00, 2.40]},
-      {key: 'D', label: 'Largura', type: 'len', default: 0.90, min: 0.60, max: 1.40, step: 0.01, group: 'medidas', presets: [0.80, 0.90, 1.00]},
-      {key: 'H', label: 'Altura', type: 'len', default: 0.75, min: 0.40, max: 1.10, step: 0.005, group: 'medidas', presets: [0.45, 0.75, 0.90, 1.05]},
-      {key: 'forma', label: 'Forma do tampo', type: 'choice', choices: ['retangular', 'corrida', 'redonda'], default: 'retangular', group: 'pecas'},
-      {key: 'et', label: 'Espessura do tampo', type: 'len', default: 0.035, min: 0.012, max: 0.08, step: 0.001, group: 'medidas'},
-      {key: 'rc', label: 'Raio dos cantos', type: 'len', default: 0.04, min: 0, max: 0.30, step: 0.005, group: 'medidas'},
-      {key: 'pes', label: 'Pés', type: 'choice', choices: ['retos', 'conicos', 'cavalete', 'central'], default: 'conicos', group: 'pecas'},
-      {key: 'sp', label: 'Secção dos pés', type: 'len', default: 0.05, min: 0.025, max: 0.10, step: 0.005, group: 'medidas'},
-      {key: 'rec', label: 'Recuo dos pés', type: 'len', default: 0.10, min: 0.02, max: 0.40, step: 0.01, group: 'medidas'},
-      {key: 'saia', label: 'Aro sob o tampo', type: 'bool', default: false, group: 'pecas'}
+      {key: 'W', label: 'Comprimento', type: 'len', default: 1.80, min: 0.60, max: 3.20, step: 0.01, group: 'medidas', presets: [1.20, 1.60, 1.80, 2.20],
+        help: '{forma == "redonda" ? floor(3.1416 * W / 0.6) : 2 * floor((W - (pes == "cavalete" ? 0.2 : 0)) / 0.6) + (D >= 0.8 ? 2 : 0)} lugares · 60 cm por pessoa'},
+      {key: 'D', label: 'Largura', type: 'len', default: 0.90, min: 0.60, max: 1.40, step: 0.01, group: 'medidas', presets: [0.80, 0.90, 1.00], show: "forma != 'redonda'"},
+      {key: 'H', label: 'Altura', type: 'len', default: 0.75, min: 0.40, max: 1.10, step: 0.005, group: 'medidas', presets: [0.45, 0.75, 0.90, 1.05], help: '75 jantar · 45 centro · 90 balcão · 105 bar'},
+      {key: 'forma', label: 'Forma do tampo', type: 'choice', default: 'retangular', group: 'pecas', part: ['tampo', 'tampoR'],
+        choices: [{v: 'retangular', label: 'Retangular', sub: 'cantos', ic: 'top-rect'}, {v: 'corrida', label: 'Corrida', sub: 'oval', ic: 'top-oval'}, {v: 'redonda', label: 'Redonda', sub: 'Ø', ic: 'top-round'}]},
+      {key: 'et', label: 'Espessura do tampo', type: 'len', default: 0.035, min: 0.012, max: 0.08, step: 0.001, group: 'medidas', part: ['tampo', 'tampoR']},
+      {key: 'rc', label: 'Raio dos cantos', type: 'len', default: 0.04, min: 0, max: 0.30, step: 0.005, group: 'medidas', part: ['tampo'], show: "forma == 'retangular'"},
+      {key: 'pes', label: 'Pés', type: 'choice', default: 'conicos', group: 'pecas', part: ['pe', 'peC', 'cav', 'trav', 'central'],
+        choices: [{v: 'retos', label: 'Retos', sub: 'quadrados', ic: 'leg-square'}, {v: 'conicos', label: 'Cónicos', sub: 'redondos', ic: 'leg-taper'}, {v: 'cavalete', label: 'Cavalete', sub: 'painéis', ic: 'trestle'}, {v: 'central', label: 'Central', sub: 'coluna', ic: 'pedestal'}]},
+      {key: 'sp', label: 'Secção dos pés', type: 'len', default: 0.05, min: 0.025, max: 0.10, step: 0.005, group: 'medidas', part: ['pe', 'peC', 'central']},
+      {key: 'rec', label: 'Recuo dos pés', type: 'len', default: 0.10, min: 0.02, max: 0.40, step: 0.01, group: 'medidas', part: ['pe', 'peC', 'cav']},
+      {key: 'saia', label: 'Aro sob o tampo', type: 'bool', default: false, group: 'pecas', part: ['saia']}
+    ],
+    variants: [
+      {name: 'Jantar 6 lugares', sub: '1,80 × 0,90', params: {W: 1.8, D: 0.9, forma: 'retangular', pes: 'conicos'}},
+      {name: 'Corrida nórdica', sub: '2,00 × 0,95', params: {W: 2.0, D: 0.95, forma: 'corrida', pes: 'conicos', sp: 0.045}, slots: {tampo: {mat: 'nogueira'}, pes: {mat: 'metal-preto'}}},
+      {name: 'Redonda de cozinha', sub: 'Ø 1,10', params: {W: 1.1, D: 1.1, forma: 'redonda', pes: 'central'}, slots: {tampo: {mat: 'marmore-branco'}, pes: {mat: 'metal-preto'}}},
+      {name: 'Mesa de centro', sub: '1,10 × 0,60 × 0,42', params: {W: 1.1, D: 0.6, H: 0.42, forma: 'retangular', pes: 'retos', sp: 0.04, rec: 0.04}},
+      {name: 'Cavalete', sub: '2,20 × 1,00', params: {W: 2.2, D: 1.0, forma: 'retangular', pes: 'cavalete', et: 0.045, rc: 0.005}}
     ],
     constraints: [
       {if: "forma == 'redonda' && abs(W - D) > 0.001", msg: 'Mesa redonda: largura igual ao comprimento', fix: {D: 'W'}},
@@ -21,7 +33,7 @@
     ],
     vars: {yt: 'H - et', R: 'W / 2', lx: 'W/2 - rec - sp/2', lz: 'D/2 - rec - sp/2', sh: 0.08},
     slots: {
-      tampo: {label: 'Tampo', mat: 'carvalho'},
+      tampo: {label: 'Tampo', mat: 'carvalho', sug: ['carvalho', 'carvalho-claro', 'carvalho-fumado', 'nogueira', 'pinho', 'marmore-branco', 'marmore-verde', 'quartzo-branco', 'granito-preto', 'betao']},
       pes: {label: 'Pés', mat: 'metal-preto'},
       aro: {label: 'Aro', mat: 'carvalho'}
     },

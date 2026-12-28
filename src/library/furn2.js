@@ -178,6 +178,8 @@
   function resolveSlots(tpl, over) {
     const out = {};
     for (const k in (tpl.slots || {})) out[k] = Object.assign({}, tpl.slots[k], (over && over[k]) || {});
+    // ranhuras próprias criadas no editor (p.ex. «p:braco» quando a peça deixa de usar o material do pai)
+    for (const k in (over || {})) if (!out[k]) out[k] = Object.assign({}, over[k]);
     return out;
   }
 
@@ -239,7 +241,7 @@
           const off2 = [off[0] + o[0], off[1] + o[1], off[2] + o[2]];
           if (pt.parts) { walk(pt.parts, s, off2, key); }
           if (!pt.shape) continue;
-          const po = ov[key] || ov[pt.id] || {};
+          const po = ov[key] && ov[pt.id] ? Object.assign({}, ov[pt.id], ov[key]) : (ov[key] || ov[pt.id] || {});  // a peça sozinha ganha à regra do grupo
           if (po.hide || hidden.has(pt.role)) continue;
           // slot: nome fixo («frentes») ou fórmula começada por «=» («=i==0 ? 'vidro' : 'frentes'»)
           const slot = po.slot || (pt.slot ? (pt.slot[0] === '=' ? evalIn(pt.slot.slice(1), s) : pt.slot) : null);
@@ -301,5 +303,12 @@
     });
   }
 
-  return {version: '2.0.0-proto', build, normalize, compile, evalIn, toGroups, G, rrect, FN};
+  /* âmbito (parâmetros normalizados + restrições + vars globais) para textos de ajuda e cotas do editor */
+  function scopeOf(tpl, params) {
+    const P = normalize(tpl, params);
+    for (const c of tpl.constraints || []) { const s0 = evalVars(tpl.vars, makeScope(P, makeScope(FN))); if (evalIn(c.if, s0) && c.fix) for (const k in c.fix) P[k] = evalIn(c.fix[k], s0); }
+    return evalVars(tpl.vars, makeScope(P));
+  }
+
+  return {version: '2.0.0-proto', build, scopeOf, normalize, compile, evalIn, toGroups, G, rrect, FN};
 });

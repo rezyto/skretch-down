@@ -3,18 +3,30 @@
 (function (root) {
   const T = {
     v: 2, id: 'roupeiro', name: 'Roupeiro', cat: 'armarios', mount: 'floor',
+    rev: 1, doors: true, interior: 'col',
+    dims: {w: 'W', d: 'D', h: 'H'},
     params: [
-      {key: 'W', label: 'Largura', type: 'len', default: 2.00, min: 0.8, max: 4.0, step: 0.01, group: 'medidas'},
-      {key: 'H', label: 'Altura', type: 'len', default: 2.36, min: 1.8, max: 2.7, step: 0.01, group: 'medidas', presets: [2.01, 2.36]},
-      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.35, 0.58, 0.60]},
-      {key: 'nP', label: 'Portas', type: 'int', default: 3, min: 2, max: 4, group: 'pecas'},
-      {key: 'abertura', label: 'Abertura', type: 'choice', choices: ['batente', 'correr'], default: 'batente', group: 'pecas'},
-      {key: 'puxador', label: 'Puxador', type: 'choice', choices: ['barra', 'botao', 'gola'], default: 'barra', group: 'pecas'},
-      {key: 'rod', label: 'Rodapé', type: 'len', default: 0.08, min: 0, max: 0.15, step: 0.01, group: 'medidas'},
-      {key: 'col', label: 'Interior por coluna', type: 'list', of: ['cabide', 'cabide2', 'prateleiras', 'gavetas'], default: ['cabide', 'gavetas', 'cabide2', 'prateleiras'], group: 'interior'},
+      {key: 'W', label: 'Largura', type: 'len', default: 2.00, min: 0.8, max: 4.0, step: 0.01, group: 'medidas', presets: [1.00, 1.50, 2.00, 2.50],
+        help: '{nP} portas de {W/nP:cm} cm · máx. 4,00 m'},
+      {key: 'H', label: 'Altura', type: 'len', default: 2.36, min: 1.8, max: 2.7, step: 0.01, group: 'medidas', presets: [2.01, 2.36, 'teto'], help: 'Até ao teto: {teto:m} m'},
+      {key: 'D', label: 'Profundidade', type: 'len', default: 0.60, min: 0.45, max: 0.70, step: 0.01, group: 'medidas', presets: [0.58, 0.60], help: '{D - 0.04 >= 0.58 ? "58–60 cm para cabides" : "Pouco fundo: cabides só de frente"}'},
+      {key: 'nP', label: 'Portas', type: 'int', default: 3, min: 2, max: 4, group: 'pecas', part: ['porta', 'correr']},
+      {key: 'abertura', label: 'Abertura', type: 'choice', default: 'batente', group: 'pecas', part: ['porta', 'correr', 'calha'],
+        choices: [{v: 'batente', label: 'Batente', sub: 'abre para fora', ic: 'door'}, {v: 'correr', label: 'Correr', sub: 'sobrepostas', ic: 'slide'}]},
+      {key: 'puxador', label: 'Puxador', type: 'choice', default: 'barra', group: 'pecas', part: ['pux', 'botao', 'gola'],
+        choices: [{v: 'barra', label: 'Barra', sub: '44 cm', ic: 'h-bar'}, {v: 'botao', label: 'Botão', sub: 'Ø 3 cm', ic: 'h-knob'}, {v: 'gola', label: 'Gola', sub: 'perfil', ic: 'h-gola'}]},
+      {key: 'rod', label: 'Rodapé', type: 'len', default: 0.08, min: 0, max: 0.15, step: 0.01, group: 'medidas', part: ['rodape']},
+      {key: 'col', label: 'Interior por coluna', type: 'list', default: ['cabide', 'gavetas', 'cabide2', 'prateleiras'], group: 'interior',
+        of: [{v: 'cabide', label: 'Cabide', sub: 'roupa comprida', ic: 'hanger'}, {v: 'cabide2', label: 'Cabide duplo', sub: 'camisas', ic: 'hanger2'}, {v: 'prateleiras', label: 'Prateleiras', sub: 'dobrada', ic: 'shelves'}, {v: 'gavetas', label: 'Gavetas', sub: '+ prateleiras', ic: 'drawers'}]},
       {key: 'nPr', label: 'Prateleiras', type: 'int', default: 5, min: 2, max: 8, group: 'interior'},
       {key: 'nG', label: 'Gavetas', type: 'int', default: 3, min: 1, max: 5, group: 'interior'},
       {key: 'roupa', label: 'Mostrar roupa', type: 'bool', default: false, group: 'interior'}
+    ],
+    variants: [
+      {name: 'Batente 3 portas', sub: '1,50 × 2,36', params: {W: 1.5, H: 2.36, nP: 3, abertura: 'batente', puxador: 'barra'}},
+      {name: 'Correr 2 folhas', sub: '2,00 × 2,36', params: {W: 2.0, H: 2.36, nP: 2, abertura: 'correr'}},
+      {name: 'Embutido teto a teto', sub: '2,40 × teto', params: {W: 2.4, H: 'teto', nP: 4, abertura: 'batente', puxador: 'gola', rod: 0.06}, slots: {frentes: {mat: 'lacado', tint: '#f1f0ec'}}},
+      {name: 'Quarto de criança', sub: '1,00 × 2,01', params: {W: 1.0, H: 2.01, nP: 2, puxador: 'botao', col: ['prateleiras', 'cabide2']}, slots: {frentes: {mat: 'lacado', tint: '#7f8b74'}, puxadores: {mat: 'carvalho'}}}
     ],
     constraints: [
       {if: 'cw < 0.3', msg: 'Portas demasiado estreitas: menos portas ou mais largura', fix: {nP: 'max(2, floor((W - esp) / (0.3 + esp)))'}},
@@ -27,8 +39,8 @@
       yIn0: 'rod + esp', yIn1: 'H - esp', hIn: 'yIn1 - yIn0'
     },
     slots: {
-      corpo: {label: 'Corpo', mat: 'lacado', tint: '#efeeea'},
-      frentes: {label: 'Portas', mat: 'carvalho', tint: null},
+      corpo: {label: 'Corpo', mat: 'lacado', tint: '#efeeea', sug: ['lacado', 'melamina', 'carvalho', 'carvalho-claro', 'nogueira']},
+      frentes: {label: 'Portas', mat: 'carvalho', tint: null, sug: ['carvalho', 'carvalho-claro', 'nogueira', 'lacado', 'lacado-brilho', 'vidro-fumado']},
       puxadores: {label: 'Puxadores', mat: 'metal-preto'},
       interior: {label: 'Interior', mat: 'carvalho-claro'},
       varao: {label: 'Varão', mat: 'inox'},
