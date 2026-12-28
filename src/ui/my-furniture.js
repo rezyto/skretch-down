@@ -732,8 +732,9 @@
   async function separate(instId, o) {
     o = o || {};
     const m = A.model, it = K.getInst(m, instId), d = it && m.defs[it.def]; if (!d) return null;
+    const base = A.snapJ();   // antes de tudo: Anular volta exatamente ao modelo de antes (igual ao byte)
     if (o.keep) { try { await save({instId, link: true}); } catch (x) { console.warn(x); } }
-    const names = partNames(d), base = A.snapJ();
+    const names = partNames(d);
     let ids;
     if (o.level === 'mesh') { ids = K.explode(A.model, instId) ? [] : null; }
     else ids = K.explodeToGroups(A.model, instId, {names: names || undefined});

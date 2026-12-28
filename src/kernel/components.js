@@ -188,9 +188,9 @@
       if (rest.length) out.push({key: null, name: 'Resto', role: null, faces: rest});
       return out;
     }
-    // união-busca por vértices (com vértices coincidentes soldados por posição)
-    const keyOf = p => p.map(x => Math.round(x * 1e6)).join(','), vid = new Map(), canon = g.v.map(p => { const k = keyOf(p); if (!vid.has(k)) vid.set(k, vid.size); return vid.get(k); });
-    const par = Array.from({length: vid.size}, (_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    // união-busca pelos índices dos vértices: cada caixa gerada tem os seus vértices, por isso peças encostadas ficam separadas
+    const canon = g.v.map((p, i) => i);
+    const par = Array.from({length: g.v.length}, (_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
     g.f.forEach(f => { const L = loopsOf(f).flat(); for (let i = 1; i < L.length; i++) { const a = find(canon[L[0]]), b = find(canon[L[i]]); if (a !== b) par[a] = b; } });
     const byRoot = new Map();
     g.f.forEach((f, i) => { const r = find(canon[f.o[0]]); (byRoot.get(r) || byRoot.set(r, []).get(r)).push(i); });
