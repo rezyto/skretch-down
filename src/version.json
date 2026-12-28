@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "minNative": "0.3.0",
-  "notes": "Os teus projetos ficam guardados sozinhos, com galeria, versões e reciclagem. Começa de uma planta pronta (Estúdio, T1, T2 ou Moradia) ou de uma folha em branco. Exporta em .skretch, imagem, GLB ou OBJ e abre ficheiros que te enviem. Interface nova: catálogo com miniaturas, pesquisa e menu junto ao objeto."
+  "notes": "O botão «Mobília» passa a estar sempre à vista, com nome e ícone de sofá, também no modo Minimal, na horizontal e no tablet. Corrigido o aviso que tapava Rodar e Medidas ao colocar um móvel."
 }
