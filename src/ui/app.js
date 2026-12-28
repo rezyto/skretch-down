@@ -1435,7 +1435,8 @@ window.SkretchApp = {
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },
-  stage, cv, T3, A3
+  stage, cv, T3, A3,
+  get meshF() { return meshF; }, get triFace() { return triFace; }   // para raios do lado de trás (Colocar)
 };
 window.__casa = {
   get model() { return model; }, camera, target, get tool() { return tool; }, get state() { return st; },

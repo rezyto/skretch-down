@@ -535,6 +535,7 @@ $('doneBtn').addEventListener('click', () => { if (A.st && A.st.kind === 'wall')
 let libCat = null, curItem = null, curParams = null, editInst = null;
 function openLib() {
   const lib = L(); if (!lib) { A.toast('A biblioteca ainda não está carregada'); return; }
+  if (window.SkretchLibraryUI) { window.SkretchLibraryUI.show(); return; }   // catálogo novo (ui/library-ui.js)
   const cats = lib.cats || [];
   if (!libCat) libCat = cats[0] && cats[0].id;
   $('libCats').innerHTML = cats.map(c => `<button data-cat="${esc(c.id)}" class="${c.id === libCat ? 'on' : ''}">${esc(c.name)}</button>`).join('');
@@ -545,11 +546,15 @@ function openLib() {
   $('libItem').style.display = 'none'; $('libGrid').style.display = 'grid'; $('libCats').style.display = 'flex';
   $('libSheet').classList.add('show');
 }
-function openItem(item, params, instId) {
+/* objeto atual (o que a ferramenta Colocar vai pôr) com as medidas por omissão ou as dadas */
+function setCur(item, params, instId) {
   curItem = item; editInst = instId || null;
   curParams = {}; (item.params || []).forEach(p => { curParams[p.key] = params && params[p.key] != null ? params[p.key] : p.default; });
   // candeeiros de teto: altura do teto = altura das paredes nas Definições
   (item.params || []).forEach(p => { if (p.key === 'ceil' && !(params && params.ceil != null)) curParams.ceil = Math.min(p.max ?? 9, Math.max(p.min ?? 0, S.wallHeight)); });
+}
+function openItem(item, params, instId) {
+  setCur(item, params, instId);
   $('libTitle').textContent = item.name;
   const box = $('libParams'); box.innerHTML = '';
   (item.params || []).forEach(p => {
@@ -562,35 +567,53 @@ function openItem(item, params, instId) {
     inp.id = 'lp_' + p.key; row.append(inp); box.append(row);
   });
   $('libPlace').textContent = editInst ? 'Aplicar medidas' : 'Colocar';
-  $('libGrid').style.display = 'none'; $('libCats').style.display = 'none'; $('libItem').style.display = 'block';
+  pvAng = 0;
+  if (window.SkretchLibraryUI) window.SkretchLibraryUI.showDetails(item, !!editInst);
+  else { $('libGrid').style.display = 'none'; $('libCats').style.display = 'none'; $('libItem').style.display = 'block'; }
   $('libSheet').classList.add('show');
   drawPreview();
 }
-/* pré-visualização do objeto */
-let pv = null;
+/* pré-visualização do objeto: luz de estúdio, sombra suave; arrastar com o dedo roda o objeto */
+let pv = null, pvAng = 0;
 function drawPreview() {
   const cvs = $('libPrev');
   if (!pv) {
     const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true});
-    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.8)); const dl = new THREE.DirectionalLight(0xffffff, 0.5); dl.position.set(3, 5, 4); sc.add(dl);
-    pv = {r, sc, cam: new THREE.PerspectiveCamera(35, 1, 0.01, 100), obj: null};
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.85));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(-2, 5, 4); sc.add(dl);
+    const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3); fl.position.set(5, 2.5, 1); sc.add(fl);
+    pv = {r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100), obj: null, sp: null};
+    let drag = null;
+    cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, a: pvAng}; cvs.setPointerCapture(e.pointerId); });
+    cvs.addEventListener('pointermove', e => { if (!drag) return; pvAng = drag.a + (e.clientX - drag.x) * 0.012; pvRender(); });
+    const end = () => { drag = null; }; cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end);
   }
   let built; try { built = curItem.build(curParams); } catch (e) { console.warn(e); return; }
   if (pv.obj) { pv.sc.remove(pv.obj); pv.obj.children.forEach(c => c.geometry.dispose()); }
   const g = geoTris(built.geo), grp = new THREE.Group();
   grp.add(new THREE.Mesh(g, instFront), new THREE.LineSegments(geoEdges(built.geo), instEdge));
   pv.sc.add(grp); pv.obj = grp;
-  const bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position), sp = bb.getBoundingSphere(new THREE.Sphere());
-  const w = cvs.clientWidth || 300, h = cvs.clientHeight || 180; pv.r.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.r.setSize(w, h, false);
-  pv.cam.aspect = w / h; pv.cam.updateProjectionMatrix();
-  pv.cam.position.copy(sp.center).add(new THREE.Vector3(1, 0.7, 1.3).normalize().multiplyScalar(sp.radius / Math.sin(Math.PI * 35 / 360) * 1.05)); pv.cam.lookAt(sp.center);
-  pv.r.render(pv.sc, pv.cam);
+  const bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position); pv.sp = bb.getBoundingSphere(new THREE.Sphere());
+  pvRender();
   const s = bb.getSize(new THREE.Vector3());
   $('libDims').textContent = A.fmt(s.x) + ' × ' + A.fmt(s.z) + ' × ' + A.fmt(s.y) + ' m (largura × fundo × altura)' + (built.cut ? ' · abre um vão de ' + A.fmt(built.cut.w) + ' × ' + A.fmt(built.cut.h) : '');
+  if (window.SkretchLibraryUI && window.SkretchLibraryUI.paramsChanged) window.SkretchLibraryUI.paramsChanged({w: s.x, d: s.z, h: s.y}, built.cut || null);
+}
+function pvRender() {
+  if (!pv || !pv.sp) return;
+  const cvs = $('libPrev'), sp = pv.sp;
+  const w = cvs.clientWidth || 300, h = cvs.clientHeight || 180; pv.r.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.r.setSize(w, h, false);
+  pv.cam.aspect = w / h; pv.cam.updateProjectionMatrix();
+  const d = new THREE.Vector3(0.78, 0.62, 1.15).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), pvAng);
+  const fit = sp.radius / Math.sin(Math.PI * 30 / 360) * (w < h ? h / w : 1) * 0.92;
+  pv.cam.position.copy(sp.center).add(d.multiplyScalar(fit)); pv.cam.lookAt(sp.center);
+  pv.r.render(pv.sc, pv.cam);
 }
 $('libBack').onclick = () => openLib();
 $('libPlace').onclick = () => {
+  if (!curItem) return;
   $('libSheet').classList.remove('show');
+  if (!editInst && window.SkretchLibraryUI) window.SkretchLibraryUI.used(curItem.id);
   if (editInst) {
     const it = instById(editInst); if (!it) return;
     const base = A.snapJ(), def = A.model.defs[it.def];
@@ -601,6 +624,14 @@ $('libPlace').onclick = () => {
     A.lastOp = null; A.commit(base); A.rebuild(); A.toast(holeWarn || 'Medidas aplicadas'); return;
   }
   A.setTool('place');
+};
+// ponte para o catálogo (ui/library-ui.js)
+A.EXT.lib = {
+  select(item) { setCur(item); },
+  openItem(item, params) { openItem(item, params); },
+  get cur() { return curItem; }, get params() { return curParams; }, get editing() { return editInst; },
+  place() { $('libPlace').onclick(); },
+  dims(item, params) { return item.build ? (() => { const b = builtBox(item.build(params || {})); return {w: b[1][0] - b[0][0], d: b[1][2] - b[0][2], h: b[1][1] - b[0][1], y0: b[0][1]}; })() : null; }
 };
 A.registerTool({id: 'library', key: 'o', hint: 'Escolhe um objeto da biblioteca', activate() { setTimeout(openLib, 0); }, down() { openLib(); }});
 
@@ -630,34 +661,136 @@ function builtBox(built) {
   builtBoxes.set(built, bb);
   return bb;
 }
+/* ---- raios para Colocar: a face mais próxima de qualquer lado (respeita a profundidade) ---- */
+const prc = new THREE.Raycaster(), dsMat = new THREE.MeshBasicMaterial({side: THREE.DoubleSide});
+function rayModel(o, d, far) {
+  const mf = A.meshF, tf = A.triFace; if (!mf || !tf || !tf.length) return null;
+  prc.set(o, d); prc.near = 0; prc.far = far || Infinity;
+  const proxy = new THREE.Mesh(mf.geometry, dsMat); proxy.matrixWorld.copy(mf.matrixWorld);
+  const hs = prc.intersectObject(proxy, false);
+  for (const h of hs) {
+    const fi = tf[h.faceIndex]; if (fi == null || !A.model.f[fi]) continue;
+    let n = K.faceNormal(A.model, A.model.f[fi]); if (dot(n, A3(d)) > 0) n = mul(n, -1);   // normal virada para quem olha
+    return {fi, p: A3(h.point), n, dist: h.distance};
+  }
+  return null;
+}
+function rayInst(o, d) {
+  prc.set(o, d); prc.near = 0; prc.far = Infinity;
+  const h = prc.intersectObjects(instGroup.children.filter(m => m.isMesh && m.userData.inst), false)[0];
+  if (!h || !h.face) return null;
+  const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+  return {p: A3(h.point), n: A3(n), dist: h.distance, inst: h.object.userData.inst};
+}
+// um ponto está dentro de uma divisão fechada? (raios horizontais em 16 direções batem quase todos numa parede)
+const encCache = new Map(); A.EXT.onRebuild.push(() => encCache.clear());
+function enclosed(p) {
+  const k = Math.round(p[0] * 4) + ',' + Math.round(p[1] * 4) + ',' + Math.round(p[2] * 4);
+  if (encCache.has(k)) return encCache.get(k);
+  const o = new THREE.Vector3(p[0], p[1], p[2]); let hit = 0;
+  for (let i = 0; i < 16; i++) {
+    const a = i / 16 * Math.PI * 2, h = rayModel(o, new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 60);
+    if (h && Math.abs(h.n[1]) < 0.3) hit++;
+  }
+  const r = hit >= 13; encCache.set(k, r); return r;
+}
+// metade da caixa do objeto, rodada no chão, ao longo de uma direção horizontal u
+function halfAlong(bb, ang, u) {
+  const c = Math.cos(ang), s = Math.sin(ang), ex = [c, 0, -s], ez = [s, 0, c];
+  const hx = (bb[1][0] - bb[0][0]) / 2, hz = (bb[1][2] - bb[0][2]) / 2;
+  const cx = (bb[0][0] + bb[1][0]) / 2, cz = (bb[0][2] + bb[1][2]) / 2;
+  return {h: Math.abs(dot(ex, u)) * hx + Math.abs(dot(ez, u)) * hz, off: dot(add(mul(ex, cx), mul(ez, cz)), u)};
+}
+// objeto de chão nunca fica dentro de uma parede: a partir do ponto tocado (livre), mede o espaço até às paredes
+// nos 4 sentidos da caixa e limita o centro arredondado para a caixa caber
+function nudgeFromWalls(p0, pos, ang, bb) {
+  const y = p0[1] + Math.min(0.3, Math.max(0.05, (bb[1][1] - bb[0][1]) / 2));
+  const c = Math.cos(ang), s = Math.sin(ang), o = new THREE.Vector3(p0[0], y, p0[2]);
+  let p = pos.slice();
+  for (const u of [[c, 0, -s], [s, 0, c]]) {
+    const v = mul(u, -1), hu = halfAlong(bb, ang, u), hv = halfAlong(bb, ang, v);
+    const fr = d => { const h = rayModel(o, new THREE.Vector3(d[0], 0, d[2]), 30); return h && Math.abs(h.n[1]) < 0.3 ? h.dist : Infinity; };
+    const fu = fr(u), fv = fr(v);
+    if (fu === Infinity && fv === Infinity) continue;
+    const hiS = fu - (hu.h + hu.off) - 0.001, loS = -(fv - (hv.h + hv.off) - 0.001);
+    let t = dot(sub(p, p0), u);
+    if (loS > hiS) t = (loS + hiS) / 2; else t = Math.min(hiS, Math.max(loS, t));
+    p = add(p, mul(u, t - dot(sub(p, p0), u)));
+  }
+  return p;
+}
+function thinFace(h) {
+  const f = A.model.f[h.fi], P = f.o.map(i => A.model.v[i]);
+  if (Math.abs(h.n[1]) > 0.8) {   // horizontal: estreita e acima do chão
+    const ext = k => Math.max(...P.map(p => p[k])) - Math.min(...P.map(p => p[k]));
+    return Math.min(ext(0), ext(2)) < 0.45 && Math.max(...P.map(p => p[1])) > 0.3;
+  }
+  if (Math.abs(h.n[1]) > 0.2) return false;
+  const al = norm(cross([0, 1, 0], h.n)), s = P.map(p => dot(p, al));
+  return Math.max(...s) - Math.min(...s) < 0.45;
+}
+const SMALL_ON_TOP = it => it.mount === 'floor' && it.id !== 'tapete';
 function placementAt(x, y, built) {
   const bb = builtBox(built);
   const depth = bb[1][2] - bb[0][2];
   // objetos de parede que ficam no ar (aplique, espelho, quadro, armário superior…): só na parede, à altura que já
   // trazem na geometria («Altura ao chão»); no chão ficariam a flutuar. Os que assentam no chão (rodapé) podem ir aos dois
   const wallOnly = curItem.mount === 'wall' && bb[0][1] > 0.01;
-  const h = A.hitFace(x, y);
-  let pos, ang = ghostRot, onWall = null;
+  const floorItem = (curItem.mount || 'floor') === 'floor';
+  const R = A.setRay(x, y), O = R.origin.clone(), D = R.direction.clone();
+  let h = floorItem ? rayModel(O, D) : A.hitFace(x, y);
+  if (h && !floorItem) h = rayModel(O, D) || h;   // a face mais próxima, mesmo vista por trás
+  let pos, ang = ghostRot, onWall = null, xray = false;
+  // objetos pequenos em cima de outros (candeeiro na mesa, TV no móvel)
+  if (floorItem && SMALL_ON_TOP(curItem)) {
+    const fw = Math.max(bb[1][0] - bb[0][0], bb[1][2] - bb[0][2]), fh = bb[1][1] - bb[0][1];
+    const hi = fw <= 1.4 && fh <= 1.3 ? rayInst(O, D) : null;
+    if (hi && hi.n[1] > 0.8 && (!h || hi.dist < h.dist) && hi.p[1] > 0.15) {
+      const st = A.stepAt(hi.p); pos = [A.roundTo(hi.p[0], st), hi.p[1], A.roundTo(hi.p[2], st)];
+      const T = new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]).multiply(new THREE.Matrix4().makeRotationY(ang)).toArray();
+      return {T, onWall: null, depth, needWall: false, onTop: hi.inst};
+    }
+  }
+  // objeto de chão e o raio bate primeiro numa face estreita (topo de parede, ombreira de um vão, topo de muro):
+  // não serve de apoio nem de encosto, continuar o raio até à face seguinte
+  for (let k = 0; floorItem && h && k < 6 && thinFace(h); k++) { h = rayModel(new THREE.Vector3(...h.p).addScaledVector(D, 0.002), D); xray = true; }
   if (h && Math.abs(h.n[1]) < 0.2) {
+    let hp = h.p, hn = h.n, fi = h.fi;
+    if (floorItem) {
+      // parede vista de fora com uma divisão do outro lado: o objeto vai para dentro, encostado à face de lá
+      const f0 = A.model.f[fi], yb = Math.min(...f0.o.map(i => A.model.v[i][1]));
+      const back = rayModel(new THREE.Vector3(...sub(hp, mul(hn, 0.001))), new THREE.Vector3(-hn[0], -hn[1], -hn[2]), 1.0);
+      const t = back && Math.abs(back.n[1]) < 0.3 ? back.dist + 0.001 : 0;
+      const probe = (p, k) => { const q = add(p, mul(hn, k)); q[1] = yb + 0.45; return q; };
+      if (!enclosed(probe(hp, 0.3)) && enclosed(probe(hp, -(t + 0.3)))) {
+        const inner = sub(hp, mul(hn, t));
+        if (t > 0) { hp = inner; hn = mul(hn, -1); fi = back.fi; xray = true; }
+      }
+    }
     // parede: costas encostadas, frente para fora
-    ang = Math.atan2(h.n[0], h.n[2]);
-    const st = A.stepAt(h.p);
-    pos = h.p.slice();
-    const f = A.model.f[h.fi], ys = f.o.map(i => A.model.v[i][1]), y0 = Math.min(...ys);
-    const along = norm(cross([0, 1, 0], h.n));
+    ang = Math.atan2(hn[0], hn[2]);
+    const st = A.stepAt(hp);
+    pos = hp.slice();
+    const f = A.model.f[fi], ys = f.o.map(i => A.model.v[i][1]), y0 = Math.min(...ys);
+    const along = norm(cross([0, 1, 0], hn));
     const s0 = A.roundTo(dot(pos, along), st); pos = add(sub(pos, mul(along, dot(pos, along))), mul(along, s0));
     pos[1] = y0;   // a origem dos objetos fica sempre no chão (a altura vem dos parâmetros)
     // pôr as costas (z = -depth/2 local) na face
-    pos = add(pos, mul(h.n, depth / 2 + 0.0005 - (bb[0][2] + depth / 2)));
-    onWall = {fi: h.fi, n: h.n};
+    pos = add(pos, mul(hn, depth / 2 + 0.0005 - (bb[0][2] + depth / 2)));
+    if (floorItem) {   // ao longo da parede: não entrar na parede do canto
+      const q = nudgeFromWalls(add(hp, mul(hn, Math.min(0.3, depth / 2))), pos, ang, bb);
+      pos = sub(q, mul(hn, dot(sub(q, pos), hn)));
+    }
+    onWall = {fi, n: hn};
   } else {
-    let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(A.setRay(x, y), 0);
+    let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(R, 0);
     if (!p) return null;
     const st = A.stepAt(p); p = [A.roundTo(p[0], st), p[1], A.roundTo(p[2], st)];
+    if (floorItem && h) p = nudgeFromWalls(h.p, p, ang, bb);
     pos = p;
   }
   const T = new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]).multiply(new THREE.Matrix4().makeRotationY(ang)).toArray();
-  return {T, onWall, depth, needWall: wallOnly && !onWall};
+  return {T, onWall, depth, needWall: wallOnly && !onWall, xray};
 }
 A.registerTool({
   id: 'place', hint: 'Toca onde queres pôr o objeto · na parede encosta sozinho',
@@ -666,7 +799,8 @@ A.registerTool({
     ghostRot = 0; clearGhost();
     let built; try { built = buildCur(); } catch (e) { return; }
     ghost = new THREE.Group(); const gm = geoTris(built.geo);
-    ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.55, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0xe8590c})));
+    ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0x1a6fe0, transparent: true, opacity: 0.9, depthTest: false})));
+    ghost.children[1].renderOrder = 20;
     ghost.matrixAutoUpdate = false; ghost.visible = false; scene.add(ghost);
     $('placeBar').style.display = 'flex'; $('placeName').textContent = curItem.name;
   },
@@ -676,7 +810,7 @@ A.registerTool({
     let built; try { built = buildCur(); } catch (e) { return; }
     const pl = placementAt(x, y, built); if (!pl) { ghost.visible = false; A.req(); return; }
     ghostT = pl; ghost.matrix.fromArray(pl.T); ghost.visible = !pl.needWall;
-    A.chip(x, y, pl.needWall ? 'toca numa parede' : pl.onWall ? 'na parede' : 'no chão'); A.req();
+    A.chip(x, y, pl.needWall ? 'toca numa parede' : pl.onTop ? 'em cima' : pl.onWall ? 'encostado à parede' : pl.xray ? 'no chão, atrás da parede' : 'no chão'); A.req();
   },
   down(x, y) {
     let built; try { built = buildCur(); } catch (e) { A.toast('Medidas inválidas'); return; }
