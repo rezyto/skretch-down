@@ -1,0 +1,36 @@
+/* Esquadro (azul) — tokens base partilhados por toda a interface da v0.4.
+   Papel neutro + grafite + um só azul (ação e seleção). Medidas em mono. */
+@font-face{font-family:'Bricolage';src:url(fonts/bricolage-grotesque-latin-700-normal.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Bricolage';src:url(fonts/bricolage-grotesque-latin-800-normal.woff2) format('woff2');font-weight:800;font-display:swap}
+@font-face{font-family:'InterE';src:url(fonts/inter-latin-400-normal.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'InterE';src:url(fonts/inter-latin-500-normal.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'InterE';src:url(fonts/inter-latin-600-normal.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'InterE';src:url(fonts/inter-latin-700-normal.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'MonoE';src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'SerifE';src:url(fonts/instrument-serif-latin-400-italic.woff2) format('woff2');font-style:italic;font-weight:400;font-display:swap}
+:root{
+  --e-paper:#F2F3F5; --e-paper-2:#E9EBEE; --e-paper-3:#DFE2E6; --e-card:#FFFFFF;
+  --e-line:#DCDFE4; --e-line-2:#C9CED6;
+  --e-ink:#1B1D21; --e-ink-2:#454B54; --e-ink-3:#6B727C; --e-ink-4:#A3A9B2;
+  --e-acc:#1A6FE0; --e-acc-2:#1561C9; --e-acc-soft:#E3EDFC; --e-on-acc:#FFFFFF;
+  --e-sel:#1A6FE0; --e-sel-soft:#E3EDFC;
+  --e-x:#D8453B; --e-y:#3A9A57; --e-z:#2F6FD6; --e-ok:#2F8A57; --e-warn:#B7791F; --e-danger:#C8362B;
+  --e-sh-1:0 1px 2px rgba(16,18,22,.08),0 2px 8px rgba(16,18,22,.06);
+  --e-sh-2:0 2px 6px rgba(16,18,22,.08),0 10px 30px rgba(16,18,22,.12);
+  --e-sh-3:0 6px 18px rgba(16,18,22,.14),0 24px 60px rgba(16,18,22,.18);
+  --e-r-s:10px; --e-r-m:16px; --e-r-l:24px; --e-r-xl:32px;
+  --e-ui:'InterE',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --e-display:'Bricolage','InterE',system-ui,sans-serif;
+  --e-mono:'MonoE',ui-monospace,'Roboto Mono',monospace;
+  --e-serif:'SerifE',Georgia,serif;
+  --e-spring:cubic-bezier(.2,1.25,.35,1); --e-out:cubic-bezier(.2,.8,.2,1); --e-in:cubic-bezier(.4,0,1,1);
+  --e-t-fast:140ms; --e-t:220ms; --e-t-sheet:280ms;
+}
+[data-theme=dark]{
+  --e-paper:#141517; --e-paper-2:#1B1C1F; --e-paper-3:#24262A; --e-card:#1E2023;
+  --e-line:#2C2F34; --e-line-2:#3A3D43;
+  --e-ink:#E9EAEC; --e-ink-2:#BFC3C9; --e-ink-3:#8D939C; --e-ink-4:#62676F;
+  --e-acc:#4C8DF0; --e-acc-2:#6FA3F3; --e-acc-soft:#1B2A42; --e-sel:#6FA3F3; --e-sel-soft:#1B2A42;
+  --e-sh-1:0 1px 2px rgba(0,0,0,.4); --e-sh-2:0 4px 16px rgba(0,0,0,.45); --e-sh-3:0 10px 40px rgba(0,0,0,.6);
+}
+@media (prefers-reduced-motion:reduce){:root{--e-t-fast:1ms;--e-t:120ms;--e-t-sheet:120ms}}
