@@ -314,8 +314,12 @@
   async function refresh() { if (store) projects = await store.list(); return projects; }
   // põe um modelo no editor sem o tratar como alteração; escreve o espelho e devolve o JSON exato que ficou
   function loadIntoEditor(m) {
+    // se o modelo rebentar ao abrir, o editor volta ao que estava (nunca fica com um modelo partido na memória)
+    const prev = A.snapJ();
     suppress++;
-    try { A.openModel(m); A.save(); } finally { suppress--; }
+    try { A.openModel(m); A.save(); }
+    catch (e) { try { A.openModel(JSON.parse(prev)); A.save(); } catch (x) {} throw e; }
+    finally { suppress--; }
     dirty = false; lastJson = null; clearTimeout(tDeb); clearTimeout(tMax); tDeb = tMax = 0;
     return A.snapJ();
   }
@@ -345,7 +349,8 @@
   async function createProject({name, model, json, stats, thumb, origin}) {
     await leaveCurrent();
     const m = model || SS.parseModel(json) || K.create();
-    const j = loadIntoEditor(m);
+    let j;
+    try { j = loadIntoEditor(m); } catch (e) { console.warn(e); A.toast('Este projeto tem um problema e não abriu.'); return null; }
     cur = await store.create({name: name || defaultName(), json: j, stats: stats || statsOf(A.model), thumb, origin, app: appVersion()});
     await store.tx(['kv'], 'readwrite', S => putKv(S, Object.assign({lastOpen: cur.id}, mirrorKv(j))));
     upsert(cur); lastVersionAt = Date.now(); editsSinceVersion = 0; setStatus('saved'); emit('open');
@@ -375,6 +380,7 @@
     const old = cur && isEmptyModel(A.model) ? cur.id : null;
     const name = PL.PLANS[key].name;
     const p = await createProject({name: uniqueName(name), model: r.model, origin: 'modelo:' + key});
+    if (!p) return null;
     if (old && old !== p.id) { try { await store.purge(old); dropThumb(old); projects = projects.filter(x => x.id !== old); } catch (e) {} }
     A.setTool && A.setTool('select');
     snack('Planta «' + name + '» pronta · altera à tua medida');
@@ -635,7 +641,7 @@
         model = r.model;
       } else model = K.create();
       s.close();
-      await createProject({name: name.value, model, origin: 'modelo:' + sel});
+      if (!(await createProject({name: name.value, model, origin: 'modelo:' + sel}))) return;
       snack(sel === 'empty' ? 'Projeto criado. Começa a desenhar!' : 'Projeto criado a partir de «' + T.find(t => t.k === sel).b + '»');
     };
     s.foot.append(h('button', {class: 'pj-btn sec', html: icon('file') + 'Abrir ficheiro', onclick: () => { s.close(); pickFile(); }}),
@@ -740,7 +746,7 @@
     async function openCopy(v) {
       const json = await store.versionJson(v.vid); if (!json) return;
       s.close();
-      await createProject({name: p.name + ' (' + (v.name || 'versão de ' + hhmm(new Date(v.t))) + ')', json, thumb: v.thumb || null, origin: 'versao'});
+      if (!(await createProject({name: p.name + ' (' + (v.name || 'versão de ' + hhmm(new Date(v.t))) + ')', json, thumb: v.thumb || null, origin: 'versao'}))) return;
       snack('Cópia da versão aberta como projeto novo');
     }
     btnCopy.onclick = () => selV && openCopy(selV);
@@ -836,9 +842,18 @@
         if (f.c != null && (typeof f.c !== 'string' || f.c.length > 32)) return 'cor inválida';
       }
     }
-    if (m.g != null && !Array.isArray(m.g)) return 'guias inválidas';
-    if (m.inst != null) { if (!Array.isArray(m.inst)) return 'objetos inválidos'; for (const it of m.inst) if (!it || typeof it !== 'object' || (it.T && (!Array.isArray(it.T) || it.T.length !== 16 || !it.T.every(fin)))) return 'objeto inválido'; }
+    const vec = p => Array.isArray(p) && p.length === 3 && p.every(fin);
+    if (m.g != null) { if (!Array.isArray(m.g)) return 'guias inválidas'; for (const g of m.g) if (!g || typeof g !== 'object' || !vec(g.p) || (g.d != null && !vec(g.d))) return 'guia inválida'; }
     if (m.defs != null && (typeof m.defs !== 'object' || Array.isArray(m.defs))) return 'componentes inválidos';
+    if (m.defs) for (const k in m.defs) { const d = m.defs[k]; if (!d || typeof d !== 'object' || Array.isArray(d)) return 'componente inválido'; }
+    if (m.inst != null) {
+      if (!Array.isArray(m.inst)) return 'objetos inválidos';
+      for (const it of m.inst) {
+        if (!it || typeof it !== 'object' || (it.T && (!Array.isArray(it.T) || it.T.length !== 16 || !it.T.every(fin)))) return 'objeto inválido';
+        if (typeof it.def !== 'string' || !m.defs || !Object.prototype.hasOwnProperty.call(m.defs, it.def)) return 'objeto sem componente';
+      }
+    }
+    if (m.meta != null && (typeof m.meta !== 'object' || Array.isArray(m.meta))) return 'metadados inválidos';
     return null;
   }
   // lê um ficheiro (.skretch, .zip, .json) → {name, json, model, thumb, manifest, kind, size}
@@ -962,7 +977,7 @@
       return cur;
     }
     const p = await createProject({name: clash ? (r._name2 || uniqueName(r.name)) : r.name, json: r.json, thumb: r.thumb, origin: 'importado'});
-    snack('Projeto importado');
+    if (p) snack('Projeto importado');
     return p;
   }
 

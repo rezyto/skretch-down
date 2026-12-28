@@ -24,6 +24,13 @@ V03 = json.dumps({"v": [[0, 0, 0], [4, 0, 0], [4, 0, 3], [0, 0, 3], [0, 2.7, 0],
 # só na primeira abertura (?seed): o localStorage antes de a app arrancar, como uma instalação v0.3 atualizada por OTA
 SEED = """(() => { try { if (location.search.indexOf('seed') >= 0) localStorage.setItem('skretch.model.v3', %s); } catch (e) {} })();""" % json.dumps(V03)
 
+BAD_JS = """async ([k, txt]) => { const out = await Promise.race([SkretchProjects.importFile(new File([txt], k + '.json'), {auto: 'new'}), new Promise(r => setTimeout(() => r('dlg'), 1500))]);
+    const d = document.querySelector('.pj-scrim h3'); const msg = d ? d.textContent : null; document.querySelectorAll('.pj-scrim').forEach(x => x.remove());
+    let ok = true; try { SkretchApp.rebuild(); } catch (e) { ok = false; } return {out: out && out.name ? 'ok' : String(out), msg, ok, polluted: ({}).polluted === undefined}; }"""
+CRASH_JS = """async () => { const A = SkretchApp, o = A.openModel; let n = 0; A.openModel = function (m) { if (!n++) throw new Error('teste'); return o.apply(this, arguments); };
+    try { await SkretchProjects.create({name: 'Rebenta', json: '{"v":[]}'}); } finally { A.openModel = o; }
+    let ok = true; try { A.rebuild(); } catch (e) { ok = false; } return {j: A.snapJ(), ok, n: (await SkretchProjects.list()).filter(p => p.name === 'Rebenta').length}; }"""
+
 async def wait_ready(pg):
     await pg.wait_for_function('window.SkretchProjects && SkretchProjects.ready', timeout=8000)
     await pg.wait_for_timeout(150)
@@ -251,6 +258,20 @@ async def main():
         await pg.wait_for_timeout(1300)
         r = await pg.evaluate("async () => ({L: await SkretchProjects.list(), cur: SkretchProjects.current()})")
         t('vazio: o primeiro desenho cria o projeto', len(r['L']) == 1 and r['cur'] and r['cur']['name'].startswith('Casa '), r)
+
+        # ---------- ficheiros estragados: recusados com aviso; o editor nunca fica com um modelo partido ----------
+        bad_files = {'guias': '{"v":[[0,0,0]],"g":[[1,2],null]}', 'objeto sem componente': '{"v":[],"inst":[{"def":"x","T":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}]}',
+                     'meta': '{"v":[],"meta":"x"}', 'proto': '{"v":[[0,0,0]],"__proto__":{"polluted":1},"meta":{"constructor":{"prototype":{"polluted":2}}}}'}
+        for k, txt in bad_files.items():
+            r = await pg.evaluate(BAD_JS, [k, txt])
+            if k == 'proto': t('importar: __proto__/constructor não poluem', r['ok'] and r['polluted'], r)
+            else: t('importar estragado (' + k + '): recusado com aviso', r['out'] == 'dlg' and r['msg'] == 'Não deu para abrir' and r['ok'], r)
+        # o kernel rebenta ao abrir: o editor volta ao modelo anterior
+        await pg.evaluate("(async () => { const L = await SkretchProjects.list(); await SkretchProjects.open(L.find(p => p.name.startsWith('Casa ')).id); })()")
+        await pg.wait_for_timeout(500)
+        before = await pg.evaluate("SkretchApp.snapJ()")
+        r = await pg.evaluate(CRASH_JS)
+        t('abrir rebenta: o editor volta ao desenho anterior e não nasce projeto', r['ok'] and r['j'] == before and r['n'] == 0, r)
         await ctx.close()
         await br.close()
     print(f'\n{ok} passaram, {bad} falharam')
