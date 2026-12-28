@@ -1,5 +1,5 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "minNative": "0.3.0",
-  "notes": "O botão «Mobília» passa a estar sempre à vista, com nome e ícone de sofá, também no modo Minimal, na horizontal e no tablet. Corrigido o aviso que tapava Rodar e Medidas ao colocar um móvel."
+  "notes": "«Editar móvel» abre um editor de ecrã inteiro: medidas, peças, materiais por peça e variantes. Cozinhas e roupeiros à medida, com módulos, bancada e rodapé automáticos e materiais reais na casa. «Os meus móveis»: guarda os teus móveis e usa-os em qualquer projeto; «Separar» transforma-os em peças para mudar à mão."
 }
