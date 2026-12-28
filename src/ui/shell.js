@@ -213,7 +213,7 @@ $('mGallery').onclick = () => { $('menuSheet').classList.remove('show'); openPro
 function hookProjects() {
   const pj = P(); updName();
   $('mGallery').style.display = pj && pj.showGallery ? '' : 'none';
-  if (pj && typeof pj.onChange === 'function') try { pj.onChange(() => { updName(); savedAt = Date.now(); updSave(); if (isEmptyModel()) { emptyDismissed = false; updEmpty(); } }); } catch (e) {}
+  if (pj && typeof pj.onChange === 'function' && !hookProjects.done) try { hookProjects.done = true; pj.onChange(() => { updName(); savedAt = Date.now(); updSave(); if (isEmptyModel()) { emptyDismissed = false; updEmpty(); } }); } catch (e) {}
 }
 // o módulo de projetos carrega depois desta casca (marcador v040:js-projetos)
 addEventListener('load', hookProjects);
@@ -474,6 +474,16 @@ const tour = (() => {
   $('tourLater').onclick = () => finish(null);
   return {start, finish};
 })();
+
+/* etiqueta junto à caneta: ponto da cor do eixo e um pulso quando encaixa */
+const chipEl = $('chip'); let chipSnap = '';
+new MutationObserver(() => {
+  const t = chipEl.textContent || '', k = t.split(' · ').slice(1).join(' · ');
+  const ax = /vermelho/.test(k) ? 'x' : /verde/.test(k) ? 'y' : /azul/.test(k) ? 'z' : k ? 'p' : '';
+  if (chipEl.dataset.ax !== ax) chipEl.dataset.ax = ax;
+  if (k && k !== chipSnap && !reduced()) { chipEl.classList.remove('pulse'); void chipEl.offsetWidth; chipEl.classList.add('pulse'); }
+  chipSnap = k;
+}).observe(chipEl, {childList: true, characterData: true, subtree: true});
 
 window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout};
 

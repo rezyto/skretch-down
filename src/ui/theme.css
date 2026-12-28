@@ -783,3 +783,7 @@ html.isEmpty #rail{z-index:5}
 [data-theme=dark] .seg.sw .swc{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}
 [data-theme=dark] .sRange input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--e-acc) var(--p),var(--e-line-2) var(--p))}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .sRange input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--e-acc) var(--p),var(--e-line-2) var(--p))}}
+#chip[data-ax]:not([data-ax=""])::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--e-acc)}
+#chip[data-ax=x]::before{background:var(--e-x)} #chip[data-ax=y]::before{background:var(--e-y)} #chip[data-ax=z]::before{background:var(--e-z)}
+#chip.pulse{animation:sd-snap 160ms var(--e-out)}
+@keyframes sd-snap{0%{transform:scale(1)}45%{transform:scale(1.08)}100%{transform:scale(1)}}
