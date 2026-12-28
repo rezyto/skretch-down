@@ -266,7 +266,10 @@ function menuState() {
   ms.classList.toggle('noStore', !pj);
   const mh = $('mHeadName'); if (mh) mh.textContent = c ? c.name : 'Casa nova';
   const area = c && c.stats && c.stats.area > 0.05 ? ' · ' + String(c.stats.area).replace('.', ',') + ' m²' : '';
-  const sub = $('mHeadSub'); if (sub) sub.textContent = !pj ? 'Guardado neste aparelho' : c ? 'Guardado ' + relTime(c.modified) + area : 'Desenha para criar o projeto';
+  const sub = $('mHeadSub'); if (sub) sub.textContent = !pj ? 'Guardado neste aparelho' : c ? 'Guardado ' + relTime(c.modified) + area : 'Ainda sem desenho';
+  // sem projeto e sem desenho, as ações do projeto ficam esbatidas (não há nada para versionar nem exportar)
+  const none = !!pj && !c && isEmptyModel();
+  ['mVersions', 'mSaveV', 'mRename', 'mExpPng', 'mExpSk', 'mExp3d'].forEach(k => { const b = $(k); if (!b) return; b.classList.toggle('off', none); b.setAttribute('aria-disabled', String(none)); });
 }
 new MutationObserver(() => { if ($('menuSheet').classList.contains('show')) menuState(); }).observe($('menuSheet'), {attributes: true, attributeFilter: ['class']});
 /* ================================================================ snackbar (substitui o toast) */
