@@ -419,8 +419,10 @@
   const SORTS = {modified: 'Modificado', name: 'Nome', created: 'Criado'};
   let backArmed = 0;
 
-  function showGallery() {
+  let galHome = false; // aberta no arranque como ecrã inicial (Voltar sai) ou a partir do desenho (Voltar regressa)
+  function showGallery(o) {
     if (!store) { A.toast('Os projetos não estão disponíveis neste aparelho.'); return; }
+    galHome = !!(o && o.home);
     if (!gal.isConnected) document.body.append(gal);
     // ao sair do desenho: gravar e atualizar a miniatura
     leaveCurrent().then(() => renderGallery());
@@ -1111,7 +1113,7 @@
     if (document.querySelector('.sheet.show, #pad.show')) return false;
     if (galleryOpen()) {
       // aberta a partir do desenho: Voltar regressa ao desenho
-      if (cur && !cur.deletedAt) { hideGallery(); return true; }
+      if (!galHome && cur && !cur.deletedAt) { hideGallery(); return true; }
       // sem projeto aberto, a galeria é o ecrã inicial: Voltar sai da app (2 toques)
       if (Date.now() - backArmed < 2000) { const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if (App && App.exitApp) App.exitApp(); return true; }
       backArmed = Date.now(); A.toast('Toca outra vez em Voltar para sair'); return true;
@@ -1182,14 +1184,14 @@
     if (dirty) { setStatus('saving'); flush(); } else setStatus('saved');
     if (cur && !(await store.getThumb(cur.id))) setTimeout(() => saveThumb(), 900);
     emit('ready');
-    if (projects.filter(p => !p.deletedAt).length > 1) showGallery();
+    if (projects.filter(p => !p.deletedAt).length > 1) showGallery({home: true});
   }
 
   window.SkretchProjects = {
     get available() { return !!store; }, get ready() { return ready; },
     current: () => (cur ? Object.assign({}, cur) : null),
     list: async (o = {}) => { await refresh(); return projects.filter(p => (o.trash ? !!p.deletedAt : !p.deletedAt)).map(p => Object.assign({}, p)); },
-    open, rename, duplicate, trash, restore: restoreFromTrash, showGallery, hideGallery, get galleryOpen() { return galleryOpen(); },
+    open, rename, duplicate, trash, restore: restoreFromTrash, showGallery: () => showGallery(), hideGallery, get galleryOpen() { return galleryOpen(); },
     newProject: newProjectSheet, create: createProject, newFromTemplate, exportAs, saveVersion, planArt, plans: () => (PL ? Object.keys(PL.PLANS).map(k => ({id: k, name: PL.PLANS[k].name, rooms: PL.PLANS[k].rooms})) : []), versions: versionsSheet, exportSheet, importFile, pickFile, menu: projectMenu,
     flush: flushNow, get status() { return status; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

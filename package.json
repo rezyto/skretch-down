@@ -15,7 +15,7 @@
     "bump": "node scripts/bump.mjs",
     "test:ui": "python3 tests/ui/touch-nav.py",
     "test:platform": "node tests/platform/updater.test.js && node tests/platform/scripts.test.js",
-    "test:projects": "python3 tests/ui/projects.py"
+    "test:projects": "python3 tests/ui/projects.py && python3 tests/ui/ota-migration.py"
   },
   "dependencies": {
     "@capacitor-community/file-opener": "^7.0.1",
