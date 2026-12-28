@@ -5,7 +5,7 @@
    Funciona no browser (window.SkretchStore) e em node (require) para os testes, com um indexedDB injetado. */
 (function (root) {
   'use strict';
-  const DB_NAME = 'skretch', DB_VER = 1;
+  const DB_NAME = 'skretch', DB_VER = 2;   // v2 (0.4.3): + «moveis» (Os meus móveis). A subida só cria o que falta: os projetos ficam
   const LEGACY = [
     {key: 'skretch.model.v3', label: null},
     {key: 'casa3d.model.v2', label: 'Projeto antigo (casa3d v2)'},
@@ -43,6 +43,7 @@
     return new Promise((res, rej) => {
       let r;
       try { r = idb.open(name || DB_NAME, DB_VER); } catch (e) { rej(e); return; }
+      let retried = false;
       r.onupgradeneeded = () => {
         const db = r.result;
         if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', {keyPath: 'id'});
@@ -51,10 +52,21 @@
         if (!db.objectStoreNames.contains('versions')) db.createObjectStore('versions', {keyPath: 'vid'}).createIndex('pid', 'pid');
         if (!db.objectStoreNames.contains('vdata')) db.createObjectStore('vdata', {keyPath: 'vid'});
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', {keyPath: 'k'});
+        if (!db.objectStoreNames.contains('moveis')) db.createObjectStore('moveis', {keyPath: 'id'});   // v2: Os meus móveis
       };
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-      r.onblocked = () => rej(new Error('IndexedDB bloqueado'));
+      // outra ligação (outro separador, ou uma app mais nova) quer subir a versão: fechar para não a bloquear
+      r.onsuccess = () => { const db = r.result; try { db.onversionchange = () => { try { db.close(); } catch (e) {} }; } catch (e) {} res(db); };
+      r.onerror = e => {
+        // base criada por uma app mais nova (versão > DB_VER): abrir na versão que lá está em vez de ficar sem projetos
+        if (!retried && r.error && r.error.name === 'VersionError') {
+          retried = true; if (e && e.preventDefault) e.preventDefault();
+          let r2; try { r2 = idb.open(name || DB_NAME); } catch (x) { rej(x); return; }
+          r2.onsuccess = () => res(r2.result); r2.onerror = () => rej(r2.error); return;
+        }
+        rej(r.error);
+      };
+      // subida bloqueada por uma ligação antiga aberta noutro sítio: espera (ela fecha-se no versionchange); o open() tem prazo
+      r.onblocked = () => {};
     });
   }
 
@@ -174,6 +186,13 @@
       return json;
     }
 
+    /* ----- Os meus móveis (store «moveis»; a validação está em platform/movel-file.js) ----- */
+    // ficha: {id:'u:…', name, cat, def, thumb (data URL), base, mount, created, modified, uses, deletedAt}
+    moveisList() { return this.tx(['moveis'], 'readonly', S => P(S.moveis.getAll())).then(a => a.sort((x, y) => (y.modified || 0) - (x.modified || 0))); }
+    moveisGet(id) { return this.tx(['moveis'], 'readonly', S => P(S.moveis.get(id))); }
+    moveisPut(e) { if (!e || typeof e.id !== 'string') return Promise.reject(new Error('móvel sem id')); return this.tx(['moveis'], 'readwrite', S => { S.moveis.put(e); return e; }); }
+    moveisDelete(id) { return this.tx(['moveis'], 'readwrite', S => { S.moveis.delete(id); }); }
+
     async estimate() {
       try { const n = root.navigator; if (n && n.storage && n.storage.estimate) return await n.storage.estimate(); } catch (e) {}
       return null;
@@ -238,7 +257,7 @@
     try { const s = root.navigator && root.navigator.storage; if (!s || !s.persist) return null; if (await s.persisted()) return true; return await s.persist(); } catch (e) { return null; }
   }
 
-  const api = {open, migrate, persist, hash, parseModel, cleanName, Store, LEGACY, TRASH_DAYS, VERSION_CAP, DEFAULT_NAME};
+  const api = {open, migrate, DB_VER, persist, hash, parseModel, cleanName, Store, LEGACY, TRASH_DAYS, VERSION_CAP, DEFAULT_NAME};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SkretchStore = api;
 })(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

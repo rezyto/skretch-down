@@ -165,6 +165,106 @@
     return place(m, defId, M4.translation(org[0], org[1], org[2]));
   }
 
-  Object.assign(K, {M4, defFromGeo, place, moveInst, removeInst, rotateInst, purgeDefs, instBox, instGeo, explode, groupFromFaces, getInst, geoBox});
+  /* ---- 0.4.3 «Separar em desenho» (mobília v2 §8) ---- */
+  // nome legível de uma chave de peça: 'coluna#1/prat#0' → 'Prat 1'
+  function partLabel(key) {
+    const last = String(key || '').split('/').pop(), m = /^(.*?)(?:#(\d+))?$/.exec(last) || [];
+    const base = (m[1] || 'Peça').replace(/[-_]+/g, ' ');
+    return base.charAt(0).toUpperCase() + base.slice(1) + (m[2] != null ? ' ' + (+m[2] + 1) : '');
+  }
+  // peças de uma definição: o mapa v2 (def.parts = [[chave, f0, f1, papel, nome?]] ou [{key,f0,f1,role,name}]);
+  // sem mapa (mobília v1, grupos), cada conjunto de faces ligadas por vértices é uma peça
+  function partsOf(def) {
+    const g = def && def.geo; if (!g || !g.f || !g.f.length) return [];
+    const nf = g.f.length, out = [], used = new Uint8Array(nf);
+    if (Array.isArray(def.parts) && def.parts.length) {
+      def.parts.forEach(p => {
+        const [key, f0, f1, role, name] = Array.isArray(p) ? p : p && typeof p === 'object' ? [p.key || p.id, p.f0, p.f1, p.role, p.name] : [];
+        if (!Number.isInteger(f0) || !Number.isInteger(f1) || f0 < 0 || f1 > nf || f0 >= f1) return;
+        const faces = []; for (let i = f0; i < f1; i++) if (!used[i]) { used[i] = 1; faces.push(i); }
+        if (faces.length) out.push({key: key || null, name: typeof name === 'string' && name ? name : partLabel(key), role: role || null, faces});
+      });
+      const rest = []; for (let i = 0; i < nf; i++) if (!used[i]) rest.push(i);
+      if (rest.length) out.push({key: null, name: 'Resto', role: null, faces: rest});
+      return out;
+    }
+    // união-busca por vértices (com vértices coincidentes soldados por posição)
+    const keyOf = p => p.map(x => Math.round(x * 1e6)).join(','), vid = new Map(), canon = g.v.map(p => { const k = keyOf(p); if (!vid.has(k)) vid.set(k, vid.size); return vid.get(k); });
+    const par = Array.from({length: vid.size}, (_, i) => i), find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    g.f.forEach(f => { const L = loopsOf(f).flat(); for (let i = 1; i < L.length; i++) { const a = find(canon[L[0]]), b = find(canon[L[i]]); if (a !== b) par[a] = b; } });
+    const byRoot = new Map();
+    g.f.forEach((f, i) => { const r = find(canon[f.o[0]]); (byRoot.get(r) || byRoot.set(r, []).get(r)).push(i); });
+    let n = 0; byRoot.forEach(faces => out.push({key: null, name: 'Peça ' + (++n), role: null, faces}));
+    return out;
+  }
+  const loopsOf = f => [f.o, ...(f.h || [])];
+  // geometria de um conjunto de faces, com os vértices coincidentes soldados (para o Puxar esticar como num sólido)
+  function subGeo(g, faces, colorOver) {
+    const vmap = new Map(), keyMap = new Map(), v = [];
+    const map = i => {
+      if (vmap.has(i)) return vmap.get(i);
+      const p = g.v[i], k = p.map(x => Math.round(x * 1e7)).join(',');
+      let j = keyMap.get(k); if (j == null) { j = v.length; v.push(p.slice()); keyMap.set(k, j); }
+      vmap.set(i, j); return j;
+    };
+    const f = faces.map(fi => { const F = g.f[fi], o = {o: F.o.map(map), h: (F.h || []).map(L => L.map(map)), c: colorOver || F.c}; if (F.mat) o.mat = F.mat; return o; })
+      .filter(F => new Set(F.o).size >= 3);
+    return {v, e: [], f};
+  }
+  // um grupo (definição + instância no mesmo sítio) por peça; a instância original sai. Mantém forma, cor e material de cada face.
+  // Perde os parâmetros (a definição nova não tem gen/params/tpl). Devolve os ids das instâncias novas (ou null).
+  function explodeToGroups(m, id, opts) {
+    opts = opts || {};
+    const it = getInst(m, id); if (!it) return null;
+    const d = m.defs[it.def]; if (!d || !d.geo) return null;
+    const parts = partsOf(d); if (!parts.length) return null;
+    const tag = 'g' + (m.meta.seq++), ids = [];
+    parts.forEach((p, k) => {
+      const geo = subGeo(d.geo, p.faces, it.c); if (!geo.f.length) return;
+      const bb = geoBox(geo.v), org = [(bb[0][0] + bb[1][0]) / 2, bb[0][1], (bb[0][2] + bb[1][2]) / 2];
+      geo.v = geo.v.map(q => sub(q, org).map(x => Math.round(x * 1e9) / 1e9));
+      const name = (opts.names && p.key && opts.names(p.key)) || p.name || 'Peça ' + (k + 1);
+      const defId = defFromGeo(m, {name, cat: 'peca', geo});
+      m.defs[defId].piece = {of: d.name || 'Móvel', role: p.role, key: p.key};
+      const nid = place(m, defId, M4.clean(M4.multiply(it.T, M4.translation(org[0], org[1], org[2]))));
+      const ni = getInst(m, nid); ni.sep = tag;
+      ids.push(nid);
+    });
+    removeInst(m, id);
+    return ids;
+  }
+  // face de uma definição num ponto (coordenadas da definição) com a normal dada: a do plano certo que contém o ponto
+  function defFaceAt(def, p, n) {
+    const g = def && def.geo; if (!g) return -1;
+    let best = -1, bd = Infinity;
+    g.f.forEach((f, fi) => {
+      const fn = K.newell(g, f.o); if (dot(fn, n) < 0.98) return;
+      const dd = Math.abs(dot(sub(p, g.v[f.o[0]]), fn)); if (dd > 2e-3 || dd >= bd) return;
+      const {u, v} = K.basis(fn), to2 = q => [dot(q, u), dot(q, v)], P = to2(p);
+      const inside = L => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = to2(g.v[L[i]]), b = to2(g.v[L[j]]); if ((a[1] > P[1]) !== (b[1] > P[1]) && P[0] < (b[0] - a[0]) * (P[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+      if (inside(f.o) && !(f.h || []).some(inside)) { best = fi; bd = dd; }
+    });
+    return best;
+  }
+  // Puxar uma face de um grupo: a definição é copiada se outra instância a usar (só este grupo muda);
+  // d em metros no mundo, ao longo da normal da face. Devolve o resultado do pushPull (ou {ok:false}).
+  function pushPullInst(m, id, fi, d) {
+    const it = getInst(m, id); if (!it) return {ok: false};
+    let def = m.defs[it.def]; if (!def || !def.geo || !def.geo.f[fi]) return {ok: false};
+    if (m.inst.some(o => o !== it && o.def === it.def)) {
+      const nid = newId(m, 'd', x => !!m.defs[x]);
+      def = m.defs[nid] = Object.assign(clone(def), {id: nid}); it.def = nid;
+    }
+    const tmp = K.create(); tmp.v = def.geo.v.map(p => p.slice()); tmp.e = (def.geo.e || []).map(e => e.slice()); tmp.f = clone(def.geo.f);
+    const nL = K.newell(tmp, tmp.f[fi].o), s = len(M4.applyToDir(it.T, nL)) || 1;
+    const r = K.pushPull(tmp, fi, d / s);
+    if (!r || !r.ok) return r || {ok: false};
+    def.geo = normGeo({v: tmp.v, e: tmp.e, f: tmp.f}); def.box = geoBox(def.geo.v);
+    delete def.params; delete def.gen; delete def.tpl; delete def.parts;   // a forma já não segue medidas
+    return r;
+  }
+
+  Object.assign(K, {M4, defFromGeo, place, moveInst, removeInst, rotateInst, purgeDefs, instBox, instGeo, explode, groupFromFaces, getInst, geoBox,
+    partsOf, partLabel, explodeToGroups, defFaceAt, pushPullInst});
   if (typeof module !== 'undefined' && module.exports) module.exports = K;
 })(typeof self !== 'undefined' ? self : this);
