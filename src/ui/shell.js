@@ -232,7 +232,7 @@ function showSnack(text, act) {
   snackFn = act ? act.fn : null; snackAct.textContent = act ? act.label : '';
   snack.classList.toggle('act', !!act);
   snack.classList.remove('show'); void snack.offsetWidth; snack.classList.add('show');
-  clearTimeout(snackT); snackT = setTimeout(() => snack.classList.remove('show'), act ? 4000 : 2600);
+  clearTimeout(snackT); snackT = setTimeout(() => snack.classList.remove('show'), act ? 3600 : 2400);
 }
 snackAct.onclick = () => { const f = snackFn; snack.classList.remove('show'); snackFn = null; if (f) f(); };
 function onToast() {
@@ -384,12 +384,20 @@ function hideEmpty() {
 }
 // a S Pen a aproximar-se ou um toque fora dos cartões: o papel fica livre para desenhar
 addEventListener('pointermove', e => { if (e.pointerType === 'pen' && root.classList.contains('isEmpty')) hideEmpty(); }, true);
-addEventListener('pointerdown', e => { if (root.classList.contains('isEmpty') && !e.target.closest('.emActs, header, #bottom, .sheet, #snack')) hideEmpty(); }, true);
-$('emDraw').onclick = () => { hideEmpty(); A.setTool('wall'); if (!lsGet('skretch.tour', null)) tour.start(); };
-$('emOpen').onclick = () => { $('mFile').click(); };
+// arrastar ou usar dois dedos por cima dos cartões também (quem arrasta quer navegar, não escolher)
+const downs = new Map();
+addEventListener('pointerdown', e => {
+  if (root.classList.contains('isEmpty') && (downs.size || !e.target.closest('.emActs, header, #bottom, .sheet, #snack'))) hideEmpty();
+  downs.set(e.pointerId, [e.clientX, e.clientY]);
+}, true);
+addEventListener('pointermove', e => { const d = downs.get(e.pointerId); if (d && root.classList.contains('isEmpty') && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 12) hideEmpty(); }, true);
+['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => downs.delete(e.pointerId), true));
+$('emDraw').onclick = () => { if (!root.classList.contains('isEmpty')) return; hideEmpty(); A.setTool('wall'); if (!lsGet('skretch.tour', null)) tour.start(); };
+$('emOpen').onclick = () => { if (root.classList.contains('isEmpty')) $('mFile').click(); };
 const TPL = {estudio: [[0, 0], [6, 0], [6, 5], [0, 5]], t1: [[0, 0], [8.5, 0], [8.5, 6.5], [0, 6.5]], t2: [[0, 0], [10, 0], [10, 8], [0, 8]],
   moradia: [[0, 0], [13, 0], [13, 7], [8, 7], [8, 11], [0, 11]]};
 document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => {
+  if (!root.classList.contains('isEmpty')) return;
   const id = b.dataset.tpl, pj = P();
   if (pj && typeof pj.newFromTemplate === 'function') { try { pj.newFromTemplate(id); hideEmpty(); return; } catch (e) { console.warn(e); } }
   const K = A.K, S = window.SkretchSettings || {};

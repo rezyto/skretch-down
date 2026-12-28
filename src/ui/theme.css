@@ -70,7 +70,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .mono,#chip,#vcbIn,#padDisp,#instSub,.sVal,.c3 span,.numBox input,.vnum{font-family:var(--e-mono);font-variant-numeric:tabular-nums;font-feature-settings:"zero" 0;letter-spacing:-.02em}
 .ib{width:44px;height:44px;border:0;border-radius:999px;background:transparent;display:grid;place-items:center;flex:none;
   color:var(--e-ink-2);padding:0;transition:background var(--t) var(--ease),color var(--t) var(--ease),transform var(--t) var(--ease)}
-.ib:active{background:var(--e-paper-2);transform:scale(.94)}
+.ib:active{background:var(--e-paper-2)}
 .ib.on{background:var(--e-ink);color:var(--e-paper)}
 .ib:disabled{color:var(--e-ink-4);cursor:default;background:transparent;transform:none}
 .isl{background:var(--glass);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border:1px solid var(--glass-line);box-shadow:var(--e-sh-2)}
@@ -195,7 +195,7 @@ html.mtool #vcbRow,html.measuring #vcbRow{display:flex;animation:sd-rise 220ms v
 .fb{height:44px;min-width:44px;border:1px solid var(--e-line);border-radius:14px;padding:0 14px;display:flex;align-items:center;justify-content:center;gap:7px;
   font:600 var(--fs)/1 var(--e-ui);color:var(--e-ink);background:var(--e-card);white-space:nowrap;transition:background var(--t) var(--ease),transform var(--t) var(--ease)}
 .fb svg.i{width:19px;height:19px}
-.fb:active{background:var(--e-paper-2);transform:scale(.97)}
+.fb:active{background:var(--e-paper-2)}
 #doneBtn{display:none;height:52px;border-radius:18px;border:0;background:var(--e-acc);color:#fff;padding:0 18px 0 14px;box-shadow:0 6px 16px color-mix(in srgb,var(--e-acc) 35%,transparent)}
 #doneBtn:active{background:var(--e-acc-2)}
 
@@ -582,7 +582,9 @@ html.touring.tour-vcb #bottom{transform:translateY(calc(-1 * var(--tour-h,260px)
 #snack.act #snackAct{display:block}
 #snack.act{padding-right:4px}
 #snack:not(.act){padding-right:18px}
-body:has(.sheet.show) #snack{bottom:auto;top:calc(var(--safe-t) + 12px);transform:translate(-50%,0)}
+body:has(.sheet.show) #snack{bottom:calc(20px + var(--safe-b))}
+#snack.show{pointer-events:none}
+#snack.show #snackAct{pointer-events:auto}
 body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
 
 /* ================================================================ movimento */
@@ -671,6 +673,8 @@ body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
   #cube [data-cube=right]{transform:rotateY(90deg) translateZ(14px)} #cube [data-cube=left]{transform:rotateY(-90deg) translateZ(14px)}
   #cube [data-cube=top]{transform:rotateX(90deg) translateZ(14px)} #cube [data-cube=bottom]{transform:rotateX(-90deg) translateZ(14px)}
   .vtog{width:56px} .railbox .ib{width:46px}
+  :root[data-lay=col] #tools{top:calc(var(--safe-t) + 70px);transform:none;max-height:calc(100% - 78px - var(--safe-t) - var(--safe-b))}
+  :root[data-lay=col] #tools button[data-tool]{width:44px;height:44px;min-height:44px}
   #empty{padding-top:calc(var(--safe-t) + 70px);flex-direction:row;align-items:center;gap:24px;padding-left:90px}
   .emHero{text-align:left} .emHero h2{font-size:28px} .emHero h2 em{font-size:32px}
   #pad{left:auto;right:max(8px,var(--safe-r));bottom:8px;width:400px;border-radius:24px;max-height:calc(100% - 16px);overflow:auto;padding-bottom:8px}
@@ -776,3 +780,4 @@ body:has(#pad.show) #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=dock] #stage:has(#instBar[style*="flex"])~#hint,:root[data-lay=dock] body:has(#instBar[style*="flex"]) #hint{opacity:0}
 #findIn:focus,#findIn:focus-visible{outline:none}
 html.isEmpty #rail{z-index:5}
+[data-theme=dark] .seg.sw .swc{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}

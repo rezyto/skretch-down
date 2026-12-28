@@ -408,7 +408,8 @@ function placePop(force) {
     cxs = cx;
   }
   y = Math.max(m, y);
-  { const rl = $('rail').getBoundingClientRect(); if (rl.width && y < rl.bottom - sr.top && y + h > rl.top - sr.top) x = Math.max(m, Math.min(x, rl.left - sr.left - w - 8)); }
+  if (rs.dataset.lay === 'col') { const tr = $('tools').getBoundingClientRect(); if (tr.width && tr.right < sr.left + sr.width / 2) x = Math.max(x, tr.right - sr.left + 8); }
+  else { const rl = $('rail').getBoundingClientRect(); if (rl.width && y < rl.bottom - sr.top && y + h > rl.top - sr.top) x = Math.max(m, Math.min(x, rl.left - sr.left - w - 8)); }
   if (cxs != null) { const ax = Math.round(Math.max(26, Math.min(w - 26, cxs - x)));
     bar.style.setProperty('--ax', ax + 'px'); bar.style.setProperty('--ox', ax + 'px'); bar.style.setProperty('--oy', mode === 'below' ? '0%' : '100%'); }
   const k = Math.round(x) + ',' + Math.round(y) + mode;
