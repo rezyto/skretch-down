@@ -474,7 +474,7 @@
       <button class="mf-hit" data-my="${esc(e.id)}" aria-label="Colocar ${esc(e.name)}, ${m2(d.w)} por ${m2(d.d)} por ${m2(d.h)} metros">
         <span class="mf-th">${e.thumb ? `<img src="${esc(e.thumb)}" alt="" draggable="false">` : `<span class="mf-noimg">${svg('mesh')}</span>`}</span>
         <span class="mf-meta"><b>${esc(e.name)}</b><span class="mf-dim">${m2(d.w)}<i>×</i>${m2(d.d)}<i>×</i>${m2(d.h)}</span>
-        <span class="mf-from">${sw ? `<span class="mf-sw">${sw}</span>` : ''}<span>${e.base ? 'de «' + esc(e.base) + '»' : 'desenhado por ti'}</span></span></span>
+        <span class="mf-from">${sw ? `<span class="mf-sw">${sw}</span>` : ''}<span>${e.base && e.base !== e.name ? 'de «' + esc(e.base) + '»' : e.base ? 'do catálogo' : 'desenhado por ti'}</span></span></span>
       </button>
       ${n ? `<span class="mf-badge">${svg('house')}Na casa ×${n}</span>` : fresh ? '<span class="mf-badge soft">Novo</span>' : ''}
       <button class="mf-more" data-my-more="${esc(e.id)}" aria-label="Opções: ${esc(e.name)}" aria-haspopup="menu">${svg('more')}</button>
