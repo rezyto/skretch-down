@@ -332,7 +332,8 @@
           const zf = b.run.role === 'ilha' ? 0.36 : (S.spec.type === 'estante' ? (S.spec.opts && S.spec.opts.D || 0.35) / 2 + 0.06 : 0.36);
           const p = new THREE.Vector3((m.x0 + m.x1) / 2 - L / 2, 0.02, zf).applyMatrix4(M), s = A.scr([p.x, p.y, p.z]);
           if (!s.ok) return;
-          const x = s.x - rr.left, y = s.y - rr.top + 16; if (y > sheet.getBoundingClientRect().top - rr.top - 4 || y < 0) return;
+          const x = s.x - rr.left, y = s.y - rr.top + 16, sr = sheet.getBoundingClientRect(), side = sr.top < rr.top + 40;
+          if (y < 0 || (side ? x > sr.left - rr.left - 20 || y > rr.height - 10 : y > sr.top - rr.top - 4)) return;
           h += `<span class="rb-tag${m.i === S.sel ? ' on' : ''}${m.auto ? ' auto' : ''}${m.over ? ' over' : ''}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px">${m.auto ? '+' : ''}${cm(m.w)}</span>`;
         });
         void stR;
@@ -864,8 +865,8 @@
 
   /* ------------------------------------------------------------------ entrada no catálogo («Construir») */
   function libRow() {
-    const card = (t, ic, name, sub) => `<button class="rb-lcard" data-build="${t}"><span class="rb-lic">${svg(ic)}</span><span class="rb-ltx"><b>${name}</b><small>${sub}</small></span>${svg('right', 'chev')}</button>`;
-    return `<div class="lb-sec"><span>Construir à medida</span></div><div class="rb-lrow">${card('cozinha', 'oven', 'Cozinha', 'Linear, L, U ou ilha · 24 módulos')}${card('roupeiro', 'ward', 'Roupeiro', 'Corpos 50/75/100 · interior')}${card('estante', 'bookcase', 'Estante', 'Colunas, prateleiras, TV')}</div>`;
+    const card = (t, ic, name, sub) => `<button class="rb-lcard" data-build="${t}" aria-label="Construir ${name.toLowerCase()} à medida: ${sub}"><span class="rb-lic">${svg(ic)}</span><span class="rb-ltx"><b>${name}</b><small>${sub}</small></span></button>`;
+    return `<div class="rb-lrow" role="group" aria-label="Construir à medida">${card('cozinha', 'oven', 'Cozinha', 'à medida')}${card('roupeiro', 'ward', 'Roupeiro', 'por corpos')}${card('estante', 'bookcase', 'Estante', 'por colunas')}</div>`;
   }
   window.RunBuilder = {open, close: () => close(true), done, libRow, get state() { return S; }, refresh: () => R.refresh(A.model, K), _built: () => S && S.built};
 })();

@@ -197,13 +197,13 @@ html.rb-on .rb-wm{display:none}
 .rb-wm button:first-of-type{background:var(--e-acc-soft);color:var(--e-acc-2)}
 .rb-wm button:active{background:var(--e-paper-2)}
 
-/* entrada no catálogo */
-.rb-lrow{display:grid;grid-template-columns:1fr;gap:8px;margin:2px 0 14px}
-.rb-lcard{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;border:1px solid var(--e-line);background:linear-gradient(110deg,var(--e-card) 55%,var(--e-acc-soft));text-align:left;font:inherit;color:var(--e-ink);cursor:pointer}
-.rb-lic{width:42px;height:42px;border-radius:12px;background:var(--e-ink);color:var(--e-card);display:grid;place-items:center;flex:none}
-.rb-ltx{flex:1;min-width:0}.rb-ltx b{display:block;font-size:15px;font-weight:650}.rb-ltx small{display:block;font-size:12px;color:var(--e-ink-3);margin-top:1px}
-.rb-lcard .chev{width:18px;height:18px;color:var(--e-ink-4)}
-@media (min-width:600px){.rb-lrow{grid-template-columns:repeat(3,1fr)}}
+/* entrada no catálogo («Construir»): uma linha compacta com 3 cartões */
+.rb-lrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
+.rb-lcard{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:14px;border:1px solid var(--e-line);background:linear-gradient(120deg,var(--e-card) 45%,var(--e-acc-soft));text-align:left;font:inherit;color:var(--e-ink);cursor:pointer;min-width:0;min-height:52px}
+.rb-lic{width:32px;height:32px;border-radius:10px;background:var(--e-ink);color:var(--e-card);display:grid;place-items:center;flex:none}
+.rb-lic .rb-i{width:19px;height:19px}
+.rb-ltx{flex:1;min-width:0}.rb-ltx b{display:block;font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rb-ltx small{display:block;font-size:11px;color:var(--e-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rb-lcard:active{transform:scale(.97)}
 
 /* tablet / deitado: folha à direita */
 @media (min-width:900px) and (min-height:521px),(orientation:landscape) and (max-height:520px){
