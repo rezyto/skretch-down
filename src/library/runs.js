@@ -361,7 +361,9 @@
       fit.state = 'folga';
       const fits = (C === MOD ? STD.widths : (C.corpo || C.coluna).widths).filter(v => v <= gap + 1e-6 && v >= 0.3);
       fit.suggest = fits.length ? fits[fits.length - 1] : null;
-      warnings.push({k: 'folga', msg: 'Faltam ' + nm(gap) + ' m' + (fit.suggest ? ': cabe um módulo de ' + nm(fit.suggest) + ' m' : '')});
+      // parede muito mais comprida do que a corrida (cozinha aberta para a sala): não é um erro, fica uma nota
+      if (gap > 1.25 && total > 0) notes.push({k: 'livre', msg: 'Ficam ' + nm(gap) + ' m de parede livres a seguir à corrida'});
+      else warnings.push({k: 'folga', msg: 'Faltam ' + nm(gap) + ' m' + (fit.suggest ? ': cabe um módulo de ' + nm(fit.suggest) + ' m' : '')});
     } else { fit.state = 'excesso'; warnings.push({k: 'excesso', msg: 'Os módulos somam ' + nm(total) + ' m e só há ' + nm(avail) + ' m: tira ' + nm(-gap) + ' m'}); }
     // relação com portas e janelas da parede (coordenada u ao longo da parede, desde a ponta esquerda da corrida)
     const ops = env.openings || [];

@@ -118,7 +118,7 @@
   /* escreve em out {pos, nor, uv} as faces f0..f1 de geo (uma peça) */
   function pushFaces(out, geo, f0, f1, grain, tile, cross) {
     const V = geo.v, F = geo.f, fn = [], inc = new Map();
-    for (let k = f0; k < f1; k++) { fn.push(newell(V, F[k].o)); F[k].o.forEach(i => { const kk = pkey(V[i]); let l = inc.get(kk); if (!l) inc.set(kk, l = []); l.push(k - f0); }); }
+    for (let k = f0; k < f1; k++) { fn.push(newell(V, F[k].o)); F[k].o.concat(...(F[k].h || [])).forEach(i => { const kk = pkey(V[i]); let l = inc.get(kk); if (!l) inc.set(kk, l = []); l.push(k - f0); }); }   // v042: os furos (bancada com cuba/placa) também contam
     const gAx = 'xyz'.indexOf(grain || 'x');
     for (let k = f0; k < f1; k++) {
       const f = F[k], n = fn[k - f0], an = [Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])];
@@ -129,8 +129,8 @@
       const normalAt = i => {
         if (vn.has(i)) return vn.get(i);
         const q = V[i], acc = [0, 0, 0];
-        for (const j of inc.get(pkey(q))) { const m = fn[j]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > COS) { acc[0] += m[0] * m[3]; acc[1] += m[1] * m[3]; acc[2] += m[2] * m[3]; } }
-        const l = Math.hypot(acc[0], acc[1], acc[2]) || 1, r = [acc[0] / l, acc[1] / l, acc[2] / l]; vn.set(i, r); return r;
+        for (const j of inc.get(pkey(q)) || []) { const m = fn[j]; if (m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > COS) { acc[0] += m[0] * m[3]; acc[1] += m[1] * m[3]; acc[2] += m[2] * m[3]; } }
+        const l = Math.hypot(acc[0], acc[1], acc[2]); const r = l > 1e-9 ? [acc[0] / l, acc[1] / l, acc[2] / l] : [n[0], n[1], n[2]]; vn.set(i, r); return r;
       };
       for (const tri of tris(V, f, n)) for (const i of tri) {
         const q = V[i], nn = normalAt(i);
