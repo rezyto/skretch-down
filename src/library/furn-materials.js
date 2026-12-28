@@ -151,5 +151,7 @@
     x.fillStyle = g; x.fillRect(0, 0, size, size); x.restore();
     return c.toDataURL();
   }
-  return {LIB, GROUPS, TINTS, textures, flatColor, swatch};
+  // já gerada? (a fábrica de materiais gera as que faltam fora do fotograma)
+  const ready = id => !!CACHE[id];
+  return {LIB, GROUPS, TINTS, textures, flatColor, swatch, ready};
 });
