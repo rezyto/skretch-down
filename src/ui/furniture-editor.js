@@ -59,6 +59,7 @@
   let D = null;            // nós do DOM
   let G = null;            // renderizador do palco
 
+  function capture(t, e) { try { t.setPointerCapture(e.pointerId); } catch (x) {} }
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
   function btn(cls, html, label) { const b = el('button', cls, html); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; }
 
@@ -303,7 +304,7 @@
     const cv = D.cv, pts = new Map(); let g = null, lastTap = 0, lastXY = null;
     const xy = e => { const r = D.stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     cv.addEventListener('pointerdown', e => {
-      if (!S) return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, xy(e));
+      if (!S) return; capture(cv, e); pts.set(e.pointerId, xy(e));
       if (window.MeasureKeypad.isOpen()) window.MeasureKeypad.close(true);
       hideHint();
       const v = S.view;
@@ -373,7 +374,7 @@
   function sheetDrag() {
     let d = null;
     const H = () => D.root.clientHeight;
-    D.grab.addEventListener('pointerdown', e => { if (tabletLay()) return; D.grab.setPointerCapture(e.pointerId); d = {y: e.clientY, h: D.sheet.offsetHeight}; D.root.classList.add('dragging'); });
+    D.grab.addEventListener('pointerdown', e => { if (tabletLay()) return; capture(D.grab, e); d = {y: e.clientY, h: D.sheet.offsetHeight}; D.root.classList.add('dragging'); });
     D.grab.addEventListener('pointermove', e => { if (!d) return; setSheet(d.h - (e.clientY - d.y)); });
     const end = () => { if (!d) return; d = null; D.root.classList.remove('dragging'); const h = D.sheet.offsetHeight, hs = H(); setSheet(h < hs * 0.42 ? hs * 0.34 : h > hs * 0.66 ? hs * 0.8 : hs * 0.54); };
     D.grab.addEventListener('pointerup', end); D.grab.addEventListener('pointercancel', end);
@@ -626,7 +627,7 @@
     const hold = (b, dir) => {
       let t = null, n = 0;
       b.addEventListener('pointerdown', e => {
-        e.preventDefault(); b.setPointerCapture(e.pointerId); push(); S.holding = true; step(dir); n = 0;
+        e.preventDefault(); capture(b, e); push(); S.holding = true; step(dir); n = 0;
         const rep = () => { n++; const k = n > 14 ? 5 : 1; for (let i = 0; i < k; i++) if (!step(dir)) break; t = setTimeout(rep, n > 6 ? 45 : 90); };
         t = setTimeout(rep, 380);
       });
