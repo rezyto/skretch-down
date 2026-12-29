@@ -146,7 +146,7 @@
     return {x0, x1: Math.max(x0 + 120, x1), y0, y1: Math.max(y0 + 120, y1)};
   }
   const wide = () => root.dataset.lay === 'tab' || innerWidth > innerHeight;
-  const DIRS = {iso: [0.62, 0.95, 1.2], plan: [0, 1, 0.0008], front: [0, 0.0008, 1], frente: [0.25, 0.5, 1.25], baixo: [0.55, 0.5, 1.2], dentro: [0.5, 1.5, 0.9], lado: [1.25, 0.7, 0.8], alto: [0.16, 2.4, 0.5]};
+  const DIRS = {iso: [0.62, 0.95, 1.2], plan: [0, 1, 0.0008], front: [0, 0.0008, 1], frente: [0.25, 0.5, 1.25], baixo: [0.55, 0.5, 1.2], dentro: [0.5, 1.5, 0.9], lado: [1.25, 0.7, 0.8], alto: [0.16, 2.4, 0.5], esquerda: [-0.8, 0.9, 1.1]};
   const cam = new THREE.PerspectiveCamera(); let camAnim = 0;
   function solve(P0, dir, r0, c0) {
     const r = r0 || freeRect(), cr = c0 || A.cv.getBoundingClientRect(), v = new THREE.Vector3(), T = new THREE.Vector3(), n = new THREE.Vector3(...norm(dir));
@@ -466,12 +466,12 @@
     if (A.tool !== 'select') A.setTool('select'); closeOverlays();
     let img = ''; try { img = portrait(720, 480).toDataURL('image/webp', 0.86); } catch (x) {}
     const n = nextOf(l.id), T = $('tour'), box = document.createElement('div'); box.id = 'acFin'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lição concluída');
-    const secs = Math.round((Date.now() - S.t0) / 1000), tm = secs < 60 ? secs + ' s' : Math.floor(secs / 60) + ' min ' + String(secs % 60).padStart(2, '0') + ' s';
+    const secs = Math.round((Date.now() - S.t0) / 1000), tm = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
     box.innerHTML = '<div class="acFb"><div class="acShot"><img alt="O que fizeste nesta lição" src="' + img + '"></div><div class="acFt"><span class="acOk">' + ico('check') + (all ? 'Lição concluída' : 'Lição vista') + '</span><h2>' + esc(l.title) + '</h2><p>' + esc(l.done) + '</p>' +
       (score ? '<table class="acScore">' + score.rows.map(r => '<tr class="' + (r.ok ? 'ok' : 'no') + '"><th>' + esc(r.k) + '</th><td>' + esc(r.got) + '</td><td>' + esc(r.want) + '</td></tr>').join('') + '</table>' : '') +
       '<div class="acStats"><div><b>' + (all ? pr + '%' : '—') + '</b><span>precisão</span></div><div><b>' + tm + '</b><span>tempo</span></div><div><b>' + (S.helped ? S.helped + '×' : 'Nenhuma') + '</b><span>ajuda pedida</span></div></div>' +
       '<div class="acFa">' + (n ? '<button type="button" class="pri" id="acNextL"><small>A seguir</small><span>' + esc(n.title) + '</span>' + ico('chevr') + '</button>' : '') +
-      (l.keep ? '<button type="button" id="acKeep">' + ico('folder') + 'Guardar como projeto</button>' : '') +
+      (l.keep ? '<button type="button" id="acKeep"' + (n ? '' : ' class="solo"') + '>' + ico('folder') + 'Guardar como projeto</button>' : '') +
       '<div class="acF2"><button type="button" id="acRedo">Repetir</button><button type="button" id="acHome">' + (S.from === 'first' ? 'Desenhar a minha casa' : S.from === 'academia' ? 'Voltar à Academia' : 'Voltar ao meu desenho') + '</button></div></div></div></div>';
     T.append(box); T.classList.add('fin'); requestAnimationFrame(() => box.classList.add('in'));
     $('acHome').onclick = () => exit(); $('acRedo').onclick = () => start(l.id); if (n) $('acNextL').onclick = () => start(n.id);

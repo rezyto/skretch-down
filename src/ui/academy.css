@@ -203,3 +203,4 @@ html.isEmpty #hintHelp,html.rb-on #hintHelp,html.pj-gallery #hintHelp{display:no
 #emLearn{align-self:center;height:44px;padding:0 16px;border:0;background:none;font:600 14.5px var(--e-ui);color:var(--e-acc-2);display:flex;align-items:center;gap:8px}
 #emLearn svg{width:19px;height:19px}
 @media (prefers-reduced-motion:reduce){#acCard,#academy,.acFb,#hintHelp{transition-duration:1ms}#acGhost .spot{animation:none}}
+.acFa .solo{height:56px;background:var(--e-acc);border:0;color:var(--e-on-acc)}

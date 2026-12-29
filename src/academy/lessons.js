@@ -87,7 +87,7 @@
     ]});
 
   L(1, 'divisao', 'Uma divisão 4 × 3', 1, 'Quatro paredes de uma vez, medidas por dentro', 'divisao quarto sala 4x3 retangular quatro paredes area metros quadrados fechar', {
-    done: 'As medidas de uma divisão são as de dentro: o espaço que fica para viver.', view: {box: [[0, 0, -3.2], [4.2, 0, 0]]},
+    shot: {dir: 'dentro'}, done: 'As medidas de uma divisão são as de dentro: o espaço que fica para viver.', view: {box: [[0, 0, -3.2], [4.2, 0, 0]]},
     steps: [
       {say: 'Em *Parede*, liga o modo *Divisão*.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode()}], check: c => c.tool === 'wall' && c.roomMode(), good: 'Agora desenha-se de canto a canto.'},
       {say: 'Arrasta de um canto ao canto oposto.', do: [{drag: [[0, 0, 0], [4, 0, -3]]}], check: c => c.rooms().length > 0 || (W(c).length ? 'As paredes não fecharam. Liga o modo Divisão.' : false), good: 'Quatro paredes e chão.'},
@@ -127,7 +127,7 @@
     {tap: '#libPlace', ok: c => on(c) && cur(c)}]; };
 
   L(2, 'dividir', 'Dividir divisões', 2, 'Paredes interiores que encostam sozinhas', 'dividir divisoes parede interior divisoria quartos corredor separar t', {
-    done: 'Uma parede que toca noutra divide a sala: cada divisão fica com o seu chão e a sua área.',
+    shot: {dir: 'dentro'}, done: 'Uma parede que toca noutra divide a sala: cada divisão fica com o seu chão e a sua área.',
     seed: (K, m, h) => { h.room(m, 0, 0, 8.15, 5.15); h.floor(m, 'carvalho'); }, view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
     steps: [
       {say: 'Com *Parede*, liga a parede de trás à da frente.', do: [{tool: 'wall'}, {drag: [[3.5, 0, -5.15], [3.5, 0, 0]]}], check: c => c.rooms().length > 1 || (W(c).length > 4 ? 'Ainda não encosta dos dois lados: vai de parede a parede.' : false), good: 'Duas divisões.', hint: 'Em cima de uma parede aparece «encosta à parede».'},
@@ -170,7 +170,7 @@
     ]});
 
   L(2, 'planta', 'Planta e áreas', 2, 'Nomes, metros quadrados e ajustes', 'planta area areas metros quadrados nome divisao quarto cozinha sala cima 2d legenda', {
-    done: 'Em Planta vês o nome e a área de cada divisão, sempre certos.',
+    shot: {dir: 'dentro'}, done: 'Em Planta vês o nome e a área de cada divisão, sempre certos.',
     seed: (K, m, h) => { h.room(m, 0, 0, 7.15, 4.65); h.path(m, [[4, 0], [4, -4.65]], false); h.floor(m, 'carvalho'); h.open(m, 'porta-simples', [4.075, -1.4], [1, 0]); }, view: {box: [[-0.2, 0, -4.8], [7.3, 0, 0.2]]},
     steps: [
       {rail: true, start: 'select', say: 'Toca em *Planta*.', do: [{tap: '#planBtn, [data-seg-view=plan]', ok: c => c.A.planMode}], check: c => c.A.planMode, good: 'Cada divisão mostra a sua área.'},
@@ -334,7 +334,7 @@
 
   /* ==================================================================== NÍVEL 5 — Projetos completos */
   L(5, 't1', 'Um T1 do princípio ao fim', 4, 'Paredes, portas, chão e móveis', 't1 apartamento casa completa projeto planta quarto sala casa de banho principio fim', {
-    done: 'Uma casa de 40 m², feita por ti. Se gostas dela, guarda-a como projeto.', keep: 'O meu T1', view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
+    done: 'Uma casa de 40 m², feita por ti. Se gostas dela, guarda-a como projeto.', keep: 'O meu T1', shot: {dir: 'dentro'}, view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
     steps: [
       {say: 'Em *Parede*, no modo *Divisão*, arrasta o contorno e escreve `8;5`.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode() || c.rooms().length > 0}, {drag: [[0, 0, 0], [8, 0, -5]], ok: c => c.rooms().length > 0}, {type: '8;5'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const [w, d] = inner(r), a = c.len(w, 8, 'A largura'), b = c.len(d, 5, 'O fundo'); return a !== true ? a : b; }, good: '40 m² por dentro.'},
       {say: 'Sai do modo *Divisão* e separa o quarto, de trás à frente.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => !c.roomMode()}, {drag: [[4.5, 0, -5.075], [4.5, 0, 0.075]]}], check: c => c.rooms().length > 1 || (c.edited() ? 'A parede tem de encostar às duas.' : false), good: 'Sala à esquerda, quarto à direita.'},
@@ -350,7 +350,7 @@
 
   const PLAN = '<svg viewBox="30 22 316 226" role="img" aria-label="Planta de duas divisões, medidas por dentro: 3,50 e 2,50 metros de largura, 4,00 de fundo; porta em baixo à esquerda, janela em cima à direita"><g class="w"><path d="M40 34h238v158H40z"/><path d="M178 34v158"/></g><g class="o"><path d="M70 192h38"/><path d="M205 34h48"/></g><g class="d"><path d="M70 192v-36a36 36 0 0 1 38 36"/><path d="M205 31h48M205 37h48"/></g><g class="k"><path d="M44 212h130M44 207v10M174 207v10"/><path d="M182 212h92M182 207v10M274 207v10"/><path d="M298 38v150M293 38h10M293 188h10"/></g><g class="t"><text x="109" y="243">3,50</text><text x="228" y="243">2,50</text><text transform="translate(314 113) rotate(90)">4,00</text></g></svg>';
   L(5, 'desafio', 'Copia esta planta', 4, 'Sem ajudas, com avaliação das medidas', 'desafio copiar planta teste avaliacao medidas exercicio treino', {
-    done: 'As medidas são as de dentro. Repete até bater tudo certo.', view: {box: [[0, 0, -4.2], [6.2, 0, 0]]},
+    shot: {dir: 'dentro'}, done: 'As medidas são as de dentro. Repete até bater tudo certo.', view: {box: [[0, 0, -4.2], [6.2, 0, 0]]},
     steps: [{say: 'Copia esta planta. As medidas são *por dentro*.', fig: PLAN, submit: 'Avaliar', quiet: true,
       do: [{tool: 'wall', ok: c => c.tool === 'wall' || c.rooms().length > 1}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode()}, {drag: [[0, 0, 0], [3.5, 0, -4]], ok: c => c.rooms().length > 0}, {type: '3,5;4', ok: c => c.rooms().length > 1 || sized(c, 0, 3.5, 4)},
         {drag: [[3.575, 0, 0.075], [6, 0, -4]], ok: c => c.rooms().length > 1}, {type: '2,5;4', ok: c => sized(c, 1, 2.5, 4)}, {tool: 'select'},
@@ -365,21 +365,26 @@
   const sized = (c, i, w, d) => { const r = byX(c)[i]; return !!r && eq(inner(r)[0], w) && eq(inner(r)[1], d); };
 
   L(5, 'alpendre', 'Moradia com alpendre', 4, 'Pilares e laje em desenho livre', 'alpendre moradia telheiro pilares laje varanda exterior terraco cobertura desenho livre', {
-    done: 'Paredes para a casa, desenho livre para o resto. É assim que se faz quase tudo.', keep: 'Moradia com alpendre',
-    seed: (K, m, h) => { h.room(m, 0, 0, 6, 4); h.floor(m, 'carvalho'); h.open(m, 'porta-entrada', [3.4, 0.075], [0, 1]); h.open(m, 'janela-batente-2', [1, 0.075], [0, 1]); }, view: {box: [[0, 0, -4], [6, 2.8, 2.9]]},
+    done: 'Paredes para a casa, desenho livre para o resto: pátios, pilares, lajes, muros.', keep: 'Moradia com alpendre',
+    seed: (K, m, h) => { h.room(m, 0.075, -0.075, 5.85, 3.85); h.floor(m, 'carvalho'); h.open(m, 'porta-entrada', [3.4, 0], [0, 1]); h.open(m, 'janela-batente-2', [1.2, 0], [0, 1]); }, view: {box: [[0, 0, -4], [6, 2.8, 2.4]]},
     steps: [
-      {say: 'À frente da casa, desenha o pavimento: um retângulo de `6;2,4`.', do: [{tool: 'rect'}, {drag: [[0, 0, 0.5], [6, 0, 2.5]], ok: c => c.edited()}, {type: '6;2,4'}], check: c => { const f = c.faces(x => horiz(x) && !x.f.w && x.P.every(p => eq(p[1], 0) && p[2] > 0.07)); if (!f.length) return c.edited() ? 'Desenha no chão, à frente da casa.' : false; const a = [span(f[0].P, 0), span(f[0].P, 2)].sort((x, y) => y - x); return (eq(a[0], 6) && eq(a[1], 2.4)) || 'Tem ' + c.m2(a[0]) + ' × ' + c.m2(a[1]) + ' m. Escreve 6;2,4.'; }, good: '6 metros por 2,40.'},
-      {say: '*Puxa-o* `0,15` para cima.', do: [{tool: 'push'}, {drag: [[3, 0, 1.9], [3, 0.6, 1.9]], ok: c => c.edited()}, {type: '0,15'}], check: c => { const t = deck(c); return t == null ? false : c.len(t, 0.15, 'O pavimento'); }, good: 'Um degrau de 15 cm.'},
-      {say: 'A base de um pilar: um quadrado pequeno que acaba *no canto* da frente.', view: {box: [[-0.2, 0, 2], [1.2, 0.5, 3]]}, do: [{tool: 'rect'}, {drag: [[0.25, 0.15, 2.65], [0, 0.15, 2.9]]}], check: c => pilBase(c).length > 0 || (c.edited() ? 'Começa em cima do pavimento e acaba no canto, com 20 a 30 cm.' : false), good: 'Encostada aos dois lados.', hint: 'Começa dentro do pavimento, a um palmo do canto.'},
-      {say: '*Puxa* o pilar e escreve `2,5`.', view: {box: [[0, 0, -4], [6, 2.8, 2.9]]}, do: [{tool: 'push'}, {drag: [[0.12, 0.15, 2.78], [0.12, 1.6, 2.78]], ok: c => pilTop(c) > 0.4}, {type: '2,5', ok: c => eq(pilTop(c), 2.65)}], check: c => (pilTop(c) < 0.4 ? (c.edited() ? 'Não foi o pilar. Anula e toca na base pequena.' : false) : c.len(pilTop(c) - 0.15, 2.5, 'O pilar')), good: '2,50 m de altura.'},
-      {say: 'No outro canto da frente, outra base igual.', view: {box: [[4.9, 0, 2], [6.2, 0.5, 3]]}, do: [{tool: 'rect'}, {drag: [[5.75, 0.15, 2.65], [6, 0.15, 2.9]]}], check: c => pilBase(c, 1).length > 0 || (c.edited() ? 'Acaba mesmo no canto do pavimento, com 20 a 30 cm.' : false), good: 'Falta puxá-la.'},
-      {say: '*Puxa-a* até à altura do outro pilar: leva a caneta ao *topo* dele.', view: {box: [[0, 0, -4], [6, 2.8, 2.9]]}, do: [{tool: 'push'}, {drag: [[5.88, 0.15, 2.78], [0.25, 2.65, 2.9]]}], check: c => (pilTop(c, 1) < 0.4 ? (c.edited() ? 'Não foi o pilar. Anula e toca na base pequena.' : false) : c.len(pilTop(c, 1), pilTop(c), 'O pilar')), good: 'Iguais, sem escrever nada.', hint: 'Encostando a caneta a um canto que já existe, a altura fica igual à dele.'},
-      {say: 'A laje: retângulo do topo de um pilar ao *canto da casa* do outro lado.', do: [{tool: 'rect'}, {drag: [[0, 2.65, 2.9], [6, 2.65, 0.5]]}], check: c => c.faces(f => horiz(f) && f.P.every(p => eq(p[1], 2.65, 0.02)) && span(f.P, 0) > 4).length > 0 || (c.edited() ? 'Começa no topo do pilar da esquerda.' : false), good: 'Apoiada nos pilares.'},
-      {say: 'Dá-lhe `0,2` de espessura.', do: [{tool: 'push'}, {drag: [[3, 2.65, 1.7], [3, 3.2, 1.7]], ok: c => c.edited()}, {type: '0,2'}], check: c => { const t = topY(c); return t < 2.72 ? false : c.len(t - 2.65, 0.2, 'A laje'); }, good: 'A moradia tem alpendre.'}
+      {say: 'O pavimento: um retângulo que começa no terreno e acaba *encostado à fachada*.', do: [{tool: 'rect'}, {drag: [[5.5, 0, 2.5], [0.5, 0, 0]]}], check: c => { const f = floorF(c)[0]; if (!f) return c.edited() ? 'Desenha no chão, à frente da casa.' : false; const w = span(f.P, 0), d = span(f.P, 2); if (Math.abs(Math.min(...f.P.map(p => p[2]))) > 0.006) return 'Ficou afastado da casa. Anula e larga em cima da aresta da fachada.'; return (w > 3.5 && w < 5.95 && d > 1.9 && d < 3.1) || 'Tem ' + c.m2(w) + ' × ' + c.m2(d) + ' m. Procura uns 5 × 2,50 m.'; }, good: '5 metros por 2,50, encostado à casa.', hint: 'Começa à direita, à frente da casa, e larga na base da parede, à esquerda.'},
+      {say: '*Puxa-o* `0,15` para cima.', do: [{tool: 'push'}, {drag: [[3, 0, 1.4], [3, 0.6, 1.4]], ok: c => c.edited()}, {type: '0,15'}], check: c => { const t = deck(c); return t == null ? false : c.len(t, 0.15, 'O pavimento'); }, good: 'Um degrau de 15 cm.'},
+      {say: 'A base de um pilar: um quadrado pequeno que acaba *no canto* da frente.', view: {box: [[0.3, 0, 1.5], [1.7, 0.5, 2.5]]}, do: [{tool: 'rect'}, {drag: c => [[lx(c) + 0.25, 0.15, fz(c) - 0.25], [lx(c), 0.15, fz(c)]]}], check: c => pilBase(c).length > 0 || (c.edited() ? 'Começa em cima do pavimento e acaba no canto, com 20 a 30 cm.' : false), good: 'Encostada aos dois lados.', hint: 'Começa dentro do pavimento, a um palmo do canto.'},
+      {say: '*Puxa* o pilar e escreve `2,5`.', view: {box: [[0, 0, -4], [6, 2.8, 2.4]]}, do: [{tool: 'push'}, {drag: c => [[lx(c) + 0.12, 0.15, fz(c) - 0.12], [lx(c) + 0.12, 1.6, fz(c) - 0.12]], ok: c => pilTop(c) > 0.4}, {type: '2,5', ok: c => eq(pilTop(c), 2.65)}], check: c => (pilTop(c) < 0.4 ? (c.edited() ? 'Não foi o pilar. Anula e toca na base pequena.' : false) : c.len(pilTop(c) - 0.15, 2.5, 'O pilar')), good: '2,50 m de altura.'},
+      {say: 'No outro canto da frente, outra base igual.', view: {box: [[4.4, 0, 1.5], [5.7, 0.5, 2.5]]}, do: [{tool: 'rect'}, {drag: c => [[rx(c) - 0.25, 0.15, fz(c) - 0.25], [rx(c), 0.15, fz(c)]]}], check: c => pilBase(c, 1).length > 0 || (c.edited() ? 'Acaba mesmo no canto do pavimento, com 20 a 30 cm.' : false), good: 'Falta puxá-la.'},
+      {say: '*Puxa-a* até à altura do outro pilar: leva a caneta ao *topo* dele.', view: {box: [[0, 0, -4], [6, 2.8, 2.4]]}, do: [{tool: 'push'}, {drag: c => [[rx(c) - 0.12, 0.15, fz(c) - 0.12], [lx(c), 2.65, fz(c)]]}], check: c => (pilTop(c, 1) < 0.4 ? (c.edited() ? 'Não foi o pilar. Anula e toca na base pequena.' : false) : c.len(pilTop(c, 1), pilTop(c), 'O pilar')), good: 'Iguais, sem escrever nada.', hint: 'Encostando a caneta a um canto que já existe, a altura fica igual à dele.'},
+      {say: 'A laje: retângulo do topo de um pilar, até *encostar à casa*, do outro lado.', do: [{tool: 'rect'}, {drag: c => [[lx(c), 2.65, fz(c)], [rx(c), 2.65, 0]]}], check: c => c.faces(f => horiz(f) && f.P.every(p => eq(p[1], 2.65, 0.02)) && span(f.P, 0) > 4).length > 0 || (c.edited() ? 'Começa no topo do pilar da esquerda.' : false), good: 'Apoiada nos pilares.', hint: 'Começa no canto de fora do pilar da esquerda.'},
+      {say: 'As linhas fecharam um contorno e *nasceu uma face* à frente. Tira-a com *Apagar*.', do: [{tool: 'erase'}, {pen: c => [3, 1.2, fz(c)]}], check: c => !cover(c, 2, fz(c)), good: 'Já se vê a porta.', hint: 'Toca no meio da face, longe das linhas.'},
+      {say: 'Puxa a laje e dá-lhe `0,2` de espessura.', view: {box: [[0, 0, -4], [6, 2.8, 2.4]]}, do: [{tool: 'push'}, {drag: [[2.4, 2.65, 1.3], [2.4, 3.7, 1.3]], ok: c => c.edited()}, {type: '0,2'}], check: c => { const t = topY(c); return t < 2.72 ? false : c.len(t - 2.65, 0.2, 'A laje'); }, good: 'A moradia tem alpendre.'}
     ]});
-  const deck = c => { const f = c.faces(x => horiz(x) && !x.f.w && x.P.every(p => p[2] > 0.07 && p[1] > 0.01) && span(x.P, 0) > 4); return f.length ? f[0].P[0][1] : null; };
-  const inP = (p, k) => (k ? p[0] > 5 : p[0] < 1) && p[2] > 2;
-  const pilBase = (c, k) => c.faces(x => horiz(x) && !x.f.w && x.P.every(p => inP(p, k)) && x.P.some(p => at(p, [k ? 6 : 0, p[1], 2.9])) && [0, 2].every(d => span(x.P, d) > 0.14 && span(x.P, d) < 0.41));
+  const cover = (c, k, v) => c.faces(f => vert(f) && !f.f.w && f.P.every(p => eq(p[k], v)) && span(f.P, 1) > 1.5 && span(f.P, k ? 0 : 2) > 1).length > 0;
+  const floorF = c => c.faces(x => horiz(x) && !x.f.w && x.P.every(p => eq(p[1], 0) && p[2] > -0.01));
+  const lx = c => Math.min(...front2(c)), rx = c => Math.max(...front2(c)), front2 = c => c.m.v.filter(p => p[2] > 1.8).map(p => p[0]);
+  const fz = c => Math.max(...c.m.v.map(p => p[2]));
+  const deck = c => { const f = c.faces(x => horiz(x) && !x.f.w && x.P.every(p => p[2] > -0.01 && p[1] > 0.01 && p[1] < 2) && span(x.P, 0) > 4); return f.length ? f[0].P[0][1] : null; };
+  const inP = (p, k) => (k ? p[0] > 4 : p[0] < 2) && p[2] > 1.5;
+  const pilBase = (c, k) => c.faces(x => horiz(x) && !x.f.w && x.P.every(p => inP(p, k)) && x.P.some(p => at(p, [k ? rx(c) : lx(c), p[1], fz(c)])) && [0, 2].every(d => span(x.P, d) > 0.14 && span(x.P, d) < 0.41));
   const pilTop = (c, k) => c.m.v.reduce((s, p) => (inP(p, k) ? Math.max(s, p[1]) : s), 0);
 
   /* ==================================================================== demonstrações do «?» */
