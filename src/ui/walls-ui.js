@@ -80,6 +80,7 @@ const p3 = (q, y) => [q[0], y, q[1]];
 /* ================================================================ encaixe para paredes
    Tudo na planta (x, z) ao nível y. Ordem: pontas → outras paredes → ângulo (90° e 45°, também em relação à parede anterior)
    → alinhado com outros cantos → comprimento igual → passo redondo. Os raios são generosos: a caneta de uma pessoa treme. */
+const stepW = p => { const k = A.pxPerM(p); return [0.01, 0.05, 0.1, 0.25, 0.5, 1].find(s => s * k >= 16) || 1; };
 const segPx = (x, y, P, Q) => { const a = A.scr(P), b = A.scr(Q); if (!a.ok || !b.ok) return {d: Infinity, t: 0}; const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy; const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)); return {d: Math.hypot(a.x + t * dx - x, a.y + t * dy - y), t}; };
 function levelAt(x, y) {
   const hf = A.hitFace(x, y); if (!hf) return {y: 0, hf: null};
@@ -112,8 +113,8 @@ function snap(x, y, o) {
   // 2) corpo de uma parede → junta em T
   let wall = null;
   if (pts) {
-    const hf = A.hitFace(x, y), hid = hf && segOfFace(hf.fi);
-    let bd = 14 * R; L.forEach(q => { if (exS.has(q.id)) return; const r = segPx(x, y, p3(q.a, yb), p3(q.b, yb)); if (r.d < bd) { bd = r.d; wall = {q, from: G}; } });
+    const hf = A.planMode || o.solid ? A.hitFace(x, y) : null, hid = hf && segOfFace(hf.fi);
+    let bd = 14 * R; L.forEach(q => { if (exS.has(q.id)) return; const r = segPx(x, y, p3(q.a, yb), p3(q.b, yb)); if (r.d < bd) { bd = r.d; wall = {q, from: G}; } else if (!A.planMode) { const z = segPx(x, y, p3(q.a, yb + q.h), p3(q.b, yb + q.h)); if (z.d < 9 * R && z.d < bd) { bd = z.d; wall = {q, from: [q.a[0] + (q.b[0] - q.a[0]) * z.t, q.a[1] + (q.b[1] - q.a[1]) * z.t]}; } } });
     if (!wall && hid && !exS.has(hid) && Math.abs(seg(hid).y - yb) < 1e-3) wall = {q: seg(hid), from: [hf.p[0], hf.p[2]]};
   }
   if (!G && !wall) return null;
@@ -134,7 +135,7 @@ function snap(x, y, o) {
       bases.forEach((b, i) => { for (let k = 0; k < 8; k++) { const c = Math.cos(k * Math.PI / 4), s = Math.sin(k * Math.PI / 4), v = [b[0] * c - b[1] * s, b[0] * s + b[1] * c].map(z => Math.abs(z) < 1e-12 ? 0 : Math.abs(Math.abs(z) - 1) < 1e-12 ? Math.sign(z) : z); tryDir(v, k % 2 ? 'diag' : i ? 'perp' : 'axis'); } });
     }
   }
-  const st = A.stepAt(p3(G, yb)), ppm = A.pxPerM(p3(G, yb));
+  const st = stepW(p3(G, yb)), ppm = A.pxPerM(p3(G, yb));
   // parede tocada: a ponta fica no eixo dela, no cruzamento com a direção presa
   if (wall) {
     const q = wall.q, w = [wall.from[0] - q.a[0], wall.from[1] - q.a[1]]; let t = w[0] * q.u[0] + w[1] * q.u[1], how = 'wall';
@@ -204,6 +205,7 @@ const hideGhost = () => { if (ghost.visible) showGhost([], 0, 1); };
 
 /* ================================================================ ferramenta Parede */
 let roomMode = false;                 // «Divisão»: arrastar de canto a canto
+let deadT = 0, deadP = [0, 0];
 let autoPlan = false;                 // fomos nós que pusemos a vista de cima (para voltar a 3D no fim)
 const TAP_PX = f => f ? 18 : 14, DBL = 450;
 const opts = y => ({t: S.wallThickness, h: S.wallHeight, al: S.wallAlign, y: y || 0});
@@ -230,7 +232,8 @@ const tool = {
   nearLast(x, y, finger) { const s = A.st, p = s.pts[s.pts.length - 1], c = A.scr(p), r = (finger ? 34 : 24); return Math.hypot(c.x - x, c.y - y) < r || (s.pts.length > 1 && segPx(x, y, p, [p[0], p[1] + S.wallHeight, p[2]]).d < r * 0.5); },
   down(x, y, finger) {
     if (!SW()) { A.toast('O motor de paredes não está carregado'); return; }
-    dims.hide(); const s = A.st;
+    const s = A.st; if (!s && now() - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
+    dims.hide();
     if (roomMode) { roomDown(x, y, finger); return; }
     if (!s) {
       const q = snap(x, y, {yb: levelAt(x, y).y, finger}); if (!q) { A.hint('Aponta para o chão para começar a parede'); return; }
@@ -267,7 +270,7 @@ const tool = {
       if (this.addPt(s.cur) && A.st) this.finish(true);     // depois de um arrasto, carregar no chão começa outra parede
       return;
     }
-    if (how === 'end' && s.tapT && now() - s.tapT < DBL) { this.finish(); return; }
+    if (how === 'end' && s.tapT && now() - s.tapT < DBL) { deadT = now(); deadP = [x, y]; this.finish(); return; }
     s.tapT = now(); A.hint(s.pts.length > 1 ? 'A parede continua daqui. Toca 2× para acabar' : 'Agora toca no outro canto, ou arrasta a partir daqui');
   },
   addPt(p, typed) {
@@ -286,9 +289,10 @@ const tool = {
     if (s.room) { roomValue(nums); return; }
     const a = s.pts[s.pts.length - 1], L = A.lock;
     if (s.pts.length > 1 && !L && !s.cur) { const n = s.pts.length, r = retype(s.pts[n - 2], s.pts[n - 1], Math.abs(nums[0]), A.popUndo()); if (r) { s.pts[n - 1] = r.b; s.segs[n - 2] = r.seg; } return; }
-    let u = L ? L.u : s.cur && dist(s.cur, a) > 1e-9 ? norm(sub(s.cur, a)) : s.dir || [1, 0, 0]; u = norm([u[0], 0, u[2]]);
+    let u = s.cur && dist(s.cur, a) > 1e-9 ? norm(sub(s.cur, a)) : L ? L.u : s.dir || [1, 0, 0]; u = norm([u[0], 0, u[2]]);
     this.addPt(add(a, mul(u, nums[0])), true);
   },
+  noAim() { hideGhost(); }, wantsAim() { const s = A.st; return !s.room && (s.pts.length < 2 || !!A.lock); }, defaultDir() { return A.st.dir || null; },
   revalue(nums, L) {   // já sem corrente: corrige a última parede (o app.js já tirou o passo do histórico)
     if (L.room) { roomValue(nums, L); return; }
     retype(L.a, L.b, Math.abs(nums[0]), L.base);
@@ -344,7 +348,7 @@ function roomMove(x, y, pressed, finger) {
   if (!s) { const q = SW() && snap(x, y, {yb: levelAt(x, y).y, finger}); if (q) { showSnap(q); A.chip(x, y, SNAP_TXT[q.type] || ''); } A.req(); return; }
   if (pressed && s.press === 'start' && (s.maxd || 0) <= TAP_PX(finger)) return;
   const q = snap(x, y, {yb: s.yb, finger, raw: true}); if (!q) return;
-  const t = S.wallThickness, st = A.stepAt(q.p), sx = Math.sign(q.q[0] - s.c[0]) || 1, sz = Math.sign(q.q[1] - s.c[1]) || 1;
+  const t = S.wallThickness, st = stepW(q.p), sx = Math.sign(q.q[0] - s.c[0]) || 1, sz = Math.sign(q.q[1] - s.c[1]) || 1;
   const ix = s.fix[0] ? s.c[0] + sx * t / 2 : s.c[0], iz = s.fix[1] ? s.c[1] + sz * t / 2 : s.c[1];
   let w = Math.abs(q.q[0] - ix) - (q.fix[0] ? t / 2 : 0), d = Math.abs(q.q[1] - iz) - (q.fix[1] ? t / 2 : 0);
   if (!q.fix[0]) w = A.roundTo(w, st); if (!q.fix[1]) d = A.roundTo(d, st);
@@ -379,7 +383,6 @@ function roomDone(room, made) { const a = room && room.area; A.toast((made ? 'Di
 A.registerTool(tool);
 $('doneBtn').addEventListener('click', () => { if (A.st && A.st.kind === 'wall') tool.finish(); });
 addEventListener('keydown', e => { if (e.key === 'Enter' && A.st && A.st.kind === 'wall' && !/INPUT|TEXTAREA/.test(e.target.tagName)) tool.finish(); });
-A.on('penleave', () => { const s = A.st; if (s && s.kind === 'wall' && !s.press) { if (s.pts.length < 2 && s.cur && !s.room) s.dir = norm(sub(s.cur, s.pts[0])); if (!s.room && s.pts.length > 1) s.cur = null; hideGhost(); A.req(); } });
 
 /* vista de cima enquanto se desenha (definição «Desenhar paredes de cima», lembrada) */
 function roofed() {   // há telhado/laje por cima das divisões? então de cima não se veria nada
@@ -428,7 +431,7 @@ strip.addEventListener('click', e => {
 });
 document.addEventListener('pointerdown', e => { if (pop && !strip.contains(e.target)) closePop(); }, true);
 A.on('tool', () => { if (A.tool !== 'wall') { hideGhost(); back3D(); } if (A.tool !== 'move') copyOn = false; if (A.tool !== 'select' && A.tool !== 'move') clearW(); dims.hide(); drawStrip(); sync(); });
-let lastPlan = null; EXT.onFrame.push(() => { if (A.planMode !== lastPlan) { lastPlan = A.planMode; if (!lastPlan) autoPlan = false; if (A.tool === 'wall') { const b = strip.querySelector('[data-ts=top]'); if (b) { b.classList.toggle('on', lastPlan); b.setAttribute('aria-pressed', lastPlan); } } } });
+let lastPlan = null, xr = false; EXT.onFrame.push(() => { const x = A.tool === 'wall' && !A.planMode && segs().length > 0; if (x !== xr) A.setXray(xr = x); if (A.planMode !== lastPlan) { lastPlan = A.planMode; if (!lastPlan) autoPlan = false; if (A.tool === 'wall') { const b = strip.querySelector('[data-ts=top]'); if (b) { b.classList.toggle('on', lastPlan); b.setAttribute('aria-pressed', lastPlan); } } } });
 
 /* ================================================================ teclado de medidas por cima da doca */
 const padBox = h('div', 'wpad'); padBox.id = 'wallPad'; document.body.append(padBox);
@@ -802,7 +805,7 @@ function shift(m, L, d, copy) {
   // a ponta que vai à frente mexe primeiro, para a parede nunca passar por cima de si própria
   const o = [...N].sort((p, q) => (q[1][0] * d[0] + q[1][1] * d[1]) - (p[1][0] * d[0] + p[1][1] * d[1])); for (const [n, p] of o) { if (!m.w.n[n]) continue; const r = SW().moveNode(m, n, p); if (!r || r.ok === false) return r; } return {ok: true};
 }
-A.registerTool({id: 'wallMove', label: 'Distância', anchor: () => null, cancel() { clearDims(); },
+A.registerTool({id: 'wallMove', label: 'Distância', anchor: () => null, wantsAim: () => true, aimVec: () => { const s = A.st, v = s.val; return v == null ? null : typeof v === 'number' ? [s.w.n[0] * v, 0, s.w.n[1] * v] : [v[0], 0, v[1]]; }, defaultDir: () => { const w = A.st.w || wallOf(A.st.ids[0]); return w ? [w.n[0], 0, w.n[1]] : null; }, noAim() { const s = A.st; s.fn = null; s.val = null; A.model = s.obj; cache = {}; A.rebuild(); clearDims(); }, cancel() { clearDims(); },
   release() { const s = A.st, drag1 = (s.maxd || 0) > TAP_PX(s.finger); if (s.press === 'start' && !drag1) { s.press = null; A.hint('Agora toca no sítio novo, ou escreve a distância'); return; } s.press = null; this.commit(s); },
   commit(s) { A.st = null; clearDims(); A.clearFx(); A.chip(0, 0, ''); A.model = JSON.parse(s.base); cache = {}; if (!s.fn) { A.rebuild(); A.hint(s.why || 'A parede ficou onde estava'); return; }
     const cp = copyOn; if (op(s.fn, (cp ? 'Copiada a ' : 'Parede movida ') + fm(s.L) + ' m', {what: cp ? 'copy' : 'move', value: s.val, segs: s.ids}, cp ? r => r.seg || s.ids : null)) A.hint(cp ? 'Cópia feita' : 'Movida. Escreve outro valor para corrigir'); },
