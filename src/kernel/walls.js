@@ -89,7 +89,7 @@
     ef.forEach((lst, k) => {
       if (lst.length !== 2 || lst[0] === lst[1] || !idx.has(lst[0]) || !idx.has(lst[1])) return;
       const A = m.f[lst[0]], B = m.f[lst[1]];
-      if (A.c !== B.c || (A.mat || '') !== (B.mat || '')) return;
+      if (A.c !== B.c || (A.mat || '') !== (B.mat || '') || (A.w || '') !== (B.w || '')) return;
       if (dot(K.faceNormal(m, A), K.faceNormal(m, B)) < 1 - 1e-6) return;
       rm.add(k); R.add(A); R.add(B);
     });

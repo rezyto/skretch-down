@@ -86,7 +86,7 @@
   // teclado de medidas aberto (o do desenho ou o dos móveis/cotas)
   function keypad() {
     const MK = window.MeasureKeypad;
-    if (MK && MK.isOpen && MK.isOpen()) { const e = document.querySelector('.kp'); if (vis(e)) return {el: e, cur: (e.querySelector('[data-disp],.kp-disp,output,input') || {}).value ?? '', key: k => [...e.querySelectorAll('button')].find(b => (b.dataset.k || b.dataset.key || b.textContent.trim()) === k)}; }
+    if (MK && MK.isOpen && MK.isOpen()) { const e = document.querySelector('.kp'); if (vis(e)) { const c = ((e.querySelector('#kpF b') || {}).textContent || '').replace(/\s*(cm|m)?$/, ''), u = e.querySelector('[data-u=m]'); return {el: e, mk: true, cur: c === '0' ? '' : c, zero: c === '0', unit: u && !u.hidden && !u.classList.contains('on') ? u : null, key: k => e.querySelector('[data-k="' + ({ok: 'next', Backspace: 'del'}[k] || k) + '"]')}; } }
     if ($('pad').classList.contains('show')) return {el: $('pad'), cur: $('vcbIn').value, key: k => document.querySelector('#padGrid [data-key="' + (k === 'ok' ? 'Enter' : k) + '"]')};
     return null;
   }
@@ -101,12 +101,16 @@
       if (g.type != null) {
         const want = String(val(g.type));
         if (!pk) { const e = elOf(g.in || '#vcbIn'); return e ? tapOf(e, i, g, 'toca para escrever') : null; }
-        const cur = pk.cur || ''; let k;
+        if (pk.unit && !g.cm) return tapOf(pk.unit, i, g, 'em metros');
+        const cur = pk.zero && want.startsWith('0') ? '0' : pk.cur || ''; let k;
         if (cur === want) k = 'ok'; else if (want.startsWith(cur)) k = want[cur.length]; else k = 'Backspace';
         const e = pk.key(k); return e ? Object.assign(tapOf(e, i, g, k === 'ok' ? 'confirma' : 'escreve ' + want), {key: k}) : null;
       }
       if (g.tool) { const e = toolBtn(g.tool); return e ? tapOf(e, i, g) : null; }
       if (g.tap) { const e = elOf(g.tap); return e ? tapOf(e, i, g, g.label) : null; }
+      if (g.handle) { const e = elOf(g.handle), w = e && val(g.to); if (!e) return null; const r = e.getBoundingClientRect(), a = [r.left + r.width / 2, r.top + r.height / 2]; let b = null;
+        if (g.by) { const [p, q] = val(g.by).map(px); b = p && q && [a[0] + q[0] - p[0], a[1] + q[1] - p[1]]; } else b = w && px(w);
+        return b ? {k: 'drag', i, g, el: e, hd: true, pts: [a, b], label: g.label || ''} : null; }
       if (g.nav) { const r = freeRect(), c = [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]; return {k: 'nav', nav: g.nav, i, g, pts: [c], span: Math.min(110, (r.x1 - r.x0) / 3, (r.y1 - r.y0) / 3), label: g.label || ''}; }
       const w = (g.drag ? val(g.drag) : [val(g.pen || g.dbl)]) || [], pts = w.map(p => p && px(p));
       if (!pts.length || pts.some(p => !p)) return null;
@@ -154,7 +158,7 @@
     return {p: T.clone().addScaledVector(n, d), t: T};
   }
   function moveCam(to, ms) {
-    const p0 = A.camera.position.clone(), t0 = A.target.clone(), s = now(); const id = ++camAnim;
+    A.session.still(); const p0 = A.camera.position.clone(), t0 = A.target.clone(), s = now(); const id = ++camAnim;
     const f = () => { if (id !== camAnim) return; const k = ms ? Math.min(1, (now() - s) / ms) : 1, e = 1 - Math.pow(1 - k, 3);
       A.camera.position.lerpVectors(p0, to.p, e); A.target.lerpVectors(t0, to.t, e); A.req(); if (k < 1) requestAnimationFrame(f); else camAnim++; S && (S.camBusy = k < 1); };
     if (S) S.camBusy = true; f();
@@ -168,8 +172,7 @@
   function frameStep(ms) {
     if (!S) return; const v = S.view, pts = worldPts(S.step), P0 = (v && v.box ? boxPts(val(v.box)) : A.model.v.map(p => p)).concat(pts);
     if (!P0.length) P0.push([-1, 0, -3], [5, 0, 1]);
-    if (A.planMode && !(v && v.dir === 'plan')) $('v3dBtn').click();
-    moveCam(solve(P0, DIRS[(v && v.dir) || 'iso']), reduced() ? 0 : ms);
+    const pl = A.planMode; moveCam(solve(pl ? P0.map(p => [p[0], 0, p[2]]) : P0, DIRS[pl ? 'plan' : (v && v.dir) || 'iso']), reduced() ? 0 : ms);
   }
   // algum alvo fora da área útil?
   function offTarget() {
@@ -177,7 +180,7 @@
     const c = current(); if (!c || !c.world) return false;
     return c.pts.some(p => { const e = document.elementFromPoint(p[0], p[1]); return !e || (e !== A.cv && !(S.el && S.el.contains(e)) && !(e.closest && e.closest('#snack,#chip,#loupe'))); });
   }
-  const overlayUp = () => ['#rb.show', '.fe.show', '.fe.in', '.pj-scrim', '.sheet.show', '.mf-scrim', '#pad.show'].some(q => vis(document.querySelector(q)));
+  const overlayUp = () => ['#wallPad.show', '#rb.show', '.fe.show', '.fe.in', '.pj-scrim', '.sheet.show', '.mf-scrim', '#pad.show'].some(q => vis(document.querySelector(q)));
 
   /* ================================================================ cartão */
   function build() {
@@ -206,7 +209,7 @@
   }
   // posição: o sítio com menos coisas por baixo (o alvo pesa sempre mais do que tudo)
   const CHROME = ['.brand', '.acts', '#viewSeg', '#strip', '#dock', '#tools', '#vcbRow>*', '#rail', '#pad.show', '#instBar', '#placeBar', '#palette.show', '#matBar', '.rb.show .rb-top', '.rb.show .rb-steps', '.rb.show .rb-sheet', '.rb-wm.show',
-    '.fe .fe-top', '.fe .fe-ur', '.fe .fe-selbar', '.fe .fe-sheet', '.kp', '.pj-panel', '.sheet.show>div', '.mf-scrim>div', '.mf-pill.show', '#snack.show', '#flyout.show', '[data-acad-avoid]'];
+    '.fe .fe-top', '.fe .fe-ur', '.fe .fe-selbar', '.fe .fe-sheet', '.kp', '.pj-panel', '.sheet.show>div', '.mf-scrim>div', '.mf-pill.show', '#snack.show', '#flyout.show', '#toolStrip.show', '.ts-pop', '.wcard.show', '#wallPad.show', '#wallOv .wh:not(.off)', '#wallOv .wlab:not(.off)', '[data-acad-avoid]'];
   const hit = (a, b, p) => Math.max(0, Math.min(a[2], b[2] + p) - Math.max(a[0], b[0] - p)) * Math.max(0, Math.min(a[3], b[3] + p) - Math.max(a[1], b[1] - p));
   function placeCard(cur) {
     const el = $('acCard'), W = innerWidth, H = innerHeight, w = wide(), hard = [], soft = [];
@@ -275,6 +278,8 @@
     ghost(cur, t);
     if (S.ok) { if (t - S.okAt > (S.show ? 1500 : 1100)) next(); return; }
     if (t - S.tCheck > 110) { S.tCheck = t; evaluate(t); }
+    // a vista mudou sozinha (a Parede desenha-se de cima): volta a enquadrar o passo
+    if (A.planMode !== S.plan) { S.plan = A.planMode; frameStep(380); }
     // muito tempo sem avançar: dica
     if (!S.show && t - S.tAct > 12000 && !S.hinted) { S.hinted = true; const h = val(S.step.hint); if (h && !$('acMsg').textContent) msg(h, 'hint'); $('acShow').classList.add('strong'); }
   }
@@ -331,7 +336,7 @@
       if (pr) { const ok = await pr.enter(l.title, json, swap); if (!ok) { A.toast('Não consegui guardar o teu desenho: a lição fica para depois.'); return false; } }
       else { A.EXT.sandbox = () => {}; swap(); }
       S = {lesson: l, i: 0, keep, from, marks: [], err: [], wrong: 0, skipped: 0, helped: 0, edits: 0, t0: Date.now(), tPlace: 0, tCheck: 0, tAct: now(), data: {}, el: $('tour'), view: null};
-      const T = build(); T.classList.add('show'); root.classList.add('touring', 'acad-on'); root.classList.toggle('acad-menu', !!l.menu); hideAcademy(true);
+      const T = build(); T.classList.add('show'); root.classList.add('acad-on'); root.classList.toggle('acad-menu', !!l.menu); hideAcademy(true);
       prog.last = id; saveProg(); cancelAnimationFrame(raf); go(k); raf = requestAnimationFrame(loop);
       return true;
     } finally { starting = false; }
@@ -363,8 +368,10 @@
   /* ================================================================ «Mostra-me»: executa os gestos do passo */
   function ev(type, x, y, o) {
     o = o || {}; const e = new PointerEvent(type, {bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 9001, pointerType: 'mouse', isPrimary: true,
-      button: type === 'pointermove' ? -1 : o.b || 0, buttons: type === 'pointerup' || (type === 'pointermove' && !o.down) ? 0 : 1 << (o.b ? 1 : 0), shiftKey: !!o.shift}); A.cv.dispatchEvent(e);
+      button: type === 'pointermove' ? -1 : o.b || 0, buttons: type === 'pointerup' || (type === 'pointermove' && !o.down) ? 0 : 1 << (o.b ? 1 : 0), shiftKey: !!o.shift}); (o.el || A.cv).dispatchEvent(e);
   }
+  // toque num botão: alguns respondem ao pointerdown (teclado das medidas), os outros ao click
+  function press(e, a) { for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, {bubbles: true, cancelable: true, composed: true, clientX: a[0], clientY: a[1], pointerId: 9001, pointerType: 'mouse', isPrimary: true, button: 0, buttons: t === 'pointerdown' ? 1 : 0})); if (e.isConnected) e.click(); }
   function stopShow(keep) { if (!S || !S.show) return; S.show = null; $('acShield').classList.remove('on'); if (!keep) $('acShow').querySelector('span').textContent = 'Mostra-me'; }
   async function showMe() {
     if (!S || S.show) return; if (S.edits || S.ok || overlayUp()) again();
@@ -378,12 +385,12 @@
       const c = current(); if (!c) { await wait(140); if (++miss > 25) break; continue; } miss = 0;
       const a = c.pts[0], from = GH.at || [a[0] + 60, a[1] + 90]; GH.tr = 0;
       await glide(from, a, 420 * f, 0); if (!live()) break;
-      if (c.k === 'tap') { GH.dn = 1; await wait(140 * f); if (!live()) break; c.el.click(); await wait(c.key ? 110 : 420 * f); GH.dn = 0; }
+      if (c.k === 'tap') { GH.dn = 1; await wait(140 * f); if (!live()) break; press(c.el, a); await wait(c.key ? 110 : 420 * f); GH.dn = 0; }
       else if (c.k === 'nav') await playNav(c, live);
       else {
-        const [x, y] = [a[0], a[1]]; for (const d of [-3, -1, 0]) { ev('pointermove', x + d, y + d); await wait(16); }
-        GH.dn = 1; ev('pointerdown', x, y); await wait(90);
-        if (c.k === 'drag') { let q = a; for (const b of c.pts.slice(1)) { await glide(q, b, 900 * f, 1, (p, e) => { GH.tr = e; ev('pointermove', p[0], p[1], {down: true}); }); q = b; } await wait(120); if (live()) ev('pointerup', q[0], q[1]); }
+        const [x, y] = [a[0], a[1]], hel = c.hd ? c.el : null; if (!hel) for (const d of [-3, -1, 0]) { ev('pointermove', x + d, y + d); await wait(16); }
+        GH.dn = 1; ev('pointerdown', x, y, {el: hel}); await wait(90);
+        if (c.k === 'drag') { let q = a; for (const b of c.pts.slice(1)) { await glide(q, b, 900 * f, 1, (p, e) => { GH.tr = e; ev('pointermove', p[0], p[1], {down: true, el: hel}); }); q = b; } await wait(120); if (live()) ev('pointerup', q[0], q[1], {el: hel}); }
         else { ev('pointerup', x, y); if (c.k === 'dbl') { await wait(110); ev('pointerdown', x, y); ev('pointerup', x, y); } }
         if (live()) S.marks[c.i] = true; GH.dn = 0; await wait(320 * f);
       }
@@ -403,7 +410,7 @@
   document.addEventListener('click', e => { if (!S || S.closing) return; S.tAct = now(); const c = S.cur; if (c && c.k === 'tap' && c.g.type == null && c.el && (c.el === e.target || c.el.contains(e.target))) S.marks[c.i] = true; }, true);
   $('value').addEventListener('submit', () => { if (S && S.cur && S.cur.g.type != null) S.marks[S.cur.i] = true; }, true);
   let dn = null;
-  A.cv.addEventListener('pointerdown', e => { if (!S) return; camAnim++; S.camBusy = false; S.down = e.isTrusted; S.tAct = now(); $('acShow').classList.remove('strong'); dn = {x: e.clientX, y: e.clientY, c: S.cur}; }, true);
+  addEventListener('pointerdown', e => { if (!S || (e.target !== A.cv && !(e.target.closest && e.target.closest('#wallOv')))) return; camAnim++; S.camBusy = false; S.down = e.isTrusted; S.tAct = now(); $('acShow').classList.remove('strong'); dn = {x: e.clientX, y: e.clientY, c: S.cur}; }, true);
   const upFn = e => { if (!S) return; S.down = false; S.tAct = now(); const d = dn; dn = null; if (!d || !d.c || !e.isTrusted || !['pen', 'drag', 'dbl'].includes(d.c.k)) return; const c = d.c, near = (p, q, r) => Math.hypot(p[0] - q[0], p[1] - q[1]) < r;
     if (near([d.x, d.y], c.pts[0], 46) && (c.k !== 'drag' || near([e.clientX, e.clientY], c.pts[c.pts.length - 1], 60))) { if (c.k === 'dbl') { c.n = (S.dbl || 0) + 1; S.dbl = c.n % 2; if (c.n < 2) return; } S.marks[c.i] = true; } };
   addEventListener('pointerup', upFn, true); addEventListener('pointercancel', () => { if (S) S.down = false; }, true);
@@ -444,7 +451,7 @@
     if (!S) return; const s = S; s.closing = true; stopShow(true); camAnim++; cancelAnimationFrame(raf); closeOverlays();
     const swap = () => { lessonSet(false); if (window.MyFurniture && window.MyFurniture._sandbox) window.MyFurniture._sandbox(false); A.session.set(s.keep.ses); if (s.keep.inst.length && F().selectMany) F().selectMany(s.keep.inst); };
     const pr = P() && P().practice; if (pr && pr.on) pr.leave(swap); else { swap(); A.EXT.sandbox = null; }
-    S = null; const T = $('tour'); T.classList.remove('show', 'fin'); T.innerHTML = ''; root.classList.remove('touring', 'acad-on', 'acad-menu', 'acad-rail');
+    S = null; const T = $('tour'); T.classList.remove('show', 'fin'); T.innerHTML = ''; root.classList.remove('acad-on', 'acad-menu', 'acad-rail');
     $('snack').classList.remove('show'); $('toast').classList.remove('show');
     // animações de câmara que ainda corriam no treino (construtor de cozinhas) não mexem na vista reposta
     let touched = false; const tf = () => { touched = true; }; A.cv.addEventListener('pointerdown', tf, {once: true, capture: true});
@@ -522,7 +529,7 @@
   window.SkretchAcademy = {open, close, start, first, exit, search, help, lessons: D.LESSONS, isDone, get on() { return !!S; },
     // para os testes: o gesto que falta, em píxeis, e o estado
     state: () => (S ? {id: S.lesson.id, i: S.i, n: S.lesson.steps.length, ok: !!S.ok, fin: !!S.fin, busy: !!S.camBusy || !!S.show, edits: S.edits, wrong: S.wrong, err: S.err, msg: $('acMsg') ? $('acMsg').textContent : '', age: now() - S.stepT} : null),
-    _next: () => { const c = S && !S.closing ? current() : null; return c ? {k: c.k, i: c.i, pts: c.pts, rect: c.rect || null, nav: c.nav || null, key: c.key || null, span: c.span || 0, tag: c.el ? (c.el.id || c.el.dataset.tool || c.el.className || '') : ''} : null; },
+    _next: () => { const c = S && !S.closing ? current() : null; return c ? {k: c.k, i: c.i, pts: c.pts, rect: c.rect || null, hd: !!c.hd, nav: c.nav || null, key: c.key || null, span: c.span || 0, tag: c.el ? (c.el.id || c.el.dataset.tool || c.el.className || '') : ''} : null; },
     _show: showMe, _again: again, _ctx: ctx};
   // pedido pendente guardado antes de o módulo carregar
   dispatchEvent(new Event('skretch:academy'));

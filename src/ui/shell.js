@@ -179,6 +179,7 @@ function measure() {
   if (root.dataset.lay !== 'dock') { root.style.removeProperty('--under'); root.style.setProperty('--snack-b', root.dataset.lay === 'tab' ? '96px' : (root.classList.contains('mtool') ? '84px' : '20px')); return; }
   const sr = $('stage').getBoundingClientRect();
   let top = $('strip').getBoundingClientRect().top;
+  const ws = $('toolStrip'); if (ws && ws.offsetHeight) top = Math.min(top, ws.getBoundingClientRect().top);  // v0.5: faixa da Parede / Mover
   const v = $('vcbRow'); if (getComputedStyle(v).display !== 'none') top = Math.min(top, v.getBoundingClientRect().top);
   root.style.setProperty('--under', Math.max(8, Math.round(sr.bottom - top + 10)) + 'px');
   root.style.setProperty('--snack-b', Math.round(innerHeight - top + 10) + 'px');
@@ -282,14 +283,14 @@ let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0
 A.EXT.onRebuild.push(() => { lastRebuild = performance.now(); });
 const NOT_ACTION = /^(Não|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
 const WARN = /^(Não|Atenção|Esse|Medidas inválidas|Vão fechado|O projeto guardado|A última)/;
-function showSnack(text, act) {
+function showSnack(text, act, ms) {
   if (!text) return;
   snackTx.textContent = text;
   snack.classList.toggle('warn', WARN.test(text));
   snackFn = act ? act.fn : null; snackAct.textContent = act ? act.label : '';
   snack.classList.toggle('act', !!act);
   snack.classList.remove('show'); void snack.offsetWidth; snack.classList.add('show');
-  clearTimeout(snackT); snackT = setTimeout(() => snack.classList.remove('show'), act ? 3600 : 2400);
+  clearTimeout(snackT); snackT = setTimeout(() => snack.classList.remove('show'), ms || (act ? 3600 : 2400));
 }
 snackAct.onclick = () => { const f = snackFn; snack.classList.remove('show'); snackFn = null; if (f) f(); };
 function onToast() {
@@ -439,7 +440,7 @@ addEventListener('keydown', e => {
 /* ================================================================ ecrã vazio */
 let started = false, emptyDismissed = false;
 function updEmpty() {
-  const show = started && !emptyDismissed && isEmptyModel() && !A.st && !root.classList.contains('touring');
+  const show = started && !emptyDismissed && isEmptyModel() && !A.st && !root.classList.contains('acad-on');
   if (show !== root.classList.contains('isEmpty')) { root.classList.toggle('isEmpty', show); updSave(); }
 }
 function hideEmpty() {
@@ -488,7 +489,7 @@ new MutationObserver(() => {
   chipSnap = k;
 }).observe(chipEl, {childList: true, characterData: true, subtree: true});
 
-window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout,
+window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout, measure: measureLater,
   refresh() { emptyDismissed = false; updName(); updSave(); updEmpty(); measureLater(); }};
 
 /* ================================================================ arranque */

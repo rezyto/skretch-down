@@ -665,7 +665,7 @@
   document.body.append(pill);
   let pillKey = '';
   function updPill() {
-    const n = A.sel && A.sel.f ? A.sel.f.size : 0, on = n > 0 && A.tool === 'select' && !A.st && !document.querySelector('.mf-scrim');
+    const n = A.sel && A.sel.f ? A.sel.f.size : 0, on = n > 0 && A.tool === 'select' && !A.st && !(A.EXT.wallSel && A.EXT.wallSel()) && !document.querySelector('.mf-scrim');
     const k = on + ':' + n;
     if (k === pillKey) return; pillKey = k;
     pill.classList.toggle('show', on);

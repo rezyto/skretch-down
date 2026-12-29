@@ -187,15 +187,6 @@ html.rb-on #app::after{display:none}
 [data-theme=dark] .rb-msg.warn{color:#f0c27a;background:#3a2c14}
 
 /* menu da parede selecionada */
-.rb-wm{position:fixed;left:50%;bottom:calc(var(--under,96px) + 16px);transform:translate(-50%,12px);z-index:30;display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:20px;background:var(--e-card);box-shadow:var(--e-sh-3);opacity:0;pointer-events:none;transition:opacity var(--e-t) var(--e-out),transform var(--e-t) var(--e-spring);min-width:250px;font-family:var(--e-ui);color:var(--e-ink)}
-.rb-wm.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
-html.rb-on .rb-wm{display:none}
-.rb-wmh{display:flex;align-items:center;gap:8px;padding:4px 8px 8px;font-size:13px;color:var(--e-ink-3)}
-.rb-wmh b{color:var(--e-ink);font-weight:650}
-.rb-wmh i{margin-left:auto}
-.rb-wm button{height:46px;display:flex;align-items:center;gap:10px;padding:0 12px;border-radius:13px;border:0;background:none;font:inherit;font-size:14.5px;font-weight:600;color:var(--e-ink);text-align:left;cursor:pointer}
-.rb-wm button:first-of-type{background:var(--e-acc-soft);color:var(--e-acc-2)}
-.rb-wm button:active{background:var(--e-paper-2)}
 
 /* entrada no catálogo («Construir»): uma linha compacta com 3 cartões */
 .rb-lrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
