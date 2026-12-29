@@ -15,7 +15,7 @@ L.forEach(l => {
     const tx = s.say.replace(/[*`]/g, ''); t(n + ' frase curta', tx.length <= 92, tx.length); t(n + ' sem jargão', !/\b(click|clic|vértices?|snap|offset|push\/?pull|extrud\w*|undo|layer|render)\b/i.test(tx + (s.hint || '') + s.good), tx); t(n + ' sem emoji', !/\p{Extended_Pictographic}/u.test(tx + s.good));
     t(n + ' marcas fechadas', (s.say.match(/\*/g) || []).length % 2 === 0 && (s.say.match(/`/g) || []).length % 2 === 0);
     s.do.forEach((g, j) => { const kinds = ['tool', 'tap', 'pen', 'dbl', 'drag', 'type', 'nav', 'handle'].filter(k => g[k] != null); t(n + ' gesto ' + (j + 1), kinds.length === 1, Object.keys(g));
-      if (g.tool) t(n + ' ferramenta existe', html.includes(`data-tool="${g.tool}"`), g.tool); if (g.nav) t(n + ' navegação', ['orbit', 'zoom', 'pan'].includes(g.nav)); });
+      if (g.tool) t(n + ' ferramenta existe', html.includes(`data-tool="${g.tool}"`), g.tool); [g.pen, g.dbl].concat(Array.isArray(g.drag) ? g.drag : []).forEach(p => Array.isArray(p) && t(n + ' ponto numérico', p.length === 3 && p.every(Number.isFinite), p)); if (g.nav) t(n + ' navegação', ['orbit', 'zoom', 'pan'].includes(g.nav)); });
   });
   if (l.seed) { let e = null; const m = K.create(); try { l.seed(K, m, D.help(K, {Library})); } catch (x) { e = String(x); } t(l.id + ' semente', !e && (m.f.length > 0 || m.inst.length > 0), e); t(l.id + ' semente em JSON', JSON.stringify(JSON.parse(JSON.stringify(m))) === JSON.stringify(m)); }
 });

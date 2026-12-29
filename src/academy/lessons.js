@@ -83,15 +83,15 @@
       {say: 'Desenha uma parede com *mais ou menos* 4 metros.', do: [{tool: 'wall'}, {drag: [[0, 0, 0], [4, 0, 0]]}], check: c => { const l = long(c)[0]; return l ? l > 1 || 'Muito curta: arrasta mais.' : false; }, good: 'Agora acerta-se.'},
       {say: 'Escreve `4,2` na caixa das medidas e confirma.', do: [{type: '4,2'}], check: c => { const l = long(c)[0]; const r = c.len(l, 4.2, 'A parede'); return r === true ? true : c.edited() ? r : false; }, good: '4,20 m exatos.', hint: 'A caixa escura por baixo do desenho. A vírgula é a decimal; também podes escrever 420cm.'},
       {say: 'Continua da ponta, para cima.', do: [{tool: 'wall'}, {drag: [[4.2, 0, 0], [4.2, 0, -3]]}], check: c => W(c).length > 1 || false, good: 'Vê a medida junto da parede.'},
-      {say: 'Toca *na medida* dessa parede e escreve `3,15`.', do: [{type: '3,15', in: '#wallOv .wlab:not(.off)'}], check: c => { const w = W(c).find(x => Math.abs(x.dir[0]) < 0.1); if (!w) return false; const r = c.len(w.len, 3.15, 'A parede'); return r === true ? true : c.edited() ? r : false; }, good: 'As duas maneiras valem o mesmo.'}
+      {say: 'Toca *na medida* dessa parede e escreve `3,15`.', do: [{type: '3,15', in: c => c.$$('#wallOv .wlab:not(.off)').find(c.vis) || c.$('#vcbIn')}], check: c => { const w = W(c).find(x => Math.abs(x.dir[0]) < 0.1); if (!w) return false; const r = c.len(w.len, 3.15, 'A parede'); return r === true ? true : c.edited() ? r : false; }, good: 'As duas maneiras valem o mesmo.'}
     ]});
 
   L(1, 'divisao', 'Uma divisão 4 × 3', 1, 'Quatro paredes de uma vez, medidas por dentro', 'divisao quarto sala 4x3 retangular quatro paredes area metros quadrados fechar', {
     shot: {dir: 'dentro'}, done: 'As medidas de uma divisão são as de dentro: o espaço que fica para viver.', view: {box: [[0, 0, -3.2], [4.2, 0, 0]]},
     steps: [
       {say: 'Em *Parede*, liga o modo *Divisão*.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode()}], check: c => c.tool === 'wall' && c.roomMode(), good: 'Agora desenha-se de canto a canto.'},
-      {say: 'Arrasta de um canto ao canto oposto.', do: [{drag: [[0, 0, 0], [4, 0, -3]]}], check: c => c.rooms().length > 0 || (W(c).length ? 'As paredes não fecharam. Liga o modo Divisão.' : false), good: 'Quatro paredes e chão.'},
-      {say: 'Escreve `4;3` para a deixar certa.', do: [{type: '4;3'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const [w, d] = inner(r); const a = c.len(w, 4, 'A largura'), b = c.len(d, 3, 'O fundo'); return a !== true ? a : b !== true ? b : c.edited() || c.nowMs() > 0 ? true : false; }, good: '12 m² por dentro.', hint: 'Largura, ponto e vírgula, fundo.'},
+      {say: 'Arrasta de um canto ao canto oposto.', do: [{drag: [[0, 0, 0], [3.75, 0, -2.75]]}], check: c => c.rooms().length > 0 || (W(c).length ? 'As paredes não fecharam. Liga o modo Divisão.' : false), good: 'Quatro paredes e chão.'},
+      {say: 'Escreve `4;3` para a deixar certa.', do: [{type: '4;3'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const [w, d] = inner(r); const a = c.len(w, 4, 'A largura'), b = c.len(d, 3, 'O fundo'); return a !== true ? a : b; }, good: '12 m² por dentro.', hint: 'Largura, ponto e vírgula, fundo.'},
       {say: 'Vê-a em 3D: toca em *Selecionar*.', do: [{tool: 'select'}], check: c => c.tool === 'select' && !c.A.planMode, good: 'Uma divisão pronta.', view: {box: [[0, 0, -3], [4, 2.7, 0]]}}
     ]});
 
@@ -103,7 +103,7 @@
       {say: 'Toca na *medida* e escreve `4,8`.', do: [sel([2.6, 1.2, 0.075]), {type: '4,8', in: '#wallOv .wlab:not(.off)'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const o = Math.max(...W(c).map(w => Math.max(w.lenL, w.lenR))), a = inner(r)[0]; if (eq(a, 4.8) || eq(o, 4.8)) return true; return c.edited() ? 'Ficou com ' + c.m2(a) + ' m por dentro. Escreve 4,8.' : false; }, good: 'A divisão esticou com ela.'},
       {say: '*Empurra* a parede para fora: arrasta a seta azul.', do: [sel([2.6, 1.2, 0.075]), {handle: '#wallOv .wh-push:not(.off)', by: [[2, 1.2, 0], [2, 1.2, 0.9]], to: [2, 1.2, 0.9]}],
         check: c => { const d = inner(c.rooms()[0] || {poly: [[0, 0]]})[1], d0 = 3; return d > d0 + 0.15 || (c.edited() ? (d < d0 - 0.01 ? 'Foi para dentro. Puxa para fora da sala.' : 'Arrasta um pouco mais.') : false); }, good: 'O chão cresceu também.'},
-      {say: 'Apaga-a: no menu da parede, toca em *Apagar*.', do: [sel([2.4, 1.2, c => frontZ(c)]), {tap: '.wcard.show [data-act=del]'}], check: c => W(c).length < Object.keys(c.base.w.s).length, good: 'Só saiu essa parede.'},
+      {say: 'Apaga-a: no menu da parede, toca em *Apagar*.', do: [sel(c => [2.4, 1.2, frontZ(c)]), {tap: '.wcard.show [data-act=del]'}], check: c => W(c).length < Object.keys(c.base.w.s).length, good: 'Só saiu essa parede.'},
       {say: 'Arrependeste-te? *Desfazer* põe-na de volta.', do: [{tap: '#undo'}], check: c => W(c).length > Object.keys(c.base.w.s).length, good: 'Tudo como estava.'}
     ]});
   const frontZ = c => Math.max(...c.m.v.filter(p => p[1] > 1).map(p => p[2]), -9);
@@ -211,7 +211,7 @@
     view: {box: [[0, 0, -2], [3, 0.9, 0]], dir: 'baixo'},
     steps: [
       {say: 'Desenha um retângulo no chão: arrasta de canto a canto.', do: [{tool: 'rect'}, {drag: [[0, 0, 0], [3, 0, -2]]}],
-        check: c => c.faces(horiz).some(f => area(f.P) > 1) || (c.faces().length ? 'Ficou muito pequeno: arrasta até ao canto oposto.' : false), good: 'Uma face no chão.'},
+        check: c => c.faces(horiz).some(f => area(f.P) > 1) || (c.faces().length ? 'Ficou muito pequeno: arrasta até ao canto oposto.' : false), good: 'Uma face no chão.', hint: 'Carrega num canto, arrasta na diagonal e larga.'},
       {say: 'Dá-lhe a medida certa: escreve `3;2`.', do: [{type: '3;2', ok: c => c.faces(horiz).some(f => eq(area(f.P), 6))}],
         check: c => c.faces(horiz).some(f => (eq(span(f.P, 0), 3) && eq(span(f.P, 2), 2)) || (eq(span(f.P, 0), 2) && eq(span(f.P, 2), 3))) || 'Largura, ponto e vírgula, fundo: 3;2.', good: 'Exatamente 3 × 2 m.', hint: 'Logo depois de desenhar, a caixa das medidas corrige o que acabaste de fazer.'},
       {say: '*Puxa* a face para cima.', do: [{tool: 'push'}, {drag: [[1.5, 0, -1], [1.5, 0.6, -1]]}],

@@ -308,9 +308,10 @@
     // a vista mudou sozinha (a Parede desenha-se de cima): volta a enquadrar o passo
     if (A.planMode !== S.plan) { S.plan = A.planMode; frameStep(380); }
     // muito tempo sem avançar: dica
-    if (!S.show && t - S.tAct > 12000 && !S.hinted) { S.hinted = true; const h = val(S.step.hint); if (h && !$('acMsg').textContent) msg(h, 'hint'); $('acShow').classList.add('strong'); }
+    if (!S.show && t - S.tAct > 12000 && !S.hinted) { S.hinted = true; const h = val(S.step.hint) || (S.step.do && !S.step.quiet ? 'Preso? «Mostra-me» faz o gesto por ti.' : ''); if (h && !$('acMsg').textContent) msg(h, 'hint'); $('acShow').classList.add('strong'); }
   }
   function evaluate(t) {
+    if (S.camBusy) { S.cam0 = null; return; } if (!S.cam0) S.cam0 = ctx.cam();   // a vista de partida é a que fica depois de enquadrar
     let r = false; try { r = S.step.check(ctx); } catch (e) { r = false; if (window.__acadDebug) console.warn(e); }
     if (r === true || (r && r.ok)) { if (A.st && !S.step.live && !(r && r.live)) return; S.err.push(r && r.err != null ? r.err : 0); return success(t); }
     // fechou-se o ecrã em que o passo acontece: volta ao início dessa parte em vez de deixar a pessoa sem saída
@@ -390,7 +391,7 @@
   const inside = () => root.classList.contains('rb-on') || vis(document.querySelector('.fe')); // construtor ou editor abertos: a câmara é deles
   function needFrame() { if (inside()) return false; const r = freeRect(), v = S.view; return worldPts(S.step).concat(v && v.box ? boxPts(val(v.box)).map(p => (A.planMode ? [p[0], 0, p[2]] : p)) : []).some(p => { const q = px(p); return !q || q[0] < r.x0 - 6 || q[0] > r.x1 + 6 || q[1] < r.y0 - 6 || q[1] > r.y1 + 6; }); }
   function frameKeep() { S.camBusy = false; }
-  function reset() { S.marks = []; S.auto = 0; S.offAt = 0; S.ok = false; S.edits = 0; S.lastWrong = -1; S.tAct = now(); S.hinted = false; S.baseM = JSON.parse(S.baseJ); S.data = {}; S.idleAt = 0; S.sig = ''; GH.key = ''; S.cam0 = ctx.cam(); S.stepT = now(); scrolled = null; if (S.step.enter) S.step.enter(ctx); }
+  function reset() { S.marks = []; S.auto = 0; S.offAt = 0; S.ok = false; S.edits = 0; S.lastWrong = -1; S.tAct = now(); S.hinted = false; S.baseM = JSON.parse(S.baseJ); S.data = {}; S.idleAt = 0; S.sig = ''; GH.key = ''; S.cam0 = null; S.stepT = now(); scrolled = null; if (S.step.enter) S.step.enter(ctx); }
   // passos que vivem dentro do mesmo ecrã (construtor, editor, linha a meio): o início da sequência
   function chain(i) { const T = S.lesson.steps; while (i > 0 && T[i - 1].stay) i--; return i; }
   function restart(k, why) {

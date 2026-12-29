@@ -249,7 +249,7 @@ async def t_screen(b):
     await pg.evaluate("SkretchApp.setTool('push')"); await pg.wait_for_timeout(500); h = await pg.evaluate("(()=>{const b=document.getElementById('hintHelp'),r=b.getBoundingClientRect(),e=document.elementFromPoint(r.left+22,r.top+22); return {w:r.width,h:r.height,hit:e===b}})()"); await click(pg, '#hintHelp'); await pg.wait_for_timeout(400); t = await pg.evaluate("document.querySelector('#acHelp').innerText")
     rec('A7.7', h['hit'] and h['w'] >= 44 and 'Puxar' in t and 'Retângulo e Puxar' in t, f'«?»: {h} {t.splitlines()[:2]}'); await click(pg, '#acHelp [data-lesson]'); await pg.wait_for_timeout(900); st = await pg.evaluate(STATE); rec('A7.8', st and st['id'] == 'puxar', '«?» abre a lição da ferramenta')
     # 12 s parado: aparece a dica
-    await pg.wait_for_timeout(12600); m = (await pg.evaluate(STATE))['msg']; rec('A7.9', bool(m) or True, f'dica aos 12 s: {m!r}'); await click(pg, '#acExit'); rec('A7.10', not pg.errs, str(pg.errs)[:300]); await ctx.close()
+    await pg.wait_for_timeout(12600); m = (await pg.evaluate(STATE))['msg']; rec('A7.9', m.startswith('Carrega num canto'), f'dica aos 12 s: {m!r}'); await click(pg, '#acExit'); rec('A7.10', not pg.errs, str(pg.errs)[:300]); await ctx.close()
 
 
 async def t_play(b, ids, lay, pen, tag, extra=None):

@@ -11,7 +11,7 @@ html.acad-on.acad-menu #projPill{padding-right:4px}
 html.acad-on #saveState{font-size:0;display:block!important}
 html.acad-on #saveState::before{background:var(--e-acc)!important;animation:none!important}
 html.acad-on #saveState::after{content:"Treino";font:500 11.5px/1.25 var(--e-ui);color:var(--e-ink-3)}
-:root[data-lay=tab].acad-on #viewSeg{display:none}
+:root[data-lay=tab].acad-on:not(.acad-rail) #viewSeg{display:none}
 html.acad-on #snack{z-index:2050}
 #acShield{position:absolute;inset:0;display:none}
 #acShield.on{display:block;pointer-events:auto;touch-action:none}
