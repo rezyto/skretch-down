@@ -316,6 +316,8 @@
     if (r === true || (r && r.ok)) { if (A.st && !S.step.live && !(r && r.live)) return; S.err.push(r && r.err != null ? r.err : 0); return success(t); }
     // fechou-se o ecrã em que o passo acontece: volta ao início dessa parte em vez de deixar a pessoa sem saída
     if (S.step.need && !S.step.need(ctx) && !S.down) { if (!S.lost) S.lost = t; else if (t - S.lost > 1400) { S.lost = 0; stopShow(true); $('acShow').querySelector('span').textContent = 'Mostra-me'; return restart(chain(S.i), 'Fechou-se a meio: recomeça daqui.'); } } else S.lost = 0;
+    // abriu-se outro ecrã por engano (construtor, editor): dizer como voltar
+    if (!S.step.need && !S.cur && inside()) { if (!S.odd) S.odd = t; else if (t - S.odd > 1500) { msg('Este ecrã não é para já. Toca em Repetir para voltar ao passo.', 'warn'); return; } } else S.odd = 0;
     const changed = S.edits > 0 && !A.st;
     if (typeof r === 'string' && changed) { if (S.lastWrong !== S.edits) { S.lastWrong = S.edits; S.wrong++; } msg(r, 'warn'); }
     else if ($('acMsg').dataset.k === 'warn' && (!changed || A.st)) msg('');

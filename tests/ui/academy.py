@@ -134,6 +134,10 @@ async def play(pg, hand, lid, cover=None, on_step=None, limit=14):
         else:
             await pg.wait_for_timeout(210)  # o cartão arruma-se
             n = await pg.evaluate('SkretchAcademy._next()') or n
+            for _k in range(12):  # folhas a abrir: espera que o alvo pare, como quem olha antes de tocar
+                await pg.wait_for_timeout(90); n2 = await pg.evaluate('SkretchAcademy._next()')
+                if n2 and n2['pts'] == n['pts']: break
+                n = n2 or n
             if cover:
                 c = await pg.evaluate(COVER, n)
                 for _k in range(3):
