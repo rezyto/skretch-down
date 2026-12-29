@@ -98,7 +98,7 @@ class Bot:
         await self.down(x, y); await self.wait(50); await self.up(x, y); self.taps += 1; await self.wait(wait)
     async def tool(self, t):
         g = {'wall': 'draw', 'line': 'draw', 'rect': 'draw', 'tape': 'draw', 'push': 'edit', 'move': 'edit', 'erase': 'edit', 'floor': 'finish'}.get(t)
-        if g and not isinstance(await self.ev('s=>__n.top(s)', f'#strip [data-tool="{t}"]'), list): await self.btn(f'#dock [data-group="{g}"]', 420)
+        if g and not isinstance(await self.ev('s=>__n.top(s)', f'#strip [data-tool="{t}"]'), list): await self.btn(f'#dock [data-group="{g}"]', 900)
         if await self.ev('__casa.tool') != t or await self.ev("document.documentElement.classList.contains('isEmpty')"): await self.btn(f'#tools [data-tool="{t}"]', 120)
         await self.wait(120); await self.still()
     async def keys(self, txt):   # teclado de medidas novo
