@@ -288,8 +288,10 @@ function panBetween(x0, y0, x1, y1, P) {
   if (!h0 || !h1) return;
   const d = T3(sub(h0, h1)); camera.position.add(d); target.add(d); req();
 }
-// carregar a meio da passagem para a planta (ou de volta a 3D) salta para o fim: a vista nunca fica torta a meio caminho
-function endAnim() { if (anim && anim.dur > 200) { camera.position.copy(anim.p1); target.copy(anim.t1v); updCam(); } anim = null; }
+// carregar a meio da passagem para a planta (ou de volta a 3D): a vista para, o ponto fica onde a pessoa o viu, e a passagem acaba ao largar
+let heldAnim = null;
+function holdAnim() { if (anim && anim.dur > 200) heldAnim = {p: anim.p1, t: anim.t1v}; anim = null; }
+function resumeAnim() { const h = heldAnim; heldAnim = null; if (h && ptrs.size === 0) animateTo(h.p, h.t, 220); }
 function animateTo(pos, tgt, dur) { anim = {t0: performance.now(), dur: dur && !matchMedia('(prefers-reduced-motion: reduce)').matches ? dur : 160, p0: camera.position.clone(), p1: pos, t0v: target.clone(), t1v: tgt}; req(); }
 function fitBox(box, dirOverride, dur) {
   const s = box.getBoundingSphere(new THREE.Sphere());
@@ -323,7 +325,10 @@ function setPlan(on, quiet) {
 function planView(on) {
   if (on) {
     setPlan(true, true);
-    if (!model.v.length) { animateTo(new THREE.Vector3(0, 21, 0.017), new THREE.Vector3(0, 0, 0), 320); return; }
+    if (!model.v.length) {   // quem já afastou a vista para uma casa maior fica com essa escala
+      const g = [target.x, 0, target.z], d = Math.max(21, Math.min(400, camDist() * (camDist() > 22 ? 1.1 : 1)));
+      if (Math.hypot(g[0], g[2]) < 3 && d < 22) g[0] = g[2] = 0; const c = T3(g); animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320); return;
+    }
     const s = modelBox().getBoundingSphere(new THREE.Sphere()), vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
     const all = Math.max(3.2, s.radius + 1.2) / Math.sin(Math.min(vf, hf) / 2) * 1.05, d = Math.max(all, 4), c = s.center.clone(); c.y = 0;
     animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320);
@@ -760,21 +765,26 @@ function closeEdges(base, P) {
 function rectPlaneFor(inf) {
   const p = inf.p;
   const fh = inf.fi != null ? {fi: inf.fi, n: inf.n} : inf.underFace;
-  // v0.5: começar num canto ou aresta de uma parede/caixa: o retângulo deita-se no chão ou no topo que passa por esse ponto
-  if (fh && Math.abs(fh.n[1]) < 0.2 && ['end', 'mid', 'edge', 'int'].includes(inf.type)) {
-    if (Math.abs(p[1]) < 1e-6) return {n: [0, 1, 0], fi: null};
-    const i = model.f.findIndex(f => { const pl = K.planeOf(model, f); return pl.n[1] > 0.99 && Math.abs(pl.d - p[1]) < 1e-5 && K.loopsOf(f).some(L => L.some((a, k) => K.segParam(p, model.v[a], model.v[L[(k + 1) % L.length]]).d < 1e-5)); });
-    if (i >= 0) return {n: K.faceNormal(model, model.f[i]), fi: i};
-  }
   if (fh) { const f = model.f[fh.fi]; if (f) { const pl = K.planeOf(model, f); if (Math.abs(dot(pl.n, p) - pl.d) < 1e-4) return {n: pl.n, fi: fh.fi}; } }
   return {n: [0, 1, 0], fi: null};
+}
+/* v0.5: a começar no canto ou na aresta de uma parede/caixa há dois planos possíveis: a face em pé e o chão (ou o topo) que passa
+   por esse ponto. Decide o arrasto: por cima da face desenha-se nela; para fora, no chão ou no topo. */
+function rectAlt(inf, pl) {
+  const p = inf.p; if (Math.abs(pl.n[1]) > 0.2 || !['end', 'mid', 'edge', 'int'].includes(inf.type)) return null;
+  const i = model.f.findIndex(f => { const q = K.planeOf(model, f); return q.n[1] > 0.99 && Math.abs(q.d - p[1]) < 1e-5 && K.loopsOf(f).some(L => L.some((a, k) => K.segParam(p, model.v[a], model.v[L[(k + 1) % L.length]]).d < 1e-5)); });
+  return i >= 0 ? {n: [0, 1, 0], fi: i} : Math.abs(p[1]) < 1e-6 ? {n: [0, 1, 0], fi: null} : null;
+}
+function rectPick(x, y) {
+  if (!st.alt) return; const h = hitFace(x, y), f = model.f[st.face.fi], q = f && K.planeOf(model, f), on = h && q && Math.abs(dot(h.n, q.n)) > 0.999 && Math.abs(dot(h.p, q.n) - q.d) < 1e-3, pl = on ? st.face : st.alt;
+  if (pl.n === st.n) return; const {u, v} = K.basis(pl.n); st.n = pl.n; st.u = u; st.v = v; st.fi = pl.fi;
 }
 function rectDown(x, y, inf) {
   if (!st) {
     if (!inf) return;
     const pl = rectPlaneFor(inf);
     let {u, v} = K.basis(pl.n);
-    st = {kind: 'rect', c1: inf.p, n: pl.n, u, v, du: 0, dv: 0, x0: x, y0: y, fi: pl.fi};
+    st = {kind: 'rect', c1: inf.p, n: pl.n, u, v, du: 0, dv: 0, x0: x, y0: y, fi: pl.fi, face: pl, alt: pl.fi != null ? rectAlt(inf, pl) : null};
     hint('Arrasta ou toca no canto oposto. Ou escreve, ex. 4;3'); vlabel('ex. 4;3');
     return;
   }
@@ -783,6 +793,7 @@ function rectDown(x, y, inf) {
 function rectHover(x, y, infNoAnchor) {
   clearFx();
   if (!st) { showInf(infNoAnchor); chip(x, y, chipText(infNoAnchor)); req(); return; }
+  rectPick(x, y);
   const r = setRay(x, y);
   let p = rayPlane(r, st.c1, st.n);
   const inf = infer(x, y, {anchor: st.c1, noFace: true});
@@ -1128,7 +1139,7 @@ function aimAnchor() { return anchorOf() || (st && (st.from || st.c1 || st.p0)) 
 function deliberate(leaving) {
   if (!hov.length) return null;
   const T = now(), A = aimAnchor(), a = A && scr(A), n = hov.length, end = hov[n - 1], d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), near = p => a && a.ok && d(p, a) < 22;
-  if (!leaving) return near(end) ? null : end;                 // a caneta não saiu do desenho (o dedo é que tocou na caixa)
+  if (!leaving) return a && a.ok && d(end, a) < 11 ? null : end;                 // a caneta não saiu do desenho (o dedo é que tocou na caixa)
   const bt = $('bottom').getBoundingClientRect().top, row = $('vcbRow').getBoundingClientRect(), box = row.height ? Math.min(row.top, bt || row.top) : bt, towards = end.y > box - 70;
   for (let i = n - 1; i >= 0; i--) {                            // última paragem (≥ 130 ms sem sair de 12 px)
     let j = i; while (j > 0 && d(hov[j - 1], hov[i]) < 12) j--;
@@ -1294,7 +1305,7 @@ function startMulti(n, t, moved) {
 let evT = 0;   // hora do toque (a do evento, não a do processamento: num aparelho lento o toque duplo continua a contar)
 cv.addEventListener('pointerdown', e => {
   evT = e.timeStamp || now();
-  inertia = null; endAnim(); cvRect = stRect = null;
+  inertia = null; holdAnim(); cvRect = stRect = null;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   const type = e.pointerType;
   if (type === 'pen') {
@@ -1364,6 +1375,7 @@ cv.addEventListener('pointermove', e => {
     startMulti(1, p.t, true); navReset();
   }
   if (p.nav && nav) {
+    heldAnim = null;
     const x = e.clientX, y = e.clientY;
     if (nav.mode === 'orbit' || nav.mode === 'pan') {
       if (!nav.started) {
@@ -1448,7 +1460,7 @@ function endPtr(e) {
   }
   if (e.pointerId === toolPtr) { toolPtr = null; fingerSnap = null; tapUndone = false; setLoupe(null); toolUp(e.clientX, e.clientY); }
 }
-cv.addEventListener('pointerup', endPtr);
+cv.addEventListener('pointerup', e => { endPtr(e); resumeAnim(); });
 cv.addEventListener('pointercancel', e => {
   // o sistema cancelou o toque (gesto do Android, chamada...): cancelar, nunca confirmar
   const p = ptrs.get(e.pointerId);

@@ -239,7 +239,7 @@ const tool = {
     if (n) segs().forEach(q => { if (Math.abs(q.y - s.yb) < 1e-3 && segDist(a, q) < 0.01) dirs.push(q.u); });
     return snap(x, y, {yb: s ? s.yb : levelAt(x, y).y, finger, anchor: a, dirs, points: n >= 3 ? [xz(s.pts[0])] : []});
   },
-  nearLast(x, y, finger) { const s = A.st, p = s.pts[s.pts.length - 1], c = A.scr(p), r = (finger ? 34 : 24); return Math.hypot(c.x - x, c.y - y) < r || (s.pts.length > 1 && segPx(x, y, p, [p[0], p[1] + S.wallHeight, p[2]]).d < r * 0.5); },
+  nearLast(x, y, finger, hover) { const s = A.st, p = s.pts[s.pts.length - 1], c = A.scr(p), r = hover ? 11 : finger ? 34 : 24; return Math.hypot(c.x - x, c.y - y) < r || (s.pts.length > 1 && segPx(x, y, p, [p[0], p[1] + S.wallHeight, p[2]]).d < r * 0.5); },
   down(x, y, finger) {
     if (!SW()) { A.toast('O motor de paredes não está carregado'); return; }
     clearTimeout(backT); const s = A.st; if (!s && A.evT - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
@@ -259,13 +259,13 @@ const tool = {
     if (roomMode) { roomMove(x, y, pressed, finger); return; }
     if (!s) { A.clearFx(); const q = SW() && snap(x, y, {yb: levelAt(x, y).y, finger}); if (q) { showSnap(q); A.chip(x, y, SNAP_TXT[q.type] || ''); } A.req(); return; }
     if (pressed && s.press !== 'far' && (s.maxd || 0) <= TAP_PX(finger)) return;   // tremor de um toque: ainda não é arrasto
-    if (!pressed && this.nearLast(x, y, finger)) { s.cur = null; hideGhost(); A.clearFx(); A.chip(0, 0, ''); A.req(); return; }
+    if (!pressed && this.nearLast(x, y, finger, true)) { s.cur = null; hideGhost(); A.clearFx(); A.chip(0, 0, ''); A.req(); return; }
     this.ghostTo(x, y, finger);
   },
   ghostTo(x, y, finger) {
     const s = A.st, a = s.pts[s.pts.length - 1], q = this.snapAt(x, y, finger); A.clearFx();
     if (!q || dist(q.p, a) < 0.03) { s.cur = null; hideGhost(); A.chip(0, 0, ''); A.req(); return; }
-    s.cur = q.p; s.snap = q; const l = dist(a, q.p);
+    s.cur = q.p; s.snap = q; const l = tapeLen(a, q.p);
     showGhost([[xz(a), q.q, S.wallThickness, S.wallAlign]], s.yb, S.wallHeight); showSnap(q);
     A.vlabel(fm(l)); A.chip(x, finger ? y - 96 : y, [fm(l) + ' m', angText(xz(a), q.q), SNAP_TXT[q.type]].filter(Boolean).join(' · ')); A.req();
   },
@@ -289,7 +289,7 @@ const tool = {
     const r = addWall(a, p); if (!r) return false;
     const closed = s.pts.length >= 3 && dist(p, s.pts[0]) < 1e-6;
     s.pts.push(p); s.segs.push(r.seg); s.cur = null; s.dir = norm(sub(p, a)); A.setLock(null); hideGhost(); A.clearFx(); A.chip(0, 0, '');
-    A.vlabel(fm(dist(a, p)));
+    A.vlabel(fm(tapeLen(a, p, r.seg)));
     if (closed || r.room) { this.finish(true, r.room); return true; }
     A.hint(typed ? 'Continua para o canto seguinte. Toca 2× para acabar' : 'Continua, ou escreve a medida desta parede. 2× acaba'); lastLabel();
     return true;
@@ -300,7 +300,7 @@ const tool = {
     const a = s.pts[s.pts.length - 1], L = A.lock;
     if (s.pts.length > 1 && !L && !s.cur) { const n = s.pts.length, r = retype(s.pts[n - 2], s.pts[n - 1], Math.abs(nums[0]), A.popUndo()); if (r) { s.pts[n - 1] = r.b; s.segs[n - 2] = r.seg; } return; }
     let u = s.cur && dist(s.cur, a) > 1e-9 ? norm(sub(s.cur, a)) : L ? L.u : s.dir || [1, 0, 0]; u = norm([u[0], 0, u[2]]);
-    this.addPt(add(a, mul(u, nums[0])), true);
+    const g = nums[0] < 0 ? mul(u, -1) : u; this.addPt(add(a, mul(g, Math.abs(nums[0]) + offAt(xz(a), [g[0], g[2]], a[1]))), true);
   },
   noAim() { hideGhost(); }, wantsAim() { const s = A.st; return !s.room && (s.pts.length < 2 || !!A.lock); }, defaultDir() { return A.st.dir || null; },
   revalue(nums, L) {   // já sem corrente: corrige a última parede (o app.js já tirou o passo do histórico)
@@ -315,6 +315,14 @@ const tool = {
   }
 };
 function segDist(p, q) { const w = [p[0] - q.a[0], p[1] - q.a[1]], t = Math.max(0, Math.min(q.len, w[0] * q.u[0] + w[1] * q.u[1])); return Math.hypot(q.a[0] + q.u[0] * t - p[0], q.a[1] + q.u[1] * t - p[1]); }
+/* medida «de fita»: numa ponta que encosta a meio de outra parede (T) conta-se a partir da face dela, não do eixo escondido lá dentro */
+function offAt(p, u, y, not) {
+  let o = 0; const N = []; for (const q of segs()) { if (q.id === not || Math.abs(q.y - y) > 1e-3 || segDist(p, q) > 2e-3) continue; const sn = Math.abs(q.u[0] * u[1] - q.u[1] * u[0]); if (sn < 0.2) continue;
+    const ea = Math.hypot(q.a[0] - p[0], q.a[1] - p[1]) < 2e-3, eb = Math.hypot(q.b[0] - p[0], q.b[1] - p[1]) < 2e-3; if (!ea && !eb || N.some(z => Math.abs(z.u[0] * q.u[1] - z.u[1] * q.u[0]) < 1e-3)) o = Math.max(o, (q.t / 2 + q.c * Math.sign(q.n[0] * u[0] + q.n[1] * u[1])) / sn); N.push(q); }
+  return o;
+}
+function offs(a, b, not) { const l = dist(a, b) || 1, u = [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; return [offAt(xz(a), u, a[1], not), offAt(xz(b), [-u[0], -u[1]], a[1], not)]; }
+const tapeLen = (a, b, not) => { const [p, q] = offs(a, b, not); return Math.max(0, dist(a, b) - p - q); };
 const REASON = 'Aqui não consegui fazer a parede';
 /* faz já a parede no modelo: um passo de anular por parede */
 function addWall(a, b, base, extra) {
@@ -330,7 +338,7 @@ function addWall(a, b, base, extra) {
 /* «escreve a medida» logo a seguir: a última parede fica com esse comprimento (a 1.ª ponta não mexe) */
 function retype(a, b, l, base) {
   if (!(l > 0.01)) { A.toast('Escreve um comprimento maior'); A.commit(base); return null; }
-  const id = A.lastOp && A.lastOp.seg, q = id && seg(id), ends = q && deg(q.na) > 1 && deg(q.nb) > 1;
+  const id = A.lastOp && A.lastOp.seg, q = id && seg(id), l0 = l, of = offs(a, b, id); l += of[0] + of[1]; const ends = q && deg(q.na) > 1 && deg(q.nb) > 1;
   if (ends) {   // as duas pontas já estão ligadas: estica como na seleção, para não descolar as outras paredes
     const cur = A.snapJ(), atA = Math.hypot(q.a[0] - a[0], q.a[1] - a[2]) < 1e-4; let r;
     try { r = SW().setLength(A.model, id, l, {fixed: atA ? 'a' : 'b', measure: 'axis'}); } catch (e) { console.warn(e); r = {ok: false}; }
@@ -338,9 +346,9 @@ function retype(a, b, l, base) {
     const q2 = W().s[id], nb = q2 && W().n[atA ? q2.b : q2.a], b2 = nb ? p3(nb, b[1]) : add(a, mul(norm(sub(b, a)), l));
     A.lastOp = {type: 'wall', base, a, b: b2, seg: id, typed: true}; A.commit(base); A.rebuild(); done(b2); return {b: b2, seg: id};
   }
-  const b2 = add(a, mul(norm(sub(b, a)), l)); A.model = JSON.parse(base); cache = {}; const r = addWall(a, b2, base, {typed: true});
+  l = l0 + of[0]; const b2 = add(a, mul(norm(sub(b, a)), l)); A.model = JSON.parse(base); cache = {}; const r = addWall(a, b2, base, {typed: true});
   if (r) done(b2); return r ? {b: b2, seg: r.seg} : null;
-  function done(p) { A.emit('wall:edit', {seg: A.lastOp.seg, what: 'length', len: l}); A.vlabel(fm(l)); A.hint('Parede com ' + fm(l) + ' m'); lastLabel(); }
+  function done(p) { A.emit('wall:edit', {seg: A.lastOp.seg, what: 'length', len: l0}); A.vlabel(fm(l0)); A.hint('Parede com ' + fm(l0) + ' m'); lastLabel(); }
 }
 /* ---- Divisão: retângulo de canto a canto, medido por dentro (é o que cabe na sala). Encosta às paredes que já existem ---- */
 function roomDown(x, y, finger) {
@@ -489,7 +497,7 @@ function lastLabel() {
       tap: () => keypad({title: i ? 'Fundo da divisão (por dentro)' : 'Largura da divisão (por dentro)', value: v, min: 0.3, max: 60, at: p3(k, yb), onDone: z => { const l0 = A.lastOp; if (l0 !== L) return; A.popUndo(); roomValue(i ? [L.room.w, z] : [z, L.room.d], L); }})}; };
     dims.show([mk(P[3], P[2], w, 0), mk(P[1], P[2], d, 1)]); return;
   }
-  const a = xz(L.a), b = xz(L.b), k = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = dist(L.a, L.b), n = [(b[1] - a[1]) / (l || 1), -(b[0] - a[0]) / (l || 1)];
+  const a = xz(L.a), b = xz(L.b), k = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d0 = dist(L.a, L.b) || 1, l = tapeLen(L.a, L.b, L.seg), n = [(b[1] - a[1]) / d0, -(b[0] - a[0]) / d0];
   dims.show([{p: p3(k, L.a[1]), q: p3([k[0] - n[0], k[1] - n[1]], L.a[1]), text: fm(l) + ' m', tap: () => keypad({title: 'Comprimento desta parede', value: l, min: 0.05, max: 60, at: p3(k, L.a[1]), onDone: z => { if (A.lastOp !== L) return; const s = A.st, r = retype(L.a, L.b, z, A.popUndo()); if (r && s && A.st === s && s.pts.length > 1) { s.pts[s.pts.length - 1] = r.b; s.segs[s.segs.length - 1] = r.seg; s.cur = null; } }})}]);
 }
 
