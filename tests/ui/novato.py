@@ -102,6 +102,7 @@ class Bot:
         if await self.ev('__casa.tool') != t or await self.ev("document.documentElement.classList.contains('isEmpty')"): await self.btn(f'#tools [data-tool="{t}"]', 120)
         await self.wait(120); await self.still()
     async def keys(self, txt):   # teclado de medidas novo
+        await self.wait(400)   # a folha acaba de subir
         for c in txt: await self.btn(f'#wallPad [data-k="{"×" if c == "x" else c}"]', 40)
         await self.btn('#kpNext', 260)
     async def vcb(self, txt, box=True):   # caixa de medidas de baixo
@@ -247,7 +248,7 @@ async def s_mira_fita(B):
     await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-2,0,0],[2,0,0]],false,{}); A.commit(b); A.rebuild();}"""); await aim(B, 'tape', (.5, 0, 0), (.5, 0, -1)); await B.vcb('2'); G = await B.ev('__casa.model.g'); assert len(G) == 1 and near(G[0]['p'][2], -2), G
 async def s_mira_mover(B):
     if B.kind != 'pen': return 'só caneta'
-    await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1]],true,{}); A.commit(b); A.rebuild(); __casa.setView('plan')}"""); await B.wait(500); await aim(B, 'move', g((0, 0)), g((-1.6, 0))); await B.vcb('2'); v = await B.ev('__casa.model.v'); assert near(min(p[0] for p in v), -3), v
+    await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1]],true,{}); A.commit(b); A.rebuild(); __casa.setView('plan')}"""); await B.wait(500); await aim(B, 'move', g((0, 0)), g((-1.2, 0))); await B.vcb('2'); v = await B.ev('__casa.model.v'); assert near(min(p[0] for p in v), -3), v
 async def s_mira_eixo(B):
     if B.kind != 'pen': return 'só caneta'
     await B.tool('line'); await B.tap(g((0, 0))); await B.btn('#locks [data-lock="0"]'); x, y = await B.P(g((-1.5, 0.2))); await B.dwell(x, y); await B.btn('#vcbIn', 200)
