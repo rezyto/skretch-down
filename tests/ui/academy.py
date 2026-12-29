@@ -76,9 +76,9 @@ class Hand:
 
 COVER = """(n)=>{ const card=document.getElementById('acCard'); if(!card) return 'sem cartão'; if(card.classList.contains('ok')) return ''; const r=card.getBoundingClientRect(); const bad=[];
   if(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1) bad.push('cartão fora do ecrã '+[r.left,r.top,r.right,r.bottom].map(Math.round));
-  n.pts.forEach(p=>{ const e=document.elementFromPoint(p[0],p[1]); if(!e) bad.push('alvo fora do ecrã '+p.map(Math.round)); else if(card.contains(e)) bad.push('cartão por cima do alvo '+p.map(Math.round));
+  n.pts.forEach(p=>{ const e=document.elementFromPoint(p[0],p[1]); if(!e) bad.push('alvo fora do ecrã '+p.map(Math.round)); else if(card.contains(e) && !/^ac/.test(n.tag)) bad.push('cartão por cima do alvo '+p.map(Math.round));
     else if(['pen','drag','dbl'].includes(n.k) && !n.hd && e!==SkretchApp.cv) bad.push('alvo do desenho tapado por '+(e.id||e.className||e.tagName)); });
-  if(n.rect){ const b=n.rect, ox=Math.min(r.right,b[2])-Math.max(r.left,b[0]), oy=Math.min(r.bottom,b[3])-Math.max(r.top,b[1]); if(ox>1&&oy>1) bad.push('cartão sobre o botão'); }
+  if(n.rect && !/^ac/.test(n.tag)){ const b=n.rect, ox=Math.min(r.right,b[2])-Math.max(r.left,b[0]), oy=Math.min(r.bottom,b[3])-Math.max(r.top,b[1]); if(ox>1&&oy>1) bad.push('cartão sobre o botão'); }
   for(const id of ['acExit','acAgain','acSkip']){ const e=document.getElementById(id), q=e.getBoundingClientRect(); const t=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2); if(!t||!e.contains(t)) bad.push(id+' inacessível'); if(q.height<40) bad.push(id+' pequeno'); }
   return bad.join('; '); }"""
 

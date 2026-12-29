@@ -236,6 +236,7 @@
   const hit = (a, b, p) => Math.max(0, Math.min(a[2], b[2] + p) - Math.max(a[0], b[0] - p)) * Math.max(0, Math.min(a[3], b[3] + p) - Math.max(a[1], b[1] - p));
   function placeCard(cur) {
     const el = $('acCard'), W = innerWidth, H = innerHeight, w = wide(), hard = [], soft = [];
+    if (cur && el.contains(cur.el || null)) cur = null;   // o alvo é um botão do próprio cartão
     if (cur) { if (cur.rect) hard.push([cur.rect, 10]); else cur.pts.forEach(p => hard.push([[p[0] - 26, p[1] - 26, p[0] + 26, p[1] + 26], 8]));
       if (cur.k === 'drag') { const [a, b] = [cur.pts[0], cur.pts[cur.pts.length - 1]]; for (let k = 1; k < 5; k++) { const q = [a[0] + (b[0] - a[0]) * k / 5, a[1] + (b[1] - a[1]) * k / 5]; soft.push([[q[0] - 20, q[1] - 20, q[0] + 20, q[1] + 20], 60]); } } }
     if (!overlayUp()) worldPts(S.step).forEach(p => { const q = px(p); if (q) soft.push([[q[0] - 22, q[1] - 22, q[0] + 22, q[1] + 22], 260]); });
