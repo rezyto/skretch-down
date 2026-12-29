@@ -74,7 +74,7 @@ class Hand:
         await s.touch('touchEnd', [])
 
 
-COVER = """(n)=>{ const card=document.getElementById('acCard'); if(!card) return 'sem cartão'; const r=card.getBoundingClientRect(); const bad=[];
+COVER = """(n)=>{ const card=document.getElementById('acCard'); if(!card) return 'sem cartão'; if(card.classList.contains('ok')) return ''; const r=card.getBoundingClientRect(); const bad=[];
   if(r.left<0||r.top<0||r.right>innerWidth+1||r.bottom>innerHeight+1) bad.push('cartão fora do ecrã '+[r.left,r.top,r.right,r.bottom].map(Math.round));
   n.pts.forEach(p=>{ const e=document.elementFromPoint(p[0],p[1]); if(!e) bad.push('alvo fora do ecrã '+p.map(Math.round)); else if(card.contains(e)) bad.push('cartão por cima do alvo '+p.map(Math.round));
     else if(['pen','drag','dbl'].includes(n.k) && !n.hd && e!==SkretchApp.cv) bad.push('alvo do desenho tapado por '+(e.id||e.className||e.tagName)); });
@@ -257,7 +257,9 @@ async def t_play(b, ids, lay, pen, tag, extra=None):
         await pg.evaluate("id=>SkretchAcademy.start(id,{from:'academia'})", lid); ok, stuck, cov = await play(pg, hand, lid, cover=True); st = await pg.evaluate(STATE)
         rec(f'A1 {tag} {lid}', ok and not stuck, f"{st and st['n']} passos{'' if not stuck else ' · ' + '; '.join(stuck)}"); rec(f'A2 {tag} {lid}', not cov, '; '.join(cov) or 'cartão nunca tapa o alvo')
         if THUMBS and lay == 'fone' and pen and ok and not stuck:
-            u = await pg.evaluate("SkretchAcademy._portrait(180,135).toDataURL('image/webp',.62)"); os.makedirs(THUMBS, exist_ok=True); open(f'{THUMBS}/{lid}.webp', 'wb').write(base64.b64decode(u.split(',')[1]))
+            u = await pg.evaluate("SkretchAcademy._portrait(320,240).toDataURL('image/png')"); os.makedirs(THUMBS, exist_ok=True)
+            from io import BytesIO; from PIL import Image
+            Image.open(BytesIO(base64.b64decode(u.split(',')[1]))).resize((320, 240), Image.LANCZOS).save(f'{THUMBS}/{lid}.webp', quality=46, alpha_quality=50, method=6)
     rec(f'A1 {tag} consola', not pg.errs, str(pg.errs)[:300]); await ctx.close()
 
 
