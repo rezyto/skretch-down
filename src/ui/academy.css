@@ -31,14 +31,14 @@ html.acad-on #snack{z-index:2050}
 #acSay b{font-weight:700}
 #acSay kbd,#acHelp kbd{font:600 .94em var(--e-mono);background:var(--e-acc-soft);color:var(--e-acc-2);border-radius:7px;padding:1px 7px;white-space:nowrap}
 #acFig:empty{display:none}
-#acFig{margin:8px 8px 0 -4px}
-#acFig svg{display:block;width:100%;max-width:300px;margin:0 auto;fill:none;stroke-linecap:butt}
+#acFig svg{display:block;width:100%;margin:0;fill:none;stroke-linecap:butt}
 #acFig .w{stroke:var(--e-ink);stroke-width:7;stroke-linejoin:miter}
 #acFig .o{stroke:var(--e-card);stroke-width:9}
 #acFig .d,#acFig .k{stroke:var(--e-ink-3);stroke-width:1.3}
-#acFig .k{stroke:var(--e-acc)}
-#acFig text{font:600 15px var(--e-mono);fill:var(--e-acc-2);text-anchor:middle}
-#acCard.compact #acFig svg{max-width:190px}
+#acFig .k{stroke:var(--e-acc);stroke-width:2}
+#acFig text{font:600 26px var(--e-mono);fill:var(--e-acc-2);text-anchor:middle}
+.hasFig .acMid{display:grid;grid-template-columns:1fr 176px;gap:10px;align-items:center}
+#acCard.hasFig{width:min(388px,calc(100vw - 24px))}
 #acSubmit{color:var(--e-on-acc)!important;background:var(--e-acc)!important;padding:0 16px!important}
 #acMsg{margin:6px 8px 0 0;font:500 14px/1.4 var(--e-ui);color:var(--e-ink-2);padding-left:13px;border-left:3px solid var(--e-line-2)}
 #acMsg:empty{display:none}

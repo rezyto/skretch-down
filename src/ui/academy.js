@@ -146,7 +146,7 @@
     return {x0, x1: Math.max(x0 + 120, x1), y0, y1: Math.max(y0 + 120, y1)};
   }
   const wide = () => root.dataset.lay === 'tab' || innerWidth > innerHeight;
-  const DIRS = {iso: [0.62, 0.95, 1.2], plan: [0, 1, 0.0008], front: [0, 0.0008, 1], frente: [0.25, 0.5, 1.25], baixo: [0.55, 0.5, 1.2], dentro: [0.5, 1.5, 0.9], lado: [1.25, 0.7, 0.8]};
+  const DIRS = {iso: [0.62, 0.95, 1.2], plan: [0, 1, 0.0008], front: [0, 0.0008, 1], frente: [0.25, 0.5, 1.25], baixo: [0.55, 0.5, 1.2], dentro: [0.5, 1.5, 0.9], lado: [1.25, 0.7, 0.8], alto: [0.16, 2.4, 0.5]};
   const cam = new THREE.PerspectiveCamera(); let camAnim = 0;
   function solve(P0, dir, r0, c0) {
     const r = r0 || freeRect(), cr = c0 || A.cv.getBoundingClientRect(), v = new THREE.Vector3(), T = new THREE.Vector3(), n = new THREE.Vector3(...norm(dir));
@@ -211,7 +211,7 @@
       '<svg class="pen" viewBox="0 0 64 64"><path class="pb" d="M4 60 9 44 46 7a7 7 0 0 1 10 0l1 1a7 7 0 0 1 0 10L20 55z"/><path class="pt" d="M4 60 9 44l11 11z"/><path class="pl" d="m41 12 11 11"/></svg>' +
       '<svg class="fin" viewBox="0 0 64 64"><path d="M22 34V12a5 5 0 0 1 10 0v15l3 .4a4.6 4.6 0 0 1 7.6 1.6 4.6 4.6 0 0 1 7 2.4 4.4 4.4 0 0 1 6.4 4V44c0 9-6 16-15 16h-3c-6 0-10-3-13-8L16 41c-2-4 3-7 6-4z"/></svg><i class="dot2"></i><i class="dot2 b"></i></div>' +
       '<section id="acCard" aria-live="polite"><div class="acTop"><span class="acN" id="acN"></span><span class="acBars" id="acBars"></span><button type="button" id="acExit" aria-label="Sair da lição" title="Sair">' + ico('close') + '</button></div>' +
-      '<p id="acSay"></p><div id="acFig"></div><p id="acMsg"></p>' +
+      '<div class="acMid"><p id="acSay"></p><div id="acFig"></div></div><p id="acMsg"></p>' +
       '<div class="acFoot"><button type="button" id="acShow" class="soft">' + ico('play') + '<span>Mostra-me</span></button><button type="button" id="acAgain" title="Repetir este passo">' + ico('reset') + '<span>Repetir</span></button><button type="button" id="acFrame" title="Voltar a enquadrar">' + ico('fit') + '<span>Enquadrar</span></button><button type="button" id="acSkip">Saltar</button><button type="button" id="acSubmit" hidden></button></div></section>';
     $('acExit').onclick = () => exit(); $('acSkip').onclick = () => { if (S && S.ok) return next(); stopShow(); S.skipped++; next(); };
     $('acAgain').onclick = () => { stopShow(); again(); }; $('acShow').onclick = () => (S && S.show ? (stopShow(), again()) : showMe()); $('acFrame').onclick = () => frameStep(300);
@@ -226,7 +226,7 @@
     const n = S.lesson.steps.length, i = S.i;
     $('acN').textContent = (i + 1) + ' de ' + n;
     $('acBars').innerHTML = S.lesson.steps.map((_, k) => '<i class="' + (k < i ? 'd' : k === i ? 'c' : '') + '"></i>').join('');
-    say(rich(val(S.step.say))); msg(''); $('acFig').innerHTML = S.step.fig || ''; $('acSubmit').hidden = !S.step.submit; if (S.step.submit) $('acSubmit').textContent = S.step.submit;
+    say(rich(val(S.step.say))); msg(''); $('acFig').innerHTML = S.step.fig || ''; $('acCard').classList.toggle('hasFig', !!S.step.fig); $('acSubmit').hidden = !S.step.submit; if (S.step.submit) $('acSubmit').textContent = S.step.submit;
     $('acCard').classList.remove('ok'); $('acSkip').textContent = 'Saltar'; $('acShow').querySelector('span').textContent = 'Mostra-me'; $('acShow').classList.remove('strong');
     $('acShow').hidden = !S.step.do; S.place = 0;
   }
@@ -255,7 +255,7 @@
       }
       return best;
     };
-    let b = tryAt(false); if (!b || b.h > 0 || b.c > 45000) { const b2 = tryAt(true); if (b2 && (!b || b2.c < b.c * 0.8 || b.h > 0)) b = b2; else tryAt(false); }
+    let b = S.step.fig ? tryAt(true) : tryAt(false); if (S.step.fig) ; else if (!b || b.h > 0 || b.c > 45000) { const b2 = tryAt(true); if (b2 && (!b || b2.c < b.c * 0.8 || b.h > 0)) b = b2; else tryAt(false); }
     if (!b) return;
     S.pos = [b.x, b.y]; S.place = 1; el.style.transform = 'translate(' + b.x + 'px,' + b.y + 'px)'; if (!el.classList.contains('compact')) S.cardSize = [el.offsetWidth, el.offsetHeight];
     root.style.setProperty('--ac-y', b.y + 'px');
@@ -374,7 +374,7 @@
     S.i = i; const st = S.step = l.steps[i]; root.classList.toggle('acad-rail', !!st.rail);
     if (st.setup) { const m = A.model; st.setup(ctx, D.help(K, window)); A.save(); A.rebuild(); if (m !== A.model) A.save(); }
     if (st.start !== undefined && st.start && A.tool !== st.start) A.setTool(st.start);
-    if (!(S.i && l.steps[i - 1].stay) && F().clearSel && ctx.selected().length) F().clearSel(); // o menu do último objeto não fica por cima do passo novo
+    if (!(S.i && l.steps[i - 1].stay) && F().clearSel) { if (ctx.selected().length) F().clearSel(); if (!ctx.sel().length && A.sel.f.size + A.sel.e.size) A.clearSel(); } // o menu do último objeto não fica por cima do passo novo
     if (st.view || !S.view) S.view = st.view || l.view || null;
     const json = A.snapJ(); S.baseJ = json; S.snap = Object.assign(A.session.get(), {model: null}); S.snap.undoStack = S.snap.undoStack.slice(); S.snap.redoStack = [];
     write(RK, json.length < 6e5 ? {v: D.VERSION, id: l.id, step: i, json} : null);
