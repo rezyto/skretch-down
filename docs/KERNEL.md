@@ -6,8 +6,9 @@
 <script src="kernel/components.js"></script>  <!-- matrizes, componentes e grupos -->
 <script src="kernel/walls.js"></script>       <!-- ferramenta Parede -->
 <script src="kernel/openings.js"></script>    <!-- aberturas (portas/janelas) -->
+<script src="kernel/smartwalls.js"></script>  <!-- paredes inteligentes (K.sw) -->
 ```
-Todos estendem `window.Kernel`. Em node, `require('src/kernel/openings.js')` carrega tudo e devolve o mesmo objeto `K`.
+Todos estendem `window.Kernel`. Em node, `require('src/kernel/smartwalls.js')` carrega tudo e devolve o mesmo objeto `K`.
 Testes: `node tests/kernel/run.js` (inclui os antigos `tests/ktest*.js`).
 
 ## Convenções
@@ -71,3 +72,19 @@ geometria pegajosa. Os topos e as bases que ficam partidos são unidos numa só 
 - Paredes de alturas diferentes em T juntam-se bem; paredes que se cruzam com topos a alturas diferentes não foram testadas a fundo.
 - O chão interior partilha arestas com a base das paredes (3 faces por aresta). É esperado; os testes de "fechado" excluem o chão.
 - Paredes só em planos horizontais (linha no chão ou a um y constante).
+
+## Paredes inteligentes (`K.sw`)
+API e regras: `docs/PLANO-v0.5-paredes.md`. Por dentro (`src/kernel/smartwalls.js`):
+1. **Cantos** (`layout`): cada troço é um polígono no chão. Em cada nó as paredes ordenam-se por ângulo; lados vizinhos cruzam-se em meia-esquadria
+   (chanfro abaixo de ~29°; degrau quando estão quase em linha com espessuras diferentes). Uma parede mais baixa não corta uma mais alta.
+2. **Arranjo plano** (`arrange`): os polígonos e os vãos partem-se uns aos outros; cada célula sabe quem a cobre pelo número de voltas (sem testes de ponto).
+3. **Sólido** (`solid`): intervalos cheios por célula → faces por troço e lado. No fim confirma-se que cada aresta tem as faces equilibradas; se não, `ok:false`.
+4. **`commit`**: só entram os conjuntos ligados que mudaram; tudo o resto fica. Monta-se à parte e só no fim entra no modelo.
+5. **`adopt`**: pares de lados paralelos nos topos → troços; o sólido gerado tem de cobrir exatamente as faces antigas, com as mesmas cores, ou a peça fica como estava.
+   Nada chama `adopt` sozinho: é a interface que decide quando. Um projeto que passou por uma versão ≤ 0.4.2 perde as etiquetas; `migrate` guarda o grafo em `m.w.old` e `adopt` religa-o.
+
+`openingForInst`/`closeOpening`/`reopenForInst` usam o grafo quando a face é de uma parede inteligente; se estiver alterada à mão, recortam nas faces como dantes.
+`recomputePlane`, `pushPull` e `migrate` levam `f.w`, `f.ws` e `f.fr`.
+
+Limites: bases só horizontais; um vão não atravessa a junta com outra parede; um troço mais curto do que a espessura da parede onde encosta pode ficar sem faces próprias;
+pontos a menos de 0,02 mm são colados, por isso em grafos muito confusos uma face pode desviar-se até isso do plano; `K.walls` por cima de paredes inteligentes conta como alteração à mão.
