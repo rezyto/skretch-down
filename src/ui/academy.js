@@ -535,13 +535,15 @@
 
   /* ================================================================ pesquisa: «como fazer uma janela» */
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const STOP = new Set('como fazer faz faco se um uma uns umas o a os as de do da dos das no na nos nas em para por com e que posso quero criar por ponho meter aprender licao tutorial'.split(' '));
+  const STOP = new Set('como fazer faz faco se um uma uns umas o a os as de do da dos das no na nos nas em para por com e que posso quero criar por ponho meter aprender licao tutorial porque quando onde qual nao consigo faco preciso vejo ver'.split(' '));
   function search(q) {
-    q = nrm(q).replace(/[?¿!.,«»"]/g, ' '); const raw = q.split(/\s+/).filter(Boolean), W = raw.filter(w => !STOP.has(w)), how = /^(como|aprender|tutorial|licao|ajuda)/.test(q);
+    q = nrm(q).replace(/[?¿!.,«»"]/g, ' '); const raw = q.split(/\s+/).filter(Boolean), W = raw.filter(w => !STOP.has(w)), how = /^(como|porque|aprender|tutorial|licao|ajuda)/.test(q);
     if (!W.length) return how ? D.LESSONS.slice(0, 4).map(hitOf) : [];
     return D.LESSONS.map(l => { const t = nrm(l.title).split(/[^a-z0-9]+/), k = nrm(l.keys + ' ' + l.sum).split(/[^a-z0-9]+/); let s = 0;
-      for (const w of W) { const st = w.length > 4 ? w.replace(/(oes|aes|s)$/, '') : w; if (t.some(x => x.startsWith(st))) s += 3; else if (k.some(x => x.startsWith(st))) s += 2; else if (w.length > 5 && k.concat(t).some(x => x.length > 4 && x.startsWith(st.slice(0, 5)))) s += 1; else return null; }
-      return {l, s: s + (how ? 1 : 0)}; }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, how ? 5 : 3).map(x => hitOf(x.l));
+      // «mudo», «mudar», «muda»: chega o princípio da palavra
+      let n = 0; const like = (x, w) => { let c = 0; while (c < x.length && c < w.length && x[c] === w[c]) c++; return c >= Math.max(3, w.length - 2) && c >= x.length - 4; };
+      for (const w of W) { const st = w.length > 4 ? w.replace(/(oes|aes|s)$/, '') : w; if (t.some(x => x.startsWith(st))) s += 3; else if (k.some(x => x.startsWith(st))) s += 2; else if (w.length > 3 && t.concat(k).some(x => like(x, w))) s += 1.5; else continue; n++; }
+      return n && n * 2 >= W.length + (how ? 0 : W.length > 1 ? 1 : 0) ? {l, s: s - (W.length - n)} : null; }).filter(Boolean).sort((a, b) => b.s - a.s).slice(0, how ? 5 : 3).map(x => hitOf(x.l));
   }
   const hitOf = l => ({t: l.title, s: 'Lição · nível ' + l.level + ' · ' + mins(l), img: thumb(l.id), ic: 'learn', run: () => start(l.id, {from: 'app'})});
 

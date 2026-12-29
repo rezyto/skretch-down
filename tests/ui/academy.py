@@ -155,7 +155,7 @@ async def play(pg, hand, lid, cover=None, on_step=None, limit=14):
 DUMP = """async()=>{ const db=await new Promise((r,j)=>{const q=indexedDB.open('skretch'); q.onsuccess=()=>r(q.result); q.onerror=()=>j(q.error);}); const out={};
   for(const n of [...db.objectStoreNames]) out[n]=await new Promise(r=>{const q=db.transaction(n).objectStore(n).getAll(); q.onsuccess=()=>r(q.result.map(o=>{const c=Object.assign({},o); for(const k in c) if(c[k] instanceof Blob) c[k]='blob:'+c[k].size; return c;}));}); db.close();
   const ls={}; for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i); if(/model|mirror|settings|casa3d/.test(k)) ls[k]=localStorage.getItem(k);}
-  return JSON.stringify({db:out,ls}); }"""
+  const L={}; Object.keys(ls).sort().forEach(k=>L[k]=ls[k]); return JSON.stringify({db:out,ls:L}); }"""
 LIVE = """()=>{ const s=SkretchApp.session.get(); return JSON.stringify({m:JSON.stringify(s.model),u:s.undoStack,r:s.redoStack,op:s.lastOp,tool:s.tool,plan:s.planMode,f:[...s.f].sort(),e:s.e,cam:s.cam.map(p=>p.map(x=>+x.toFixed(6))),w:SkretchWalls.selected,i:SkretchFeatures.selected(),cur:(SkretchProjects.current()||{}).id,name:document.getElementById('projName').textContent}); }"""
 USER = """async()=>{ const A=SkretchApp,K=A.K; const step=f=>{const b=A.snapJ(); f(A.model); A.lastOp=null; A.commit(b); A.rebuild();};
   step(m=>K.sw.addPath(m,[[0,0],[5,0],[5,-4],[0,-4]],{t:.25,h:2.5,al:'center',y:0},true)); step(m=>K.sw.add(m,[2.5,0],[2.5,-4],{t:.11,h:2.5,al:'center',y:0})); step(m=>{m.g=[{p:[1,0,1],d:[1,0,0]}];}); A.undo();
@@ -182,6 +182,7 @@ async def t_isolation(b):
     async def same(k, what):
         await pg.wait_for_timeout(900); d, l = await pg.evaluate(DUMP), await pg.evaluate(LIVE); dbs = await pg.evaluate("indexedDB.databases().then(L=>L.map(d=>d.name))")
         diff = [q for q in x if json.loads(l)[q] != x[q]]
+        if d != d0: a, z = json.loads(d0), json.loads(d); print('   mudou:', [(t, str(a['db'][t])[:300], str(z['db'][t])[:300]) for t in z['db'] if a['db'].get(t) != z['db'][t]], [q for q in z['ls'] if z['ls'][q] != a['ls'].get(q)])
         rec(k, d == d0 and not diff and 'skretch-academia' not in dbs, f'{what}: base e espelho iguais={d == d0}, estado do editor {"igual" if not diff else diff}, bases {dbs}')
     await pg.evaluate("SkretchAcademy.open()"); await pg.evaluate("SkretchAcademy.start('corrigir',{from:'academia'})"); await steps(pg, hand, 2)
     inside = await pg.evaluate("({n:document.getElementById('projName').textContent,t:SkretchSettings.wallThickness,cur:SkretchProjects.current().name})")

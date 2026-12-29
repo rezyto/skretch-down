@@ -394,7 +394,7 @@ function renderFind() {
     sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os teus projetos', 'Definições'].includes(a.t)));
   } else {
     // «como fazer uma janela»: as lições vêm primeiro quando é uma pergunta, senão no fim
-    const les = window.SkretchAcademy ? window.SkretchAcademy.search($('findIn').value) : [], ask = /^(como|aprender|tutorial|licao|ajuda)\b/.test(q);
+    const les = window.SkretchAcademy ? window.SkretchAcademy.search($('findIn').value) : [], ask = /^(como|porque|aprender|tutorial|licao|ajuda)\b/.test(q);
     if (ask) sec('Aprender', les);
     sec('Objetos', ask ? [] : objectHits(q));
     const tools = Object.keys(NAMES).filter(t => t !== 'place').map(t => ({t: NAMES[t], s: TOOL_SUB[t] + ' · ferramenta', ic: TOOL_ICO[t], run: () => A.setTool(t), sc: score(q, NAMES[t], SYN[t])}));
