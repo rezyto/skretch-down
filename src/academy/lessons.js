@@ -153,7 +153,7 @@
       {say: 'Abre *Mobília* e escolhe um *sofá de 3 lugares*.', do: lib('sofas', 'sofa-3'), check: c => c.tool === 'place' && c.A.EXT.lib.cur.cat === 'sofas', good: 'Segue a caneta até escolheres o sítio.'},
       {start: 'place', say: 'Toca na *parede do fundo*: encosta sozinho.', do: [{pen: [2.5, 0.6, -3.925]}], check: c => { const i = c.insts('sofas')[0]; return i ? c.pos(i)[2] < -3 || 'Ficou a meio da sala. Anula e toca na parede.' : false; }, good: 'Costas na parede, virado para a sala.'},
       {say: 'Agora uma *mesa de centro*, à frente do sofá.', do: lib('mesas', 'mesa-centro').concat([{pen: [2.5, 0, -2]}]), check: c => c.insts('mesa-centro').length > 0, good: 'Assenta no chão.'},
-      {say: 'Uma *planta* para o canto.', do: lib('decoracao', 'planta').concat([{pen: [4.5, 0, -3.4]}]), check: c => c.insts('planta').length > 0, good: 'Não entra na parede.'},
+      {say: 'Uma *planta* para o canto do fundo, à esquerda.', do: lib('decoracao', 'planta').concat([{pen: [0.55, 0, -3.3]}]), check: c => { const i = c.insts('planta')[0]; if (!i) return false; const p = c.pos(i); return (p[0] > 0 && p[0] < 1.6 && p[2] < -2.2 && p[2] > -4) || 'Ficou noutro sítio. Anula e toca no chão, junto ao canto.'; }, good: 'Junto ao canto, sem entrar nas paredes.'},
       {say: 'Com *Rodar*, dá um toque na mesa.', do: [{tool: 'rotate'}, {pen: c => { const p = c.pos(c.insts('mesa-centro')[0]); return [p[0], 0.38, p[2]]; }}], check: c => c.edited() && c.insts('mesa-centro').some(i => Math.abs(i.T[0]) < 0.1), good: '90° por toque.'}
     ]});
 

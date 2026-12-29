@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Academia: joga TODAS as lições de ponta a ponta com entrada verdadeira (CDP: caneta, dedo, toque) nos alvos dos passos.
 
-Uso: python3 tests/ui/academy.py [index.html] [--only id,id] [--thumbs pasta] [--shots pasta] [--quick]
+Uso: python3 tests/ui/academy.py [index.html] [--only id,id] [--thumbs pasta] [--shots pasta] [--quick] [--part iso,play,dedo,ecras,mostra]
 
   A1  cada lição acaba, passo a passo, só com os gestos que o fantasma mostra
   A2  o cartão nunca tapa o alvo (elementFromPoint em cada gesto) e Saltar/Repetir/Sair estão sempre à mão
@@ -20,7 +20,7 @@ def opt(n, d=None):
     if n in argv: i = argv.index(n); v = argv[i + 1]; del argv[i:i + 2]; return v
     return d
 ONLY = [x for x in (opt('--only') or '').split(',') if x]; THUMBS = opt('--thumbs'); SHOTS = opt('--shots'); LAYS = (opt('--lay') or 'fone').split(',')
-QUICK = '--quick' in argv; argv = [a for a in argv if a != '--quick']
+PART = [x for x in (opt('--part') or 'iso,play,dedo,ecras,mostra').split(',')]; QUICK = '--quick' in argv; argv = [a for a in argv if a != '--quick']
 APP = os.path.abspath(argv[0] if argv else os.path.join(HERE, '..', '..', 'src', 'index.html'))
 CHROME = '/usr/bin/google-chrome'
 RES = []
@@ -260,7 +260,7 @@ async def t_play(b, ids, lay, pen, tag, extra=None):
         if THUMBS and lay == 'fone' and pen and ok and not stuck:
             u = await pg.evaluate("SkretchAcademy._portrait(320,240).toDataURL('image/png')"); os.makedirs(THUMBS, exist_ok=True)
             from io import BytesIO; from PIL import Image
-            Image.open(BytesIO(base64.b64decode(u.split(',')[1]))).resize((320, 240), Image.LANCZOS).save(f'{THUMBS}/{lid}.webp', quality=46, alpha_quality=50, method=6)
+            Image.open(BytesIO(base64.b64decode(u.split(',')[1]))).resize((280, 210), Image.LANCZOS).save(f'{THUMBS}/{lid}.webp', quality=41, alpha_quality=20, method=6)
     rec(f'A1 {tag} consola', not pg.errs, str(pg.errs)[:300]); await ctx.close()
 
 
@@ -269,18 +269,20 @@ async def main():
         b = await p.chromium.launch(executable_path=CHROME, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
         ctx, pg, _ = await fresh(b); L = await pg.evaluate("SkretchAcademy.lessons.map(l=>[l.id,l.level])"); await ctx.close()
         ids = [i for i, _ in L if not ONLY or i in ONLY]; l1 = [i for i, v in L if v == 1 and i in ids]
-        if not THUMBS and not ONLY: await t_isolation(b); await t_screen(b)
+        if not THUMBS and not ONLY and 'iso' in PART: await t_isolation(b); await t_screen(b)
         k = max(1, (len(ids) + 2) // 3); parts = [ids[i:i + k] for i in range(0, len(ids), k)]
-        await asyncio.gather(*[t_play(b, x, 'fone', True, 'caneta') for x in parts[:2]])
-        await asyncio.gather(*[t_play(b, x, 'fone', True, 'caneta') for x in parts[2:]])
+        if 'play' in PART:
+            await asyncio.gather(*[t_play(b, x, 'fone', True, 'caneta') for x in parts[:2]])
+            await asyncio.gather(*[t_play(b, x, 'fone', True, 'caneta') for x in parts[2:]])
         if not THUMBS:
-            if l1: await t_play(b, l1, 'fone', False, 'dedo')
-            if not QUICK:
+            if l1 and 'dedo' in PART: await t_play(b, l1, 'fone', False, 'dedo')
+            if not QUICK and 'ecras' in PART:
                 few = [i for i in ('medida', 'corrigir', 'cozinha', 'puxar', 'planta') if i in ids]
                 if few:
                     await t_play(b, few, 'estreito', True, '384'); await t_play(b, few, 'deitado', True, 'deitado'); await t_play(b, few, 'tablet', True, 'tablet')
                     await t_play(b, few, 'fone', True, 'minimal', {'skretch.settings': json.dumps({'ui': 'minimal', 'theme': 'dark'})})
-            for x in parts: await t_buttons(b, x)
+            if 'mostra' in PART:
+                for x in parts: await t_buttons(b, x)
         await b.close()
     n = sum(1 for r in RES if not r[1]); print(f'\n{len(RES) - n} passaram, {n} falharam')
     sys.exit(1 if n else 0)
