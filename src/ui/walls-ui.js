@@ -450,7 +450,7 @@ strip.addEventListener('click', e => {
 });
 document.addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target) && !strip.contains(e.target)) closePop(); }, true);
 A.on('wall:add', () => { if (A.tool === 'wall') setTimeout(() => root.classList.add('quiet'), 1800); });
-A.on('tool', () => { root.classList.remove('quiet'); if (A.tool !== 'wall') { hideGhost(); back3D(); } if (A.tool !== 'move') copyOn = false; if (A.tool !== 'select' && A.tool !== 'move') clearW(); dims.hide(); drawStrip(); sync(); });
+A.on('tool', () => { root.classList.remove('quiet'); if (['wall', 'line', 'rect', 'tape', 'push', 'offset', 'erase', 'paint', 'floor', 'skirt'].includes(A.tool) && F().selected && F().selected().length) F().clearSel(); if (A.tool !== 'wall') { hideGhost(); back3D(); } if (A.tool !== 'move') copyOn = false; if (A.tool !== 'select' && A.tool !== 'move') clearW(); dims.hide(); drawStrip(); sync(); });
 let lastPlan = null, xr = false; EXT.onFrame.push(() => { const x = A.tool === 'wall' && !A.planMode && segs().length > 0; if (x !== xr) A.setXray(xr = x); if (A.planMode !== lastPlan) { lastPlan = A.planMode; if (!lastPlan) autoPlan = false; if (A.tool === 'wall') { const b = strip.querySelector('[data-ts=top]'); if (b) { b.classList.toggle('on', lastPlan); b.setAttribute('aria-pressed', lastPlan); } } } });
 
 /* ================================================================ teclado de medidas por cima da doca */

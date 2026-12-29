@@ -104,3 +104,5 @@ html.rb-on .wcard,html.sheetOn .wcard,html.touring .wcard,html.wpadOn .wcard{dis
 .wrn [type=submit]{background:var(--e-acc);color:var(--e-on-acc);height:46px}
 @media (prefers-reduced-motion:reduce){.wcard,.wpad,#toolStrip,.ts-pop{animation:none!important}}
 html.wpadOn #snack{display:none}
+/* a mover um objeto, o menu dele sai da frente */
+:root[data-lay=dock][data-tool=move] #instBar{visibility:hidden;pointer-events:none}

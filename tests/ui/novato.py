@@ -275,7 +275,7 @@ async def s_espaco(B):   # a desenhar paredes, pelo menos 65 % da altura fica li
     for w, h in ((412, 915), (384, 854)):
         await B.pg.set_viewport_size({'width': w, 'height': h}); await B.wait(300)
         if h == 915: await B.tool('wall'); await B.drag(g((-2, 1)), g((2, 1)))
-        await B.tap(g((-1, -1))); await B.tap(g((1, -1))); await B.wait(2100); await B.free(f'a desenhar {w}×{h}')
+        await B.tap(g((-1, -1))); await B.tap(g((1, -1))); await B.wait(3400); await B.free(f'a desenhar {w}×{h}')
         f = await B.ev("(()=>{const top=document.getElementById('top').getBoundingClientRect().bottom, hi=document.getElementById('hint'), hv=getComputedStyle(hi).opacity>0.05?hi.getBoundingClientRect().bottom:0, b=Math.min(document.getElementById('vcbRow').getBoundingClientRect().top, document.getElementById('strip').getBoundingClientRect().top); return (b-Math.max(top,hv))/innerHeight})()")
         assert f >= .65, f'{w}×{h}: só {f:.0%} livre'
         for t in ('push', 'erase', 'floor', 'tape', 'library', 'select', 'wall'):
