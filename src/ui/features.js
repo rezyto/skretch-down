@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;',
 
 /* ================= definições ================= */
 const SKEY = 'skretch.settings';
-const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, fingerDrawsWithPen: false, panSpeed: 1, zoomSpeed: 1, invertOrbit: false, invertWheel: false, tapSlop: 8, palmReject: true, dblTapFit: true, zoomToPoint: true, theme: 'auto', units: 'm',
+const DEF_SET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', wallTop: true, skirtHeight: 0.08, skirtThickness: 0.015, loupe: true, haptics: false, orbit: 1, snapAxes: true, snapPoints: true, fingerDrawsWithPen: false, panSpeed: 1, zoomSpeed: 1, invertOrbit: false, invertWheel: false, tapSlop: 8, palmReject: true, dblTapFit: true, zoomToPoint: true, theme: 'auto', units: 'm',
   ui: 'normal', density: 'normal', toolLabels: true};
 let S = Object.assign({}, DEF_SET);
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
@@ -61,6 +61,7 @@ const SET_FIELDS = [
   {sec: 'Paredes'},
   {k: 'wallHeight', label: 'Altura das paredes', type: 'number', unit: 'm', step: 0.05, min: 0.5, max: 10, ic: 'wall', tint: 'ink'},
   {k: 'wallThickness', label: 'Espessura das paredes', type: 'number', unit: 'm', step: 0.01, min: 0.05, max: 1, ic: 'offset', tint: 'ink'},
+  {k: 'wallTop', label: 'Desenhar paredes de cima', note: 'A vista passa a planta enquanto desenhas e volta a 3D no fim', type: 'bool', ic: 'plan', tint: 'acc'},
   {k: 'wallAlign', label: 'Parede em relação à linha', type: 'segmented', choices: [['left', 'À esquerda'], ['center', 'Ao centro'], ['right', 'À direita']]},
   {k: 'skirtHeight', label: 'Altura do rodapé', type: 'number', unit: 'm', step: 0.01, min: 0.02, max: 0.3, ic: 'skirt', tint: 'brown'},
   {k: 'skirtThickness', label: 'Espessura do rodapé', type: 'number', unit: 'm', step: 0.005, min: 0.005, max: 0.05, ic: 'skirt', tint: 'brown'},
@@ -964,7 +965,7 @@ function doorGaps(pts) {
 }
 
 /* para a casca (shell.js): pesquisa, abrir biblioteca/definições */
-window.SkretchFeatures = {fields: SET_FIELDS, settings: S, openSettings, set: (k, v) => { S[k] = v; saveSet(); }, closeSettings: closeSet, openLib: () => openLib(), openItem: (it, p) => openItem(it, p),
+window.SkretchFeatures = {pickInst, fields: SET_FIELDS, settings: S, openSettings, set: (k, v) => { S[k] = v; saveSet(); }, closeSettings: closeSet, openLib: () => openLib(), openItem: (it, p) => openItem(it, p),
   selected: () => [...selInst].filter(id => instById(id)), clearSel: () => { selInst.clear(); drawInsts(); A.req(); },
   select: id => { if (!instById(id)) return; selInst.clear(); selInst.add(id); drawInsts(); A.req(); },
   selectMany: ids => { selInst.clear(); (ids || []).forEach(id => { if (instById(id)) selInst.add(id); }); drawInsts(); A.req(); }};  // v043: o editor de móveis volta a selecionar o móvel

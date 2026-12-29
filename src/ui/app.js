@@ -67,14 +67,6 @@ function cloneGeom(m) {
   for (let i = 0; i < m.f.length; i++) { const a = m.f[i], b = Object.assign({}, a); b.o = a.o.slice(); if (a.h) b.h = a.h.map(L => L.slice()); f[i] = b; }
   return Object.assign({}, m, {v: m.v.map(p => p.slice()), e: m.e.map(e => e.slice()), f, g: (m.g || []).slice()});
 }
-// cópia para pré-visualizar operações de paredes: também soltam-se os objetos (seguem a parede) e m.w
-function cloneFull(m) {
-  const c = cloneGeom(m);
-  if (m.w) c.w = JSON.parse(JSON.stringify(m.w));
-  if (m.inst) c.inst = m.inst.map(it => { const o = Object.assign({}, it); if (it.T) o.T = it.T.slice(); if (it.opening && typeof it.opening === 'object') o.opening = JSON.parse(JSON.stringify(it.opening)); return o; });
-  if (m.defs) { c.defs = {}; for (const k in m.defs) c.defs[k] = Object.assign({}, m.defs[k]); }
-  return c;
-}
 // no máximo 1 atualização da pré-visualização por frame: os movimentos da caneta entre frames juntam-se
 let pendingPreview = null;
 function preview(fn) { pendingPreview = fn; req(); }
@@ -173,9 +165,11 @@ function rebuild(opts) {
   const onFace = new Set();
   for (let fi = 0; fi < model.f.length; fi++) { const f = model.f[fi]; const lp = L => { for (let j = 0; j < L.length; j++) { const a = L[j], b = L[(j + 1) % L.length]; onFace.add(a < b ? a * 1048576 + b : b * 1048576 + a); } }; lp(f.o); if (f.h) for (let j = 0; j < f.h.length; j++) lp(f.h[j]); }
   const seg = new Float32Array(model.e.length * 6), segF = new Float32Array(model.e.length * 6);
-  let ns = 0, nf = 0;
+  // v0.5: a costura entre dois troços da mesma parede direita não se desenha
+  let ns = 0, nf = 0, seam = null; if (model.w && K.sw && K.sw.seams) try { seam = K.sw.seams(model); } catch (e) {}
   for (let i = 0; i < model.e.length; i++) {
-    const ia = model.e[i][0], ib = model.e[i][1], a = V[ia], b = V[ib], free = !onFace.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia);
+    const ia = model.e[i][0], ib = model.e[i][1], a = V[ia], b = V[ib], ek = ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia, free = !onFace.has(ek);
+    if (seam && seam.has(ek)) continue;
     const S = free ? segF : seg, o = (free ? nf++ : ns++) * 6;
     S[o] = a[0]; S[o + 1] = a[1]; S[o + 2] = a[2]; S[o + 3] = b[0]; S[o + 4] = b[1]; S[o + 5] = b[2];
   }
@@ -1236,6 +1230,7 @@ cv.addEventListener('pointerdown', e => {
     if (e.button === 2) { toggleLockCurrent(); return; }
     flushTwoTap(); penDown = e.pointerId; dropTouches(); setLoupe(null);
   }
+  if (type === 'touch' && EXT.block && EXT.block()) return; // uma pega na mão: os outros toques não contam
   if (type === 'touch') {
     const palm = gset('palmReject', true) && ((e.width > 35 || e.height > 35) || penDown != null || now() - penNear < PALM_MS);
     if (palm) return;
@@ -1278,6 +1273,8 @@ cv.addEventListener('pointerdown', e => {
   toolDown(x, y, false);
   if (st && type === 'pen' && ['line', 'rect', 'move', 'tape', 'offset'].includes(tool)) setLoupe(x, y);
 });
+// a caneta em cima das pegas e menus (fora do canvas) também conta para ignorar a palma
+addEventListener('pointermove', e => { if (e.pointerType === 'pen') penNear = now(); }, true);
 cv.addEventListener('pointermove', e => {
   cvRect = stRect = null;
   if (e.pointerType === 'pen') notePen();
@@ -1565,7 +1562,7 @@ window.SkretchApp = {
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
   get sel() { return sel; }, get lock() { return lock; }, get soft() { return soft; }, closePad, parseNums, applyValue,
-  on, emit, popUndo, cloneFull, planView, setPlan, fingersDraw, faceFlash,
+  on, emit, popUndo, planView, setPlan, fingersDraw, faceFlash,
   setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, buzz, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,

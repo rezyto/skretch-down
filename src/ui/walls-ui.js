@@ -50,6 +50,26 @@ function segs() {
 }
 const seg = id => segs().find(q => q.id === id) || null;
 function deg(nid) { if (!cache.deg) { cache.deg = {}; segs().forEach(q => { cache.deg[q.na] = (cache.deg[q.na] || 0) + 1; cache.deg[q.nb] = (cache.deg[q.nb] || 0) + 1; }); } return cache.deg[nid] || 0; }
+/* «Parede» para a pessoa = o troço direito todo, mesmo partido por paredes que lhe encostam (T). Só um «Dividir» a separa. */
+function wallOf(id) {
+  const k = 'w' + id; if (k in cache) return cache[k]; const r = seg(id); if (!r) return (cache[k] = null);
+  const L = segs(), at = nid => L.filter(q => q.na === nid || q.nb === nid), list = [r];
+  const walk = (cur, nid, d) => { for (;;) { const q = at(nid); if (q.length < 3) return [cur, nid]; const nx = q.find(z => { if (list.includes(z)) return false; const s = z.na === nid ? 1 : -1; return (z.u[0] * r.u[0] + z.u[1] * r.u[1]) * s * d > 1 - 1e-7 && Math.abs(z.t - r.t) < 1e-6 && z.s.al === r.s.al; }); if (!nx) return [cur, nid]; list.push(nx); cur = nx; nid = nx.na === nid ? nx.nb : nx.na; } };
+  const [sb, nb] = walk(r, r.nb, 1), [sa, na] = walk(r, r.na, -1), n = W().n, a = n[na], b = n[nb];
+  const w = Object.assign({}, r, {ids: list.map(q => q.id), list, a, b, na, nb, sa, sb, len: Math.hypot(b[0] - a[0], b[1] - a[1]), h: Math.max(...list.map(q => q.h))});
+  w.solo = list.length === 1 && SW().lineOf(A.model, id).length > 1; list.forEach(q => { if (q === r || q.u[0] * r.u[0] + q.u[1] * r.u[1] > 0) cache['w' + q.id] = w; }); return w;
+}
+// comprimento de cada lado (L = esquerda de a→b, R = direita), de canto a canto
+function lens(w) {
+  if (w.lens) return w.lens; const P = {}, end = (q, nid) => { const i = info(q.id); if (!i) return null; const c = i.corners3, same = q.u[0] * w.u[0] + q.u[1] * w.u[1] > 0; const L = q.na === nid ? c[0] : c[3], Rr = q.na === nid ? c[1] : c[2]; return same ? {L, R: Rr} : {L: Rr, R: L}; };
+  const p = end(w.sa, w.na), q = end(w.sb, w.nb); ['L', 'R'].forEach(k => { P[k] = p && q ? Math.abs((q[k][0] - p[k][0]) * w.u[0] + (q[k][2] - p[k][2]) * w.u[1]) : w.len; }); return (w.lens = P);
+}
+// estica/encolhe a parede mexendo uma ponta ('a' ou 'b'); as paredes que lá chegam acompanham sem mudar de ângulo
+function stretch(m, w, end, l) { const q = end === 'a' ? w.sa : w.sb, nid = end === 'a' ? w.na : w.nb; return SW().setLength(m, q.id, q.len + (l - w.len), {fixed: q.na === nid ? 'b' : 'a', measure: 'axis'}); }
+const pushW = (m, w, d) => SW().move(m, w.id, d, w.solo ? {solo: true} : undefined);
+function copyW(m, w, d) { if (w.ids.length === 1) return SW().duplicate(m, w.id, d); const mv = p => [p[0] + w.n[0] * d, p[1] + w.n[1] * d]; return SW().add(m, mv(w.a), mv(w.b), {t: w.t, h: w.h, al: w.s.al, y: w.y, c: w.s.c}); }
+const light = m => Object.assign({}, m);          // o motor nunca altera nada no sítio: para pré-visualizar basta uma cópia por cima
+const walls = set => { const seen = new Set(), out = []; set.forEach(i => { if (seen.has(i)) return; const w = wallOf(i); if (!w) return; w.ids.forEach(z => seen.add(z)); out.push(w); }); return out; };
 function info(id) { const k = 'i' + id; if (!(k in cache)) { try { cache[k] = SW().info(A.model, id); } catch (e) { console.warn(e); cache[k] = null; } } return cache[k]; }
 function rooms() { if (!cache.rooms) { try { cache.rooms = (SW() && W() && SW().rooms(A.model)) || []; } catch (e) { console.warn(e); cache.rooms = []; } } return cache.rooms; }
 function facesOf(ids) { const out = []; A.model.f.forEach((f, i) => { if (f.w && ids.has(f.w)) out.push(i); }); return out; }
@@ -462,7 +482,7 @@ function lastLabel() {
 const ids = new Set(); let multi = false, hitT = null, hitP = null, panel = 'main', face = null, hidden = false, selKey = '';
 EXT.wallSel = () => ids.size > 0 || !!face;
 function sync() {   // o realce usa a seleção normal (A.sel), com todas as faces da parede
-  if (W()) ids.forEach(id => { if (!W().s[id]) ids.delete(id); }); else ids.clear();
+  if (W()) { ids.forEach(id => { if (!W().s[id]) ids.delete(id); }); walls([...ids]).forEach(w => w.ids.forEach(i => ids.add(i))); } else ids.clear();
   if (ids.size) { A.sel.f.clear(); A.sel.e.clear(); facesOf(ids).forEach(i => A.sel.f.add(i)); }
   if (face && (!A.sel.f.has(face.fi) || A.sel.f.size !== 1 || !A.model.f[face.fi] || A.model.f[face.fi].w !== face.id)) face = null;
   const k = [...ids].join() + '|' + (face ? face.fi : '') + '|' + multi; if (k !== selKey) { selKey = k; A.emit('select', {walls: [...ids], face: face ? face.fi : null}); }
@@ -471,7 +491,7 @@ EXT.onRebuild.push(() => { sync(); if (!drag) drawCard(); freeKey = ''; });
 function selectWalls(list, o) {
   o = o || {}; if (F().clearSel && F().selected().length) F().clearSel(); ids.clear(); list.forEach(i => ids.add(i)); face = null; multi = !!o.multi; panel = 'main'; if (!o.keep) hitT = hitP = null;
   A.sel.f.clear(); A.sel.e.clear(); sync(); A.drawSel(); drawCard(); A.req();
-  if (ids.size === 1) A.hint('Parede inteira. Arrasta as pegas, ou toca numa medida para a escrever'); else if (ids.size) A.hint(ids.size + ' paredes selecionadas');
+  const n = walls(ids).length; if (n === 1) A.hint('Arrasta as pegas, ou toca numa medida para a escrever'); else if (n) A.hint(n + ' paredes selecionadas');
 }
 function clearW() { if (!ids.size && !face) return; ids.clear(); face = null; multi = false; panel = 'main'; A.clearSel(); sync(); drawCard(); A.req(); }
 function enterFace(id, fi) { ids.clear(); multi = false; face = {id, fi}; A.sel.f.clear(); A.sel.e.clear(); A.sel.f.add(fi); sync(); A.drawSel(); drawCard(); A.hint('Só esta face, para desenhar à vontade. Toca nela outra vez para voltar à parede'); A.req(); }
@@ -482,22 +502,22 @@ function wallAt(x, y, finger) {
   return id ? {id, hf, fi: hf && segOfFace(hf.fi) === id ? hf.fi : null} : null;
 }
 function tapWall(q) {
-  const s = seg(q.id); if (q.hf) { hitP = q.hf.p; hitT = (hitP[0] - s.a[0]) * s.u[0] + (hitP[2] - s.a[1]) * s.u[1]; } else hitT = hitP = null;
-  if (multi) { ids.has(q.id) ? ids.delete(q.id) : ids.add(q.id); if (!ids.size) { clearW(); return; } A.sel.f.clear(); sync(); A.drawSel(); drawCard(); A.hint(ids.size + (ids.size > 1 ? ' paredes selecionadas' : ' parede selecionada')); A.req(); return; }
-  if (ids.size === 1 && ids.has(q.id) && q.fi != null) { enterFace(q.id, q.fi); return; }
+  const s = wallOf(q.id); if (q.hf) { hitP = q.hf.p; hitT = (hitP[0] - s.a[0]) * s.u[0] + (hitP[2] - s.a[1]) * s.u[1]; } else hitT = hitP = null;
+  if (multi) { const on = ids.has(q.id); s.ids.forEach(i => on ? ids.delete(i) : ids.add(i)); if (!ids.size) { clearW(); return; } A.sel.f.clear(); sync(); A.drawSel(); drawCard(); const n = walls(ids).length; A.hint(n + (n > 1 ? ' paredes selecionadas' : ' parede selecionada')); A.req(); return; }
+  if (ids.has(q.id) && walls(ids).length === 1 && q.fi != null) { enterFace(q.id, q.fi); return; }
   selectWalls([q.id], {keep: true});
 }
 EXT.downHooks.push((t, x, y, finger) => {
   if (A.st && A.st.kind !== 'wallMove') return false;
   if (t === 'select') { const q = wallAt(x, y, finger); if (q) { tapWall(q); return true; } if (multi && ids.size) return true; if (ids.size || face) clearW(); setTimeout(() => A.emit('select', {walls: [], faces: [...A.sel.f], edges: [...A.sel.e]}), 0); return false; }
-  if (t === 'erase') { const q = wallAt(x, y, finger); if (!q) return false; removeWalls([q.id]); return true; }
+  if (t === 'erase') { const q = wallAt(x, y, finger); if (!q) return false; removeWalls(wallOf(q.id).ids); return true; }
   if (t === 'move') return moveDown(x, y, finger);
   return false;
 });
 EXT.moveHooks.push((t, x, y, pressed, finger) => {
   if (A.st && A.st.kind === 'wallMove') { moveMove(x, y, pressed, finger); return true; }
   if (A.st || pressed || !['select', 'erase', 'move'].includes(t)) return false;
-  const q = wallAt(x, y, finger); if (!q) return false; A.clearFx(); A.setHL(ids.has(q.id) ? [] : facesOf(new Set([q.id]))); A.chip(0, 0, ''); return true;
+  const q = wallAt(x, y, finger); if (!q) return false; A.clearFx(); A.setHL(ids.has(q.id) ? [] : facesOf(new Set(wallOf(q.id).ids))); A.chip(0, 0, ''); return true;
 });
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !ids.size) return;
@@ -513,7 +533,7 @@ function op(fn, msg, what, keep) {
 }
 const setProp = (list, p, msg) => op(m => SW().set(m, list, p), msg, {what: Object.keys(p)[0], value: Object.values(p)[0]});
 function removeWalls(L) {
-  const n = L.length; if (op(m => { let r = {ok: true}; for (const i of L) { if (!m.w.s[i]) continue; r = SW().remove(m, i); if (!r || r.ok === false) return r; } return r; }, n > 1 ? n + ' paredes apagadas' : 'Parede apagada', {what: 'remove', segs: L}, () => [])) { multi = false; clearW(); A.setHL([]); }
+  const n = walls(L).length; if (op(m => SW().remove(m, L), n > 1 ? n + ' paredes apagadas' : 'Parede apagada', {what: 'remove', segs: L}, () => [])) { multi = false; clearW(); A.setHL([]); }
 }
 function sides(q) {   // que lado dá para uma divisão?
   const m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], t = k => { const p = [m[0] + q.n[0] * (q.c + k * (q.t / 2 + 0.08)), m[1] + q.n[1] * (q.c + k * (q.t / 2 + 0.08))]; return rooms().find(r => r.poly && K.inRegion(p, r.poly.map(v => v.length > 2 ? [v[0], v[2]] : v), [])); };
@@ -521,31 +541,31 @@ function sides(q) {   // que lado dá para uma divisão?
 }
 const sideName = (sd, k) => sd[k] ? 'por dentro' : sd[k === 'L' ? 'R' : 'L'] ? 'por fora' : '';
 function lenPad(id, k) {
-  const q = seg(id), i = info(id), sd = sides(q), v = k === 'axis' ? q.len : i['len' + k], name = sideName(sd, k), sc = [A.scr(p3(q.a, q.y)), A.scr(p3(q.b, q.y))];
+  const q = wallOf(id), sd = sides(q), v0 = lens(q)[k], name = sideName(sd, k), sc = [A.scr(p3(q.a, q.y)), A.scr(p3(q.b, q.y))];
   const horiz = Math.abs(sc[1].x - sc[0].x) > Math.abs(sc[1].y - sc[0].y), first = horiz ? sc[0].x < sc[1].x : sc[0].y < sc[1].y, names = horiz ? ['Esquerda', 'Direita'] : ['De cima', 'De baixo'];
   // ordem dos botões: [esquerda/cima, direita/baixo]; por omissão mexe a ponta livre, ou a da direita
   const endAt = b => (b === 0) === first ? 'a' : 'b', free = deg(q.na) === 1 && deg(q.nb) > 1 ? 'a' : deg(q.nb) === 1 ? 'b' : first ? 'b' : 'a'; let mv = free;
-  live({title: 'Comprimento' + (name ? ' ' + name : ''), value: v, min: 0.05, max: 60, at: p3([(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], q.y), ends: names, end: endAt(0) === mv ? 0 : 1, setEnd: b => { mv = endAt(b); markEnd(mv); }},
-    (m, z) => SW().setLength(m, id, z, {fixed: mv === 'a' ? 'b' : 'a', measure: k}), z => 'Parede com ' + fm(z) + ' m' + (name ? ' ' + name : ''), 'length');
+  live({title: 'Comprimento' + (name ? ' ' + name : ''), value: v0, min: 0.05, max: 60, at: p3([(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], q.y), ends: names, end: endAt(0) === mv ? 0 : 1, setEnd: b => { mv = endAt(b); markEnd(mv); }},
+    (m, z) => Math.abs(z - v0) < 1e-9 ? {ok: true} : stretch(m, q, mv, q.len + z - v0), z => 'Parede com ' + fm(z) + ' m' + (name ? ' ' + name : ''), 'length');
   markEnd(mv);
 }
 function markEnd(e) { ov.querySelectorAll('.wh').forEach(x => x.classList.toggle('mv', x.dataset.h === e)); }
 /* teclado com o resultado ao vivo no modelo; Cancelar volta ao que estava */
 function live(o, fn, msg, what) {
-  const base = A.snapJ(), keep = [...ids]; let last = null, cur = o.value;
-  const apply = v => { const m = JSON.parse(base); let r; try { r = fn(m, v); } catch (e) { console.warn(e); r = {ok: false}; } last = r; if (r && r.ok !== false) { A.model = m; cache = {}; A.rebuild(); } };
+  const base = A.snapJ(), src = A.model, keep = [...ids]; let last = null, cur = o.value;
+  const apply = v => { const m = light(src); let r; try { r = fn(m, v); } catch (e) { console.warn(e); r = {ok: false}; } last = r; if (r && r.ok !== false) { A.model = m; cache = {}; A.rebuild(); } };
   A.st = {kind: 'wallPad', base};
   keypad(Object.assign(o, {onInput: v => { cur = v; if (v >= (o.min || 0)) A.preview(() => { if (A.st && A.st.kind === 'wallPad') apply(v); }); }, onEnd: b => { o.setEnd(b); apply(cur); markEndLater(); },
     onDone: v => { A.st = null; if (Math.abs(v - o.value) < 1e-6 && !(last && last.ok)) { restore(); return; } A.model = JSON.parse(base); cache = {}; keep.forEach(i => ids.add(i)); op(m => fn(m, v), msg(v), {what, value: v}); }, onCancel: () => { A.st = null; restore(); }}));
   function restore() { A.model = JSON.parse(base); keep.forEach(i => ids.add(i)); A.rebuild(); }
   function markEndLater() { requestAnimationFrame(() => { const b = padBox.querySelector('[data-e].on'); if (b) o.setEnd(+b.dataset.e); }); }
 }
-function heightPad(list) { const q = seg(list[0]); live({title: list.length > 1 ? 'Altura das paredes' : 'Altura da parede', value: q.h, min: 0.3, max: 10, at: p3(q.a, q.y)}, (m, v) => SW().set(m, list, {h: v}), v => 'Altura: ' + fm(v) + ' m', 'h'); }
-function thickPad(list) { const q = seg(list[0]); live({title: list.length > 1 ? 'Espessura das paredes' : 'Espessura da parede', value: q.t, min: 0.05, max: 1, unit: 'cm', at: p3(q.a, q.y)}, (m, v) => SW().set(m, list, {t: v}), v => 'Espessura: ' + fcm(v) + ' cm', 't'); }
+function heightPad(list) { const q = wallOf(list[0]), many = walls(list).length > 1; live({title: many ? 'Altura das paredes' : 'Altura da parede', value: q.h, min: 0.3, max: 10, at: p3(q.a, q.y)}, (m, v) => SW().set(m, list, {h: v}), v => 'Altura: ' + fm(v) + ' m', 'h'); }
+function thickPad(list) { const q = wallOf(list[0]), many = walls(list).length > 1; live({title: many ? 'Espessura das paredes' : 'Espessura da parede', value: q.t, min: 0.05, max: 1, unit: 'cm', at: p3(q.a, q.y)}, (m, v) => SW().set(m, list, {t: v}), v => 'Espessura: ' + fcm(v) + ' cm', 't'); }
 
 /* ---- porta ou janela no sítio tocado (ou a meio), sem ir ao catálogo ---- */
 function addOpening(kind) {
-  const id = [...ids][0], q = seg(id), lib = window.Library, want = kind === 'door' ? 'porta-simples' : 'janela-batente-2'; if (!lib || !EXT.lib) return;
+  const id = [...ids][0], q = wallOf(id), lib = window.Library, want = kind === 'door' ? 'porta-simples' : 'janela-batente-2'; if (!lib || !EXT.lib) return;
   const item = lib.items.find(i => i.id === want) || lib.items.find(i => i.cat === (kind === 'door' ? 'portas' : 'janelas')); if (!item) return;
   const cut = EXT.lib.cut(item) || {w: 0.9}, m0 = cut.w / 2 + q.t / 2 + 0.05, busy = [];
   (A.model.inst || []).forEach(it => { const d = A.model.defs[it.def]; if (!d || !d.cut) return; const w = [it.T[12] - q.a[0], it.T[14] - q.a[1]], t = w[0] * q.u[0] + w[1] * q.u[1], off = Math.abs(w[0] * q.n[0] + w[1] * q.n[1]); if (off < 0.6 && t > -0.2 && t < q.len + 0.2) busy.push([t - d.cut.w / 2 - 0.08, t + d.cut.w / 2 + 0.08]); });
@@ -557,8 +577,8 @@ function addOpening(kind) {
   if (r) { clearW(); if (F().select) F().select(nid); A.hint('Usa «Mover» para a levar ao longo da parede, ou «Medidas»'); }
 }
 function build(type) {   // cozinha/roupeiro/estante na face virada para a divisão (ou para quem olha)
-  const id = [...ids][0], q = seg(id), sd = sides(q), cam = A.camera.position; let k = sd.L && !sd.R ? 'L' : sd.R && !sd.L ? 'R' : (cam.x - q.a[0]) * q.n[0] + (cam.z - q.a[1]) * q.n[1] >= 0 ? 'L' : 'R', fi = -1, ar = 0;
-  A.model.f.forEach((f, i) => { if (f.w !== id) return; const n = K.faceNormal(A.model, f), s = (n[0] * q.n[0] + n[2] * q.n[1]) * (k === 'L' ? 1 : -1); if (s < 0.9) return; const V = f.o.map(j => A.model.v[j]), g = Math.max(...V.map(v => v[0] * q.u[0] + v[2] * q.u[1])) - Math.min(...V.map(v => v[0] * q.u[0] + v[2] * q.u[1])); if (g > ar) { ar = g; fi = i; } });
+  const id = [...ids][0], q = wallOf(id), sd = sides(q), cam = A.camera.position; let k = sd.L && !sd.R ? 'L' : sd.R && !sd.L ? 'R' : (cam.x - q.a[0]) * q.n[0] + (cam.z - q.a[1]) * q.n[1] >= 0 ? 'L' : 'R', fi = -1, ar = 0;
+  A.model.f.forEach((f, i) => { if (!q.ids.includes(f.w)) return; const n = K.faceNormal(A.model, f), s = (n[0] * q.n[0] + n[2] * q.n[1]) * (k === 'L' ? 1 : -1); if (s < 0.9) return; const V = f.o.map(j => A.model.v[j]), g = Math.max(...V.map(v => v[0] * q.u[0] + v[2] * q.u[1])) - Math.min(...V.map(v => v[0] * q.u[0] + v[2] * q.u[1])); if (g > ar) { ar = g; fi = i; } });
   clearW(); if (fi >= 0 && window.RunBuilder) window.RunBuilder.open(type, {fi});
 }
 
@@ -567,15 +587,15 @@ const B = (act, ic, tx, cls) => `<button type="button" class="wt${cls ? ' ' + cl
 function drawCard() {
   const on = A.tool === 'select' && !hidden && !root.classList.contains('rb-on'); let html = '', cls = 'wcard';
   if (on && ids.size) {
-    const L = [...ids], q = seg(L[0]); if (!q) return; const one = L.length === 1, i = one ? info(L[0]) : null, sd = one ? sides(q) : null;
+    const WL = walls(ids), q = WL[0]; if (!q) return; const one = WL.length === 1, i = one ? {lenL: lens(q).L, lenR: lens(q).R} : null, sd = one ? sides(q) : null;
     const head = (t, sub, back) => `<div class="wc-h">${back ? `<button type="button" class="ib" data-act="back" aria-label="Voltar">${ico('back')}</button>` : ''}<div><b>${t}</b><span>${sub}</span></div><button type="button" class="ib" data-act="close" aria-label="Fechar">${ico('close')}</button></div>`;
     if (panel === 'dims' && one) {
       const row = (a, k, v, x) => `<button type="button" class="wc-r" data-act="${a}"><span>${k}${x ? ` <i>${x}</i>` : ''}</span><b>${v}</b>${ico('chevr')}</button>`, dbl = i && Math.abs(i.lenL - i.lenR) > 1e-4;
       html = head('Medidas', 'Toca para escrever', 1) + (dbl ? row('lenL', 'Comprimento', fm(i.lenL) + ' m', sideName(sd, 'L') || 'um lado') + row('lenR', 'Comprimento', fm(i.lenR) + ' m', sd.L && sd.R ? 'do outro lado' : sideName(sd, 'R') || 'outro lado') : row('lenL', 'Comprimento', fm(i ? i.lenL : q.len) + ' m')) + row('h', 'Altura', fm(q.h) + ' m') + row('t', 'Espessura', fcm(q.t) + ' cm');
-    } else if (panel === 'color') html = head('Cor', one ? 'desta parede' : L.length + ' paredes', 1) + `<div class="wc-c">${A.COLORS.map(c => `<button type="button" data-col="${c}" style="--c:${c}" aria-label="Cor ${c}" class="${q.s.c === c ? 'on' : ''}"></button>`).join('')}</div>`;
+    } else if (panel === 'color') html = head('Cor', one ? 'desta parede' : WL.length + ' paredes', 1) + `<div class="wc-c">${A.COLORS.map(c => `<button type="button" data-col="${c}" style="--c:${c}" aria-label="Cor ${c}" class="${q.s.c === c ? 'on' : ''}"></button>`).join('')}</div>`;
     else if (panel === 'more' && one) html = head('Mais', fm(q.len) + ' m', 1) + `<div class="wc-m">${B('b:cozinha', 'oven', 'Cozinha aqui') + B('b:roupeiro', 'ward', 'Roupeiro aqui') + B('b:estante', 'shelf', 'Estante aqui') + B('allh', 'height', 'Altura ' + fm(q.h) + ' em todas') + B('allt', 'thick', 'Espessura ' + fcm(q.t) + ' cm em todas') + B('face', 'cube', 'Editar só uma face')}</div>`;
     else if (one) html = head(sd.L && sd.R ? 'Parede interior' : sd.L || sd.R ? 'Parede exterior' : 'Parede', fm(q.len) + ' × ' + fm(q.h) + ' m · ' + fcm(q.t) + ' cm') + `<div class="wc-g">${B('dims', 'dims', 'Medidas') + B('door', 'door', 'Porta') + B('window', 'window', 'Janela') + B('move', 'move', 'Mover') + B('copy', 'copy', 'Copiar') + B('split', 'split', 'Dividir') + B('color', 'palette', 'Cor') + B('multi', 'plus', 'Várias') + B('more', 'more', 'Mais') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
-    else html = head(L.length + ' paredes', 'Toca noutras para juntar ou tirar') + `<div class="wc-g">${B('t', 'thick', 'Espessura') + B('h', 'height', 'Altura') + B('color', 'palette', 'Cor') + B('all', 'grid', 'Todas') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
+    else html = head(WL.length + ' paredes', 'Toca noutras para juntar ou tirar') + `<div class="wc-g">${B('t', 'thick', 'Espessura') + B('h', 'height', 'Altura') + B('color', 'palette', 'Cor') + B('all', 'grid', 'Todas') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
     if (multi && one) html = head('1 parede', 'Toca nas outras que queres juntar') + `<div class="wc-g">${B('t', 'thick', 'Espessura') + B('h', 'height', 'Altura') + B('color', 'palette', 'Cor') + B('all', 'grid', 'Todas') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
   }
   card.innerHTML = html; card.className = cls + (html ? ' show' : ''); drawHandles(); faceMenu(); lastPos = '';
@@ -583,7 +603,7 @@ function drawCard() {
 function hideCard(v) { hidden = v; drawCard(); }
 card.addEventListener('click', e => {
   const c = e.target.closest('[data-col]'); if (c) { setProp([...ids], {c: c.dataset.col}, 'Cor mudada'); return; }
-  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, L = [...ids], id = L[0], q = seg(id); if (!q) return;
+  const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, L = [...ids], q = walls(ids)[0]; if (!q) return; const id = q.id;
   if (a === 'close') clearW(); else if (a === 'back') { panel = 'main'; drawCard(); }
   else if (a === 'dims' || a === 'color' || a === 'more') { panel = a; drawCard(); }
   else if (a === 'lenL' || a === 'lenR') lenPad(id, a.slice(3)); else if (a === 'h') heightPad(L); else if (a === 't') thickPad(L);
@@ -591,14 +611,16 @@ card.addEventListener('click', e => {
   else if (a === 'multi') { multi = true; sync(); drawCard(); A.hint('Toca nas outras paredes que queres juntar'); }
   else if (a === 'all') { segs().forEach(z => ids.add(z.id)); sync(); A.drawSel(); drawCard(); A.req(); }
   else if (a === 'move') { A.setTool('move'); A.hint('Arrasta a parede até ao sítio novo'); }
-  else if (a === 'copy') copyWall(id); else if (a === 'split') { const at0 = hitT != null && hitT > 0.3 && hitT < q.len - 0.3 && Math.abs(hitT - q.len / 2) > 0.3 ? A.roundTo(hitT, 0.05) : q.len / 2; op(m => SW().split(m, id, at0), 'Dividida em ' + fm(at0) + ' m e ' + fm(q.len - at0) + ' m', {what: 'split', seg: id}, r => (r.segs || [id]).slice(-1)); }
+  else if (a === 'copy') copyWall(id); else if (a === 'split') { const at0 = hitT != null && hitT > 0.3 && hitT < q.len - 0.3 && Math.abs(hitT - q.len / 2) > 0.3 ? A.roundTo(hitT, 0.05) : q.len / 2; op(m => splitW(m, q, at0), 'Dividida em ' + fm(at0) + ' m e ' + fm(q.len - at0) + ' m', {what: 'split', seg: id}, r => (r.segs || [id]).slice(-1)); }
   else if (a === 'allh') setProp('all', {h: q.h}, 'Todas as paredes com ' + fm(q.h) + ' m de altura'); else if (a === 'allt') setProp('all', {t: q.t}, 'Todas as paredes com ' + fcm(q.t) + ' cm');
   else if (a === 'face') { const cam = A.camera.position; let bf = -1, bs = -Infinity; facesOf(ids).forEach(i => { const f = A.model.f[i], n = K.faceNormal(A.model, f), p = A.model.v[f.o[0]], s = n[0] * (cam.x - p[0]) + n[1] * (cam.y - p[1]) + n[2] * (cam.z - p[2]), sz = f.o.reduce((z, j) => Math.max(z, dist(p, A.model.v[j])), 0); if (s > 0 && Math.abs(n[1]) < 0.5 && sz > bs) { bs = sz; bf = i; } }); if (bf >= 0) enterFace(id, bf); }
   else if (a.startsWith('b:')) build(a.slice(2));
 });
+// corta à distância t da ponta «a» da parede toda
+function splitW(m, w, t) { for (const q of w.list) { const f = q.u[0] * w.u[0] + q.u[1] * w.u[1] > 0, o = (q.a[0] - w.a[0]) * w.u[0] + (q.a[1] - w.a[1]) * w.u[1], d = f ? t - o : o - t; if (d > 0.02 && d < q.len - 0.02) return SW().split(m, q.id, d); } return {ok: false, reason: 'Aqui já há uma junção: a parede já está dividida.'}; }
 function copyWall(id) {
-  const q = seg(id), sd = sides(q), s = sd.L && !sd.R ? 1 : sd.R && !sd.L ? -1 : 1, d = 1;   // para dentro da divisão, a 1 m
-  const r = op(m => SW().duplicate(m, id, d * s), 'Cópia a 1,00 m', {what: 'copy', seg: id}, z => z.seg); if (r) A.hint('Arrasta a seta para pôr a cópia no sítio');
+  const q = wallOf(id), sd = sides(q), s = sd.L && !sd.R ? 1 : sd.R && !sd.L ? -1 : 1, d = 1;   // para dentro da divisão, a 1 m
+  const r = op(m => copyW(m, q, d * s), 'Cópia a 1,00 m', {what: 'copy', seg: id}, z => z.seg); if (r) A.hint('Arrasta a seta para pôr a cópia no sítio');
 }
 /* face solta de parede (a 2.ª vez que se toca) ou de desenho livre: construir ali, ou voltar à parede */
 const fm2 = h('div', 'wcard wface'); fm2.id = 'rbWallMenu'; fm2.setAttribute('role', 'menu'); A.stage.append(fm2);
@@ -618,10 +640,10 @@ fm2.addEventListener('click', e => { const b = e.target.closest('[data-wm]'); if
 let drag = null, hs = [], freeKey = '', rl = [];
 function handle(k, ic, label) { const e = h('div', 'wh wh-' + k, `<i>${SVG[ic] || ''}</i>`); e.dataset.h = k; e.setAttribute('role', 'button'); e.setAttribute('aria-label', label); ov.append(e); return e; }
 function drawHandles() {
-  hs.forEach(x => x.e.remove()); hs = []; if (hidden && !padBox.classList.contains('show') || A.tool !== 'select' || multi || ids.size !== 1) return;
-  const id = [...ids][0], q = seg(id); if (!q) return; const add1 = (k, ic, l) => { const e = handle(k, ic, l); hs.push({k, e}); e.addEventListener('pointerdown', ev => startDrag(ev, k, id)); };
+  hs.forEach(x => x.e.remove()); hs = []; if (hidden && !padBox.classList.contains('show') || A.tool !== 'select' || multi || !ids.size) return;
+  const WL = walls(ids), q = WL[0]; if (WL.length !== 1) return; const id = q.id; const add1 = (k, ic, l) => { const e = handle(k, ic, l); hs.push({k, e}); e.addEventListener('pointerdown', ev => startDrag(ev, k, id)); };
   add1('a', 'end', 'Esticar esta ponta'); add1('b', 'end', 'Esticar esta ponta'); add1('push', 'push', 'Empurrar a parede'); add1('h', 'height', 'Altura da parede');
-  const i = info(id); if (!i) return; const sd = sides(q);
+  const i = {lenL: lens(q).L, lenR: lens(q).R}, sd = sides(q);
   ['L', 'R'].forEach(k => { const e = h('button', 'wlab wl-' + k, `<span>${fm(i['len' + k])} m${sideName(sd, k) ? `<small>${sideName(sd, k).replace('por ', '')}</small>` : ''}</span>`); e.type = 'button'; e.dataset.h = 'len' + k; e.setAttribute('aria-label', 'Comprimento ' + fm(i['len' + k]) + ' metros. Tocar para mudar'); e.onclick = () => { if (A.st) return; lenPad(id, k); }; ov.append(e); hs.push({k: 'len' + k, e}); });
 }
 /* posições no ecrã: pontas para fora, seta ao meio, altura por cima, cotas de cada lado; tudo com pelo menos 44 px entre centros */
@@ -642,8 +664,8 @@ function placeAll() {
   if (F().selected && ids.size && F().selected().length) { ids.clear(); face = null; multi = false; sync(); drawCard(); }
   let box = null, H = [];
   if (ids.size) {
-    [...ids].forEach(id => { const q = seg(id), g = q && geomOf(q, sr); if (!g) return; box = box ? [Math.min(box[0], g.box[0]), Math.min(box[1], g.box[1]), Math.max(box[2], g.box[2]), Math.max(box[3], g.box[3])] : g.box.slice();
-      if (ids.size === 1) hs.forEach(x => { const p = g.P[x.k]; x.e.classList.toggle('off', !p || !!(drag && drag.k !== x.k)); if (!p) return; const rr = x.k.startsWith('len') ? [LAB_W / 2, 22] : [24, 24]; const X = Math.max(rr[0] + 2, Math.min(sr.width - rr[0] - 2, p[0])), Y = p[1]; put(x.e, X, Y); H.push([X - rr[0], Y - rr[1], X + rr[0], Y + rr[1]]); const i = x.e.firstChild; if (x.k === 'push') i.style.transform = `rotate(${g.ang}deg)`; else if (x.k === 'a' || x.k === 'b') i.style.transform = `rotate(${g.axis}deg)`; }); });
+    const WL = walls(ids); WL.forEach(q => { const g = geomOf(q, sr); if (!g) return; box = box ? [Math.min(box[0], g.box[0]), Math.min(box[1], g.box[1]), Math.max(box[2], g.box[2]), Math.max(box[3], g.box[3])] : g.box.slice();
+      if (WL.length === 1) hs.forEach(x => { const p = g.P[x.k]; x.e.classList.toggle('off', !p || !!(drag && drag.k !== x.k)); if (!p) return; const rr = x.k.startsWith('len') ? [LAB_W / 2, 22] : [24, 24]; const X = Math.max(rr[0] + 2, Math.min(sr.width - rr[0] - 2, p[0])), Y = p[1]; put(x.e, X, Y); H.push([X - rr[0], Y - rr[1], X + rr[0], Y + rr[1]]); const i = x.e.firstChild; if (x.k === 'push') i.style.transform = `rotate(${g.ang}deg)`; else if (x.k === 'a' || x.k === 'b') i.style.transform = `rotate(${g.axis}deg)`; }); });
     H.forEach(r => { box = [Math.min(box[0], r[0]), Math.min(box[1], r[1]), Math.max(box[2], r[2]), Math.max(box[3], r[3])]; });
   } else if (fmFi >= 0 && fm2.classList.contains('show')) { const f = A.model.f[fmFi]; if (f) { const P = f.o.map(i => at(A.model.v[i], sr)); box = [Math.min(...P.map(p => p.x)), Math.min(...P.map(p => p.y)), Math.max(...P.map(p => p.x)), Math.max(...P.map(p => p.y))]; } }
   const c = ids.size ? card : fm2; if (!c.classList.contains('show') || !box) return; c.classList.toggle('dim', !!drag);
@@ -671,47 +693,47 @@ function placeCard(c, box, sr) {
 const stepUI = p => Math.min(0.1, A.stepAt(p));
 function startDrag(e, k, id, body) {
   if (drag || (e.button != null && e.button > 0) || A.st) return; e.preventDefault(); e.stopPropagation(); if (!body) try { e.currentTarget.setPointerCapture(e.pointerId); } catch (z) {}
-  const q = seg(id), m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], P = k === 'a' ? p3(q.a, q.y) : k === 'b' ? p3(q.b, q.y) : k === 'h' ? p3(m, q.y + q.h) : body ? body.p : p3(m, q.y), s = A.scr(P), finger = e.pointerType === 'touch';
-  drag = {k, id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, ox: body ? 0 : s.x - e.clientX, oy: body ? 0 : s.y - e.clientY, P, q, finger, moved: false, base: A.snapJ(), obj: A.cloneFull(A.model), body, val: null, el: e.currentTarget, onEl: !body};
+  const q = wallOf(id), m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], P = k === 'a' ? p3(q.a, q.y) : k === 'b' ? p3(q.b, q.y) : k === 'h' ? p3(m, q.y + q.h) : body ? body.p : p3(m, q.y), s = A.scr(P), finger = e.pointerType === 'touch';
+  drag = {k, id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, ox: body ? 0 : s.x - e.clientX, oy: body ? 0 : s.y - e.clientY, P, q, finger, moved: false, base: A.snapJ(), obj: A.model, body, val: null, el: e.currentTarget, onEl: !body};
   if (!body) { const el = e.currentTarget; el.addEventListener('pointermove', dragMove); el.addEventListener('pointerup', dragUp); el.addEventListener('pointercancel', dragCancel); el.classList.add('act'); }
 }
 EXT.block = () => !!(drag && drag.moved);   // com uma pega na mão, os outros toques (palma) não rodam a vista
 function dragMove(e) {
-  const d = drag; if (!d || e.pointerId !== d.pid) return; if (!d.moved) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < (d.finger ? 9 : 7)) return; d.moved = true; A.st = {kind: 'wallDrag', base: d.base, baseObj: JSON.parse(d.base)}; }
+  const d = drag; if (!d || e.pointerId !== d.pid) return; if (!d.moved) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < (d.finger ? 9 : 7)) return; d.moved = true; A.st = {kind: 'wallDrag', base: d.base, baseObj: d.obj}; }
   const x = e.clientX, y = e.clientY; A.preview(() => { if (drag === d) dragTo(d, x, y); });
 }
 function dragTo(d, x, y) {
   const q = d.q, sx = x + d.ox, sy = y + d.oy; let v = null, fn = null, txt = '', keepLab = null; A.model = d.obj; cache = {}; A.clearFx();
   if (d.k === 'push') {
     const n = [q.n[0], 0, q.n[1]], ray = A.setRay(sx, sy); let s = A.closestOnLine(ray, d.P, n); if (s == null) return; v = snapPush(q, s, d.finger);
-    fn = m => SW().move(m, d.id, v); txt = v => (v >= 0 ? '' : '−') + fm(Math.abs(v)) + ' m';
+    fn = m => pushW(m, q, v); txt = v => (v >= 0 ? '' : '−') + fm(Math.abs(v)) + ' m';
   } else if (d.k === 'h') {
     const s = A.closestOnLine(A.setRay(sx, sy), p3([(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], q.y), [0, 1, 0]); if (s == null) return; const ppm = A.pxPerM(d.P); v = Math.max(0.3, Math.min(10, A.roundTo(s, 0.05)));
-    segs().forEach(z => { if (z.id !== d.id && Math.abs(z.h - s) * ppm < 10) v = z.h; }); fn = m => SW().set(m, d.id, {h: v}); txt = v => fm(v) + ' m de altura';
+    segs().forEach(z => { if (!q.ids.includes(z.id) && Math.abs(z.h - s) * ppm < 10) v = z.h; }); fn = m => SW().set(m, q.ids, {h: v}); txt = v => fm(v) + ' m de altura';
   } else {
-    const fixed = d.k === 'a' ? 'b' : 'a', nid = d.k === 'a' ? q.na : q.nb, o = d.k === 'a' ? q.b : q.a, free = deg(nid) === 1, u = d.k === 'a' ? [-q.u[0], -q.u[1]] : q.u;
-    const s = snap(sx, sy, {yb: q.y, finger: d.finger, anchor: o, dirs: [u], exclude: {segs: new Set([d.id]), nodes: new Set([nid])}, noFree: true}); if (!s) return;
+    const nid = d.k === 'a' ? q.na : q.nb, o = d.k === 'a' ? q.b : q.a, free = deg(nid) === 1 && q.ids.length === 1, u = d.k === 'a' ? [-q.u[0], -q.u[1]] : q.u;
+    const s = snap(sx, sy, {yb: q.y, finger: d.finger, anchor: o, dirs: [u], exclude: {segs: new Set(q.ids), nodes: new Set([nid])}, noFree: true}); if (!s) return;
     if (free) { v = s.q; if (Math.hypot(v[0] - o[0], v[1] - o[1]) < 0.1) return; showSnap(s, o); const l = Math.hypot(v[0] - o[0], v[1] - o[1]); d.len = l; fn = m => SW().moveNode(m, nid, v); txt = () => [fm(l) + ' m', angText(o, v), SNAP_TXT[s.type]].filter(Boolean).join(' · '); }
-    else { const l = Math.max(0.1, (s.q[0] - o[0]) * u[0] + (s.q[1] - o[1]) * u[1]); v = s.type === 'dir' || s.type === 'free' ? A.roundTo(l, stepUI(d.P)) : l; d.len = v; fn = m => SW().setLength(m, d.id, v, {fixed, measure: 'axis'}); txt = v => fm(v) + ' m'; }
+    else { const l = Math.max(0.1, (s.q[0] - o[0]) * u[0] + (s.q[1] - o[1]) * u[1]); v = s.type === 'dir' || s.type === 'free' ? A.roundTo(l, stepUI(d.P)) : l; d.len = v; fn = m => stretch(m, q, d.k, v); txt = v => fm(v) + ' m'; }
   }
-  const run = f => { const m = A.cloneFull(d.obj); let r; try { r = f(m); } catch (e) { console.warn(e); r = {ok: false}; } return r && r.ok !== false ? m : (d.why = r && r.reason, null); };
-  let m = Math.abs(typeof v === 'number' && d.k === 'push' ? v : 1) < 1e-9 ? A.cloneFull(d.obj) : run(fn), bad = false;
-  if (m) { d.fn = fn; d.val = v; } else { bad = true; m = d.fn ? run(d.fn) || A.cloneFull(d.obj) : A.cloneFull(d.obj); }
+  const run = f => { const m = light(d.obj); let r; try { r = f(m); } catch (e) { console.warn(e); r = {ok: false}; } return r && r.ok !== false ? m : (d.why = r && r.reason, null); };
+  let m = Math.abs(typeof v === 'number' && d.k === 'push' ? v : 1) < 1e-9 ? light(d.obj) : run(fn), bad = false;
+  if (m) { d.fn = fn; d.val = v; } else { bad = true; m = d.fn ? run(d.fn) || light(d.obj) : light(d.obj); }
   A.model = m; cache = {}; A.rebuild({drag: true}); if (d.k === 'push') pushDims(d.id); updLabels(d.id);
   A.chip(x, d.finger ? y - 96 : y, bad ? (d.why || 'não dá mais') : txt(v)); A.vlabel(typeof v === 'number' ? fm(Math.abs(v)) : fm(d.len || 0));
 }
-function updLabels(id) { const i = info(id); if (i) hs.forEach(x => { if (x.k.startsWith('len')) { const s = x.e.querySelector('span'), sm = s.querySelector('small'); s.textContent = fm(i[x.k]) + ' m'; if (sm) s.append(sm); } }); }
+function updLabels(id) { const w = wallOf(id), i = w && {lenL: lens(w).L, lenR: lens(w).R}; if (i) hs.forEach(x => { if (x.k.startsWith('len')) { const s = x.e.querySelector('span'), sm = s.querySelector('small'); s.textContent = fm(i[x.k]) + ' m'; if (sm) s.append(sm); } }); }
 function snapPush(q, s, finger) {   // passo redondo na medida da sala, ou alinhado com paredes paralelas
   const ppm = A.pxPerM(p3(q.a, q.y)), st = stepUI(p3(q.a, q.y)); let b = null;
-  segs().forEach(z => { if (z.id === q.id || Math.abs(z.u[0] * q.u[1] - z.u[1] * q.u[0]) > 1e-3 || Math.abs(z.y - q.y) > 1e-3) return; const k = (z.a[0] - q.a[0]) * q.n[0] + (z.a[1] - q.a[1]) * q.n[1], d = Math.abs(k - s) * ppm; const w = [(z.a[0] - q.a[0]) * q.u[0] + (z.a[1] - q.a[1]) * q.u[1], (z.b[0] - q.a[0]) * q.u[0] + (z.b[1] - q.a[1]) * q.u[1]], over = Math.min(q.len, Math.max(...w)) - Math.max(0, Math.min(...w)); if (over > 0.05) return; if (Math.abs(k) > 0.02 && d < (finger ? 13 : 9) && (!b || d < b.d)) b = {d, k}; });
+  segs().forEach(z => { if (q.ids.includes(z.id) || Math.abs(z.u[0] * q.u[1] - z.u[1] * q.u[0]) > 1e-3 || Math.abs(z.y - q.y) > 1e-3) return; const k = (z.a[0] - q.a[0]) * q.n[0] + (z.a[1] - q.a[1]) * q.n[1], d = Math.abs(k - s) * ppm; const w = [(z.a[0] - q.a[0]) * q.u[0] + (z.a[1] - q.a[1]) * q.u[1], (z.b[0] - q.a[0]) * q.u[0] + (z.b[1] - q.a[1]) * q.u[1]], over = Math.min(q.len, Math.max(...w)) - Math.max(0, Math.min(...w)); if (over > 0.05) return; if (Math.abs(k) > 0.02 && d < (finger ? 13 : 9) && (!b || d < b.d)) b = {d, k}; });
   return b ? b.k : A.roundTo(s, st);
 }
 /* as medidas das duas divisões vizinhas enquanto se empurra */
 let dimEls = [];
 function clearDims() { dimEls.forEach(e => e.remove()); dimEls = []; }
 function gaps(id) {
-  const q = seg(id); if (!q) return []; const out = [], m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2];
-  [1, -1].forEach(s => { let b = null; segs().forEach(z => { if (z.id === id || Math.abs(z.u[0] * q.u[1] - z.u[1] * q.u[0]) > 0.02 || Math.abs(z.y - q.y) > 1e-3) return;
+  const q = wallOf(id); if (!q) return []; const out = [], m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2];
+  [1, -1].forEach(s => { let b = null; segs().forEach(z => { if (q.ids.includes(z.id) || Math.abs(z.u[0] * q.u[1] - z.u[1] * q.u[0]) > 0.02 || Math.abs(z.y - q.y) > 1e-3) return;
     const w = [(z.a[0] - q.a[0]) * q.u[0] + (z.a[1] - q.a[1]) * q.u[1], (z.b[0] - q.a[0]) * q.u[0] + (z.b[1] - q.a[1]) * q.u[1]], lo = Math.max(0, Math.min(...w)), hi = Math.min(q.len, Math.max(...w)); if (hi - lo < 0.2) return;
     const nz = z.n[0] * q.n[0] + z.n[1] * q.n[1] > 0 ? 1 : -1, k = (z.a[0] - q.a[0]) * q.n[0] + (z.a[1] - q.a[1]) * q.n[1] + nz * z.c, f0 = q.c + s * q.t / 2, f1 = k - s * z.t / 2, g = (f1 - f0) * s; if (g > 0.02 && (!b || g < b.g)) b = {g, f0, f1, t: (lo + hi) / 2}; });
     if (b) { const p = f => [q.a[0] + q.u[0] * b.t + q.n[0] * f, q.a[1] + q.u[1] * b.t + q.n[1] * f]; out.push({g: b.g, a: p(b.f0), b: p(b.f1), y: q.y}); } });
@@ -731,19 +753,19 @@ function dragUp(e) {
 function finishOp(d) {
   const v = d.val, r = op(d.fn, null, {what: d.k === 'push' ? 'move' : d.k === 'h' ? 'h' : 'length', value: d.k === 'push' ? v : d.k === 'h' ? v : d.len, seg: d.id}); if (!r) return;
   A.lastOp = {type: 'wallEdit', base: d.base, id: d.id, k: d.k, val: v}; A.vlabel(typeof v === 'number' ? fm(Math.abs(v)) : fm(d.len));
-  A.hint(d.k === 'push' ? 'Parede empurrada ' + fm(Math.abs(v)) + ' m' : d.k === 'h' ? 'Altura: ' + fm(v) + ' m' : 'Parede com ' + fm(info(d.id) && seg(d.id) ? seg(d.id).len : d.len) + ' m. Toca na medida para acertar');
+  A.hint(d.k === 'push' ? 'Parede empurrada ' + fm(Math.abs(v)) + ' m' : d.k === 'h' ? 'Altura: ' + fm(v) + ' m' : 'Parede com ' + fm(wallOf(d.id) ? wallOf(d.id).len : d.len) + ' m. Toca na medida para acertar');
 }
 function dragCancel(e) { const d = drag; if (!d || (e && e.pointerId !== d.pid)) return; const mv = d.moved; endDrag(); if (mv) { A.model = JSON.parse(d.base); A.rebuild(); } }
 A.registerTool({id: 'wallDrag', label: 'Distância', cancel() {}}); A.registerTool({id: 'wallPad', label: 'Medida', cancel() {}}); A.registerTool({id: 'wallEdit', label: 'Distância',
-  revalue(nums, L) { A.model = JSON.parse(L.base); cache = {}; const v = Math.abs(nums[0]), fn = L.k === 'push' ? m => SW().move(m, L.id, v * (Math.sign(L.val) || 1)) : L.k === 'h' ? m => SW().set(m, L.id, {h: v}) : m => SW().setLength(m, L.id, v, {fixed: L.k === 'a' ? 'b' : 'a', measure: 'axis'}); const r = op(fn, L.k === 'push' ? 'Empurrada ' + fm(v) + ' m' : fm(v) + ' m', {what: L.k, value: v}); if (r) A.lastOp = L; else A.commit(L.base); }});
+  revalue(nums, L) { A.model = JSON.parse(L.base); cache = {}; const v = Math.abs(nums[0]), q = wallOf(L.id), fn = L.k === 'push' ? m => pushW(m, q, v * (Math.sign(L.val) || 1)) : L.k === 'h' ? m => SW().set(m, q.ids, {h: v}) : m => stretch(m, q, L.k, v); const r = op(fn, L.k === 'push' ? 'Empurrada ' + fm(v) + ' m' : fm(v) + ' m', {what: L.k, value: v}); if (r) A.lastOp = L; else A.commit(L.base); }});
 /* a própria parede já selecionada também se arrasta (caneta, rato, ou dedo quando não há caneta) */
 A.stage.addEventListener('pointerdown', e => {
   if (e.target !== A.cv) return;
   if (drag) { if (!drag.moved && drag.body && e.pointerType === 'touch') { const d = drag; drag = null; handOver(d); } return; }
-  if (A.tool !== 'select' || ids.size !== 1 || multi || A.st || e.button > 0 || (e.pointerType === 'touch' && !A.fingersDraw())) return;
+  if (A.tool !== 'select' || !ids.size || walls(ids).length !== 1 || multi || A.st || e.button > 0 || (e.pointerType === 'touch' && !A.fingersDraw())) return;
   const hf = A.hitFace(e.clientX, e.clientY), id = hf && segOfFace(hf.fi); if (!id || !ids.has(id)) return;
   if (F().pickInst) { const pi = F().pickInst(e.clientX, e.clientY); if (pi && pi.dist < hf.dist) return; }
-  const p = hf.p.slice(); startDrag(e, 'push', id, {p, ev: e}); try { A.cv.setPointerCapture(e.pointerId); } catch (z) {}
+  const p = hf.p.slice(); startDrag(e, 'push', walls(ids)[0].id, {p, ev: e}); try { A.cv.setPointerCapture(e.pointerId); } catch (z) {}
 }, true);
 function handOver(d) { const c = d.lastEv || d.body.ev; A.cv.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, clientX: c.clientX, clientY: c.clientY, pointerId: d.pid, pointerType: c.pointerType, isPrimary: true, button: 0, buttons: 1, width: 1, height: 1})); }
 A.stage.addEventListener('pointermove', e => { if (drag && drag.body && e.pointerId === drag.pid) { e.stopPropagation(); drag.lastEv = e; dragMove(e); } }, true);
@@ -754,23 +776,23 @@ A.stage.addEventListener('pointercancel', e => { if (drag && drag.body && e.poin
 EXT.copyMode = () => copyOn && A.tool === 'move';
 function moveDown(x, y, finger) {
   if (A.st) { A.st.press = 'far'; return true; }
-  const q = wallAt(x, y, finger); if (!q && !ids.size) return false; if (q && !ids.has(q.id)) { ids.clear(); ids.add(q.id); A.sel.f.clear(); sync(); A.drawSel(); }
+  const q = wallAt(x, y, finger); if (!q && !ids.size) return false; if (q && !ids.has(q.id)) { ids.clear(); wallOf(q.id).ids.forEach(i => ids.add(i)); A.sel.f.clear(); sync(); A.drawSel(); }
   const g = seg([...ids][0]), lv = q && q.hf ? q.hf.p : A.rayGround(A.setRay(x, y), g.y); if (!lv) return true;
-  A.st = {kind: 'wallMove', base: A.snapJ(), baseObj: JSON.parse(A.snapJ()), obj: A.cloneFull(A.model), ids: [...ids], from: lv, press: 'start', d: null, finger}; A.setHL([]);
+  A.st = {kind: 'wallMove', base: A.snapJ(), baseObj: A.model, obj: A.model, ids: [...ids], from: lv, press: 'start', d: null, finger}; A.setHL([]);
   A.hint(copyOn ? 'Leva a cópia até ao sítio e larga' : 'Leva a parede até ao sítio e larga'); A.vlabel(); return true;
 }
 const attached = (q, set) => [q.na, q.nb].some(n => segs().some(z => !set.has(z.id) && (z.na === n || z.nb === n)));
 function moveMove(x, y, pressed, finger) {
   const s = A.st; if (pressed && s.press === 'start' && (s.maxd || 0) <= TAP_PX(finger)) return;
-  const set = new Set(s.ids); A.model = s.obj; cache = {}; const q = seg(s.ids[0]), one = s.ids.length === 1, par = one && (copyOn || attached(q, set)), n = [q.n[0], 0, q.n[1]]; let fn, txt, L; A.clearFx();
+  const set = new Set(s.ids); A.model = s.obj; cache = {}; const WL = walls(new Set(s.ids)), q = WL[0], one = WL.length === 1, par = one && (copyOn || attached(q, set)), n = [q.n[0], 0, q.n[1]]; let fn, txt, L; A.clearFx();
   if (par) {   // ligada a outras: empurra-se na perpendicular, as vizinhas acompanham; a cópia fica paralela
-    const k = A.closestOnLine(A.setRay(x, y), s.from, n); if (k == null) return; const v = copyOn ? A.roundTo(k, stepUI(s.from)) : snapPush(q, k, finger); s.val = v; L = Math.abs(v); fn = m => copyOn ? SW().duplicate(m, q.id, v) : SW().move(m, q.id, v); A.fxLine(s.from, add(s.from, mul(n, v)), ACC, true);
+    const k = A.closestOnLine(A.setRay(x, y), s.from, n); if (k == null) return; const v = copyOn ? A.roundTo(k, stepUI(s.from)) : snapPush(q, k, finger); s.val = v; L = Math.abs(v); fn = m => copyOn ? copyW(m, q, v) : pushW(m, q, v); s.w = q; A.fxLine(s.from, add(s.from, mul(n, v)), ACC, true);
   } else {
     const st = stepUI(s.from), g = A.rayPlane(A.setRay(x, y), s.from, [0, 1, 0]); if (!g) return; let d = [A.roundTo(g[0] - s.from[0], st), A.roundTo(g[2] - s.from[2], st)]; if (Math.abs(d[0]) < Math.abs(d[1]) * 0.14) d[0] = 0; if (Math.abs(d[1]) < Math.abs(d[0]) * 0.14) d[1] = 0; L = Math.hypot(...d); s.val = d; A.fxLine(s.from, add(s.from, [d[0], 0, d[1]]), ACC, true);
     fn = m => shift(m, s.ids, d, copyOn);
   }
-  const m = A.cloneFull(s.obj); let r = {ok: true}; if (L > 1e-6) try { r = fn(m); } catch (e) { console.warn(e); r = {ok: false}; }
-  if (r && r.ok !== false) { s.fn = L > 1e-6 ? fn : null; s.L = L; A.model = m; } else { s.why = r && r.reason; A.model = s.fn ? (() => { const z = A.cloneFull(s.obj); s.fn(z); return z; })() : A.cloneFull(s.obj); }
+  const m = light(s.obj); let r = {ok: true}; if (L > 1e-6) try { r = fn(m); } catch (e) { console.warn(e); r = {ok: false}; }
+  if (r && r.ok !== false) { s.fn = L > 1e-6 ? fn : null; s.L = L; A.model = m; } else { s.why = r && r.reason; A.model = s.fn ? (() => { const z = light(s.obj); s.fn(z); return z; })() : light(s.obj); }
   cache = {}; A.rebuild({drag: true}); if (one) pushDims(q.id); A.vlabel(fm(L)); A.chip(x, finger ? y - 96 : y, r && r.ok !== false ? fm(L) + ' m' : s.why || 'aqui não dá'); A.req();
 }
 function shift(m, L, d, copy) {
@@ -784,7 +806,7 @@ A.registerTool({id: 'wallMove', label: 'Distância', anchor: () => null, cancel(
   release() { const s = A.st, drag1 = (s.maxd || 0) > TAP_PX(s.finger); if (s.press === 'start' && !drag1) { s.press = null; A.hint('Agora toca no sítio novo, ou escreve a distância'); return; } s.press = null; this.commit(s); },
   commit(s) { A.st = null; clearDims(); A.clearFx(); A.chip(0, 0, ''); A.model = JSON.parse(s.base); cache = {}; if (!s.fn) { A.rebuild(); A.hint(s.why || 'A parede ficou onde estava'); return; }
     const cp = copyOn; if (op(s.fn, (cp ? 'Copiada a ' : 'Parede movida ') + fm(s.L) + ' m', {what: cp ? 'copy' : 'move', value: s.val, segs: s.ids}, cp ? r => r.seg || s.ids : null)) A.hint(cp ? 'Cópia feita' : 'Movida. Escreve outro valor para corrigir'); },
-  value(nums) { const s = A.st, v = Math.abs(nums[0]), q = segs().find(z => z.id === s.ids[0]); if (typeof s.val === 'number' || s.val == null) { const g = (Math.sign(s.val) || 1) * v; s.fn = m => copyOn ? SW().duplicate(m, q.id, g) : SW().move(m, q.id, g); s.val = g; } else { const l = Math.hypot(...s.val) || 1, d = [s.val[0] / l * v, s.val[1] / l * v]; s.fn = m => shift(m, s.ids, d, copyOn); s.val = d; } s.L = v; this.commit(s); }});
+  value(nums) { const s = A.st, v = Math.abs(nums[0]), q = s.w || wallOf(s.ids[0]); if (typeof s.val === 'number' || s.val == null) { const g = (Math.sign(s.val) || 1) * v; s.fn = m => copyOn ? copyW(m, q, g) : pushW(m, q, g); s.val = g; } else { const l = Math.hypot(...s.val) || 1, d = [s.val[0] / l * v, s.val[1] / l * v]; s.fn = m => shift(m, s.ids, d, copyOn); s.val = d; } s.L = v; this.commit(s); }});
 
 /* ================================================================ desenho livre: pegas nos cantos e no meio das arestas */
 let fh = [];
@@ -820,11 +842,10 @@ function placeRooms(sr) {
   if (k !== rmKey) { rmKey = k; rl.forEach(x => x.e.remove()); rl = R.map(r => { const e = h('button', 'wroom', `<b>${esc(roomName(r))}</b><span>${fa(r.area)} m²</span>`); e.type = 'button'; e.dataset.room = r.id; e.setAttribute('aria-label', roomName(r) + ', ' + fa(r.area) + ' metros quadrados. Tocar para mudar o nome'); e.onclick = () => renameRoom(r); ov.append(e); return {r, e}; }); }
   rl.forEach(({r, e}) => { const y = segs().length ? segs()[0].y : 0, c = r.center || [0, 0], p = at(p3(c.length > 2 ? [c[0], c[2]] : c, y), sr); let w = 0; (r.poly || []).forEach(v => { const z = at(p3(v.length > 2 ? [v[0], v[2]] : v, y), sr); w = Math.max(w, Math.abs(z.x - p.x)); }); e.classList.toggle('off', !p.ok || w < 26 || !!drag || !!A.st); e.classList.toggle('ro', A.tool !== 'select'); put(e, p.x, p.y); });
 }
-function setRoomName(m, r, n) { if (SW().nameRoom) return SW().nameRoom(m, r.id, n); m.w.rooms = m.w.rooms || {}; const c = m.w.rooms[r.id]; m.w.rooms[r.id] = c && typeof c === 'object' ? Object.assign({}, c, {name: n}) : n; return {ok: true}; }
 const rbox = h('div', 'wrn'); rbox.id = 'roomName'; document.body.append(rbox);
 function renameRoom(r) {
   rbox.innerHTML = `<form><b>Nome desta divisão</b><div class="wrn-s">${['Sala', 'Cozinha', 'Quarto', 'Casa de banho', 'Corredor', 'Escritório'].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}</div><div class="wrn-i"><input maxlength="24" enterkeyhint="done" aria-label="Nome" value="${esc(r.name || '')}" placeholder="Outro nome"><button type="submit">Guardar</button></div></form>`;
-  rbox.classList.add('show'); const go = n => { rbox.classList.remove('show'); n = n.trim(); if (!n || n === r.name) return; const base = A.snapJ(); setRoomName(A.model, r, n); A.lastOp = null; A.commit(base); A.rebuild(); A.emit('wall:edit', {what: 'room', name: n}); };
+  rbox.classList.add('show'); const go = n => { rbox.classList.remove('show'); n = n.trim(); if (!n || n === r.name) return; const base = A.snapJ(); SW().nameRoom(A.model, r.id, n); A.lastOp = null; A.commit(base); A.rebuild(); A.emit('wall:edit', {what: 'room', name: n}); };
   rbox.querySelectorAll('[data-n]').forEach(b => b.onclick = () => go(b.dataset.n)); rbox.querySelector('form').onsubmit = e => { e.preventDefault(); go(rbox.querySelector('input').value); };
 }
 rbox.addEventListener('pointerdown', e => { if (e.target === rbox) rbox.classList.remove('show'); });
