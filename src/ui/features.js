@@ -545,86 +545,7 @@ A.registerTool({id: 'moveInst', label: 'Distância', anchor: () => A.st && A.st.
 /* ================= Rodar ================= */
 A.registerTool({id: 'rotate', key: 'q', hint: 'Toca num objeto para o rodar 90°', down() { A.toast('Toca num objeto da biblioteca para o rodar'); }});
 
-/* ================= Parede ================= */
-function wallFootprint(pts, closed) {
-  // contorno 2D (xz) da parede para pré-visualização
-  const t = S.wallThickness, al = S.wallAlign;
-  const lo = al === 'center' ? -t / 2 : al === 'left' ? 0 : -t, hi = lo + t;
-  const P = pts.map(p => [p[0], p[2]]);
-  const off = d => {
-    const n = P.length, out = [];
-    for (let i = 0; i < n; i++) {
-      const prev = P[(i - 1 + n) % n], cur = P[i], next = P[(i + 1) % n];
-      const hasPrev = closed || i > 0, hasNext = closed || i < n - 1;
-      const dirOf = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
-      const n1 = hasPrev ? dirOf(prev, cur) : dirOf(cur, next), n2 = hasNext ? dirOf(cur, next) : n1;
-      const l1 = [-n1[1], n1[0]], l2 = [-n2[1], n2[0]];
-      const bis = [l1[0] + l2[0], l1[1] + l2[1]], bl = Math.hypot(...bis) || 1, b = [bis[0] / bl, bis[1] / bl];
-      const k = Math.min(4, 1 / Math.max(0.25, b[0] * l1[0] + b[1] * l1[1]));
-      out.push([cur[0] + b[0] * d * k, cur[1] + b[1] * d * k]);
-    }
-    return out;
-  };
-  const A1 = off(lo), A2 = off(hi), y = pts[0][1];
-  const to3 = q => [q[0], y, q[1]];
-  return closed ? [A1.map(to3), A2.map(to3)] : [[...A1, ...A2.slice().reverse()].map(to3)];
-}
-function wallPreview(pts, closed) {
-  A.clearFx();
-  if (pts.length < 2) return;
-  for (let i = 0; i + 1 < pts.length; i++) A.fxLine(pts[i], pts[i + 1], 0x6b6f76, true);
-  wallFootprint(pts, closed).forEach(loop => A.fxLine(loop, null, 0x1a6fe0, false, true));
-}
-A.registerTool({
-  id: 'wall', key: 'w', lock: true, wantsInfer: true, label: 'Comprimento',
-  get hint() { return 'Toca onde começa a parede (' + A.fmt(S.wallThickness) + ' × ' + A.fmt(S.wallHeight) + ' m · muda nas Definições)'; },
-  anchor() { return A.st && A.st.pts ? A.st.pts[A.st.pts.length - 1] : null; },
-  activate() {},
-  cancel() { $('doneBtn').style.display = 'none'; },
-  down(x, y, finger) {
-    const s = A.st, anchor = s && s.pts ? s.pts[s.pts.length - 1] : null;
-    const inf = A.inferAt(x, y, finger, anchor); if (!inf) return;
-    let p = inf.p.slice();
-    if (!s) { p[1] = Math.abs(p[1]) < 1e-6 ? 0 : p[1]; A.st = {kind: 'wall', pts: [p], yb: p[1]}; $('doneBtn').style.display = 'flex'; A.hint('Toca no ponto seguinte. Fecha no início para fazer uma divisão'); A.vlabel(); return; }
-    p[1] = s.yb;
-    this.addPt(p);
-  },
-  addPt(p) {
-    const s = A.st;
-    if (dist(p, s.pts[s.pts.length - 1]) < 1e-6) { this.finish(false); return; }
-    if (s.pts.length >= 3 && dist(p, s.pts[0]) < 1e-6) { this.finish(true); return; }
-    s.dir = norm(sub(p, s.pts[s.pts.length - 1])); s.pts.push(p); s.cur = null; A.setLock(null);
-    wallPreview(s.pts, false); A.hint('Continua, fecha no início, ou toca em Concluir'); A.vlabel(A.fmt(dist(s.pts[s.pts.length - 2], p)));
-  },
-  move(x, y, pressed, finger, inf) {
-    const s = A.st;
-    if (!s) { A.clearFx(); if (inf) { A.showInf(inf); A.chip(x, y, A.chipText(inf)); } A.req(); return; }
-    if (!inf) return;
-    const p = [inf.p[0], s.yb, inf.p[2]]; s.cur = p;
-    wallPreview([...s.pts, p], false); A.showInf(inf, s.pts[s.pts.length - 1]);
-    const l = dist(s.pts[s.pts.length - 1], p); A.vlabel(A.fmt(l)); A.chip(x, y, A.fmt(l) + ' m' + (A.chipText(inf) ? ' · ' + A.chipText(inf) : '')); A.req();
-  },
-  up() { const s = A.st; if (s && s.cur) this.addPt(s.cur); },
-  value(nums) {
-    const s = A.st, last = s.pts[s.pts.length - 1];
-    let u = A.lock ? A.lock.u : s.cur && dist(s.cur, last) > 1e-9 ? norm(sub(s.cur, last)) : (s.dir || [1, 0, 0]);
-    u = norm([u[0], 0, u[2]]);
-    this.addPt(add(last, mul(u, nums[0])));
-  },
-  finish(closed) {
-    const s = A.st; A.st = null; A.clearFx(); A.chip(0, 0, ''); $('doneBtn').style.display = 'none';
-    if (!s || s.pts.length < 2) { A.hint(this.hint); return; }
-    if (!K.walls) { A.toast('A ferramenta de paredes ainda não está no motor'); return; }
-    const base = A.snapJ();
-    try {
-      const r = K.walls(A.model, s.pts, {thickness: S.wallThickness, height: S.wallHeight, align: S.wallAlign, closed});
-      if (r && r.ok === false) { A.model = JSON.parse(base); A.toast(r.reason || 'Não consegui fazer estas paredes'); A.rebuild(); return; }
-    } catch (e) { console.warn(e); A.model = JSON.parse(base); A.rebuild(); A.toast('Não consegui fazer estas paredes'); return; }
-    A.lastOp = null; A.commit(base); A.rebuild();
-    A.hint(closed ? 'Divisão feita. Põe portas e janelas pela Biblioteca' : 'Paredes feitas');
-  }
-});
-$('doneBtn').addEventListener('click', () => { if (A.st && A.st.kind === 'wall') A.EXT.tools.wall.finish(false); });
+/* A ferramenta Parede, a seleção de paredes inteiras e as pegas estão em ui/walls-ui.js (v0.5) */
 
 /* ================= Biblioteca ================= */
 let libCat = null, curItem = null, curParams = null, editInst = null;
@@ -722,6 +643,15 @@ $('libPlace').onclick = () => {
 };
 // ponte para o catálogo (ui/library-ui.js)
 A.EXT.lib = {
+  // v0.5: porta/janela posta diretamente numa parede (ui/walls-ui.js). p = ponto na face, n = normal virada para quem olha
+  placeOnWall(item, p, n, y0) {
+    setCur(item); const built = buildCur(), bb = builtBox(built), pos = add([p[0], y0, p[2]], mul(n, 0.0005 - bb[0][2]));
+    const T = new THREE.Matrix4().makeTranslation(pos[0], pos[1], pos[2]).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(n[0], n[2]))).toArray();
+    const id = K.place(A.model, defForCur(built), T); let r = {ok: true};
+    if (built.cut) r = K.openingForInst(A.model, id) || r;
+    return {id, ok: r.ok !== false, reason: r.reason};
+  },
+  cut(item) { setCur(item); return buildCur().cut || null; },
   select(item) { setCur(item); },
   openItem(item, params) { openItem(item, params); },
   get cur() { return curItem; }, get params() { return curParams; }, get editing() { return editInst; },

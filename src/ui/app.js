@@ -20,6 +20,12 @@ const now = () => performance.now();
 const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {},
   onSave: [], onBack: [], store: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo
 
+// v0.5: emissor mínimo — A.on('tool'|'wall:add'|'wall:edit'|'select'|'commit', fn) devolve a função que desliga
+const listeners = {};
+function on(name, fn) { (listeners[name] = listeners[name] || []).push(fn); return () => { listeners[name] = listeners[name].filter(f => f !== fn); }; }
+function emit(name, data) { const L = listeners[name]; if (L) L.slice().forEach(fn => { try { fn(data || {}); } catch (e) { console.warn(e); } }); }
+EXT.on = on; EXT.emit = emit;
+
 /* ================= modelo e histórico ================= */
 let model = K.create();
 let undoStack = [], redoStack = [], lastOp = null;
@@ -46,9 +52,12 @@ const HIST_MAX = 200, HIST_BYTES = 30 * 1024 * 1024;
 const histBytes = S => { let n = 0; for (let i = 0; i < S.length; i++) n += S[i].length; return n; };
 // tira os passos mais antigos (do fundo da pilha) até caber; fica sempre pelo menos 1
 function trimHist(S) { let n = histBytes(S); while (S.length > 1 && (S.length > HIST_MAX || n > HIST_BYTES)) n -= S.shift().length; }
-function commit(base) { pendingPreview = null; undoStack.push(base); trimHist(undoStack); redoStack = []; clearSel(); save(); updUndo(); }
+function commit(base) { pendingPreview = null; undoStack.push(base); trimHist(undoStack); redoStack = []; clearSel(); save(); updUndo(); emit('commit', {op: lastOp ? lastOp.type : null}); }
+// tira o último passo do histórico (para refazer a mesma operação com outra medida) e devolve-o
+function popUndo() { const b = undoStack.pop(); updUndo(); return b; }
 function updUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
-function undo() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); trimHist(redoStack); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
+function undo() { const ex = EXT.tools[tool], keep = ex && ex.beforeUndo ? ex.beforeUndo() : null; undo0(); if (keep) keep(); }
+function undo0() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); trimHist(redoStack); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
 function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); trimHist(undoStack); model = JSON.parse(redoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
 
 // cópia de trabalho para as pré-visualizações (R-14): só a geometria solta é copiada a fundo;
@@ -57,6 +66,14 @@ function cloneGeom(m) {
   const f = new Array(m.f.length);
   for (let i = 0; i < m.f.length; i++) { const a = m.f[i], b = Object.assign({}, a); b.o = a.o.slice(); if (a.h) b.h = a.h.map(L => L.slice()); f[i] = b; }
   return Object.assign({}, m, {v: m.v.map(p => p.slice()), e: m.e.map(e => e.slice()), f, g: (m.g || []).slice()});
+}
+// cópia para pré-visualizar operações de paredes: também soltam-se os objetos (seguem a parede) e m.w
+function cloneFull(m) {
+  const c = cloneGeom(m);
+  if (m.w) c.w = JSON.parse(JSON.stringify(m.w));
+  if (m.inst) c.inst = m.inst.map(it => { const o = Object.assign({}, it); if (it.T) o.T = it.T.slice(); if (it.opening && typeof it.opening === 'object') o.opening = JSON.parse(JSON.stringify(it.opening)); return o; });
+  if (m.defs) { c.defs = {}; for (const k in m.defs) c.defs[k] = Object.assign({}, m.defs[k]); }
+  return c;
 }
 // no máximo 1 atualização da pré-visualização por frame: os movimentos da caneta entre frames juntam-se
 let pendingPreview = null;
@@ -275,14 +292,14 @@ function panBetween(x0, y0, x1, y1, P) {
   if (!h0 || !h1) return;
   const d = T3(sub(h0, h1)); camera.position.add(d); target.add(d); req();
 }
-function animateTo(pos, tgt) { anim = {t0: performance.now(), dur: 160, p0: camera.position.clone(), p1: pos, t0v: target.clone(), t1v: tgt}; req(); }
-function fitBox(box, dirOverride) {
+function animateTo(pos, tgt, dur) { anim = {t0: performance.now(), dur: dur && !matchMedia('(prefers-reduced-motion: reduce)').matches ? dur : 160, p0: camera.position.clone(), p1: pos, t0v: target.clone(), t1v: tgt}; req(); }
+function fitBox(box, dirOverride, dur) {
   const s = box.getBoundingSphere(new THREE.Sphere());
   const r = Math.max(1, s.radius);
   const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
   const d = r / Math.sin(Math.min(vf, hf) / 2) * 1.1;
   const dir = dirOverride || camera.position.clone().sub(target).normalize();
-  animateTo(s.center.clone().addScaledVector(dir, d), s.center.clone());
+  animateTo(s.center.clone().addScaledVector(dir, d), s.center.clone(), dur);
 }
 function modelBox() {
   const box = new THREE.Box3();
@@ -299,9 +316,20 @@ function setView(kind) {
   if (kind === 'fit') { fit(); return; }
   fitBox(modelBox(), T3(norm(dirs[kind])));
 }
-function setPlan(on) {
+function setPlan(on, quiet) {
   planMode = on; $('planBadge').style.display = on ? 'flex' : 'none';
-  if (on) toast('Planta: arrastar desloca, dois dedos aproximam');
+  if (on && !quiet) toast('Planta: arrastar desloca, dois dedos aproximam');
+}
+
+// planta «suave» para desenhar paredes: mantém o sítio e a escala (sem nada desenhado, enquadra um terreno de 10 m)
+function planView(on) {
+  if (on) {
+    setPlan(true, true);
+    if (!model.v.length) { fitBox(modelBox(), T3(norm([0, 1, 0.0008]))); return; }
+    const s = modelBox().getBoundingSphere(new THREE.Sphere()), vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+    const all = Math.max(3.2, s.radius + 1.2) / Math.sin(Math.min(vf, hf) / 2) * 1.05, d = Math.max(all, 4), c = s.center.clone(); c.y = 0;
+    animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320);
+  } else { setPlan(false); const s = modelBox(); fitBox(s, T3(norm([1, 0.85, 1.25])), 420); }
 }
 
 /* ================= ecrã ================= */
@@ -610,7 +638,7 @@ function setTool(t) {
   document.querySelectorAll('#tools button').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   $('palette').classList.toggle('show', t === 'paint');
   $('locks').classList.toggle('show', LOCK_TOOLS.has(t) || !!(EXT.tools[t] && EXT.tools[t].lock));
-  hint(HINTS[t] || (EXT.tools[t] && EXT.tools[t].hint) || ''); vlabel(); setHL([]); clearFx(); req(); hotSnap();
+  hint(HINTS[t] || (EXT.tools[t] && EXT.tools[t].hint) || ''); vlabel(); setHL([]); clearFx(); req(); hotSnap(); emit('tool', {tool: t});
 }
 function cancelTool() {
   const ex = EXT.tools[tool]; if (ex && ex.cancel) try { ex.cancel(); } catch (e) {}
@@ -631,7 +659,11 @@ function setLock(l) {
 }
 function camHint(p) { return norm(sub(A3(camera.position), p)); }
 
-/* ---------- linha ---------- */
+/* ---------- linha ----------
+   Tocar ponto a ponto e arrastar funcionam os dois e podem misturar-se (v0.5):
+   • carregar na ponta anterior continua (antes acabava a linha); tocar 2× na ponta acaba;
+   • depois de um arrasto, carregar noutro sítio começa outra linha; depois de toques, a linha segue até acabar ou fechar. */
+const DBL_MS = 450, DRAG_PX = 14;
 function lineHover(x, y, inf) {
   clearFx();
   if (!st) { showInf(inf); chip(x, y, chipText(inf)); return; }
@@ -647,11 +679,19 @@ function lineHover(x, y, inf) {
 function lineDown(inf) {
   if (!inf) return;
   if (!st) {
-    st = {kind: 'line', start: inf.p, last: inf.p, n0: model.f.length, segs: 0};
-    $('doneBtn').style.display = 'flex'; hint('Toca no ponto seguinte. Escreve o comprimento se quiseres'); vlabel();
+    st = {kind: 'line', start: inf.p, last: inf.p, n0: model.f.length, segs: 0, press: 'start', tapT: 0};
+    $('doneBtn').style.display = 'flex'; hint('Toca ou arrasta até ao ponto seguinte'); vlabel();
     return;
   }
-  lineTo(inf.p, inf);
+  st.press = dist(inf.p, st.last) < 1e-6 ? 'end' : 'far'; st.cur = inf;
+  if (st.press === 'far') lineHover(st.x0 || 0, st.y0 || 0, inf);
+}
+function lineUp() {
+  const s = st, drag = (s.maxd || 0) > DRAG_PX, far = s.cur && dist(s.cur.p, s.last) > 1e-6, how = s.press; s.press = null;
+  if (how === 'far') { if (far) { lineTo(s.cur.p, s.cur); if (st) st.tapT = now(); } return; }
+  if (drag) { if (!far) { if (how === 'start') finishLine(); return; } lineTo(s.cur.p, s.cur); if (st) finishLine(null, true); return; }
+  if (how === 'end' && s.tapT && now() - s.tapT < DBL_MS) { finishLine(); return; }
+  s.tapT = now(); if (how === 'end') hint('A linha continua daqui. Toca 2× para acabar');
 }
 function lineTo(p, inf) {
   if (dist(p, st.last) < 1e-6) { finishLine(); return; }
@@ -660,12 +700,59 @@ function lineTo(p, inf) {
   lastOp = {type: 'line', base, a: st.last, u: norm(sub(p, st.last))};
   commit(base); rebuild();
   st.segs++;
-  const closed = dist(p, st.start) < 1e-6 || model.f.length > nf;
-  if (closed) { finishLine(model.f.length > nf ? 'Face criada' : null); return; }
-  st.last = p; setLock(null); soft = null;
-  hint('Continua, ou toca em Concluir'); vlabel(fmt(dist(lastOp.a, p)));
+  const made = model.f.length > nf, closed = dist(p, st.start) < 1e-6 || made;
+  if (closed) { if (made) faceFlash(nf); finishLine(made ? 'Face fechada' + (faceArea(model.f.length - 1) > 0.005 ? ': ' + fmtA(faceArea(model.f.length - 1)) + ' m²' : '') : null, !made); return; }
+  st.last = p; st.cur = null; setLock(null); soft = null;
+  hint('Continua, ou toca 2× para acabar'); vlabel(fmt(dist(lastOp.a, p)));
 }
-function finishLine(msg) { st = null; clearFx(); chip(0, 0, ''); $('doneBtn').style.display = 'none'; hint(msg ? msg + '. ' + HINTS.line : HINTS.line); setLock(null); req(); }
+function finishLine(msg, check) {
+  const segs = st ? st.segs : 0, last = lastOp && lastOp.type === 'line' ? lastOp : null;
+  st = null; clearFx(); chip(0, 0, ''); $('doneBtn').style.display = 'none'; hint(msg ? msg + '. ' + HINTS.line : HINTS.line); setLock(null); req();
+  if (msg) toast(msg); else if (last && (check || segs)) lineHealth(last);
+}
+const fmtA = a => a.toFixed(1).replace('.', ',');
+function faceArea(fi) { const f = model.f[fi]; if (!f) return 0; let a = 0; triangulate(f).tris.forEach(t => { const [p, q, r] = t.map(i => model.v[i]); a += len(cross(sub(q, p), sub(r, p))) / 2; }); return a; }
+function faceFlash(from) { const L = []; for (let i = from; i < model.f.length; i++) L.push(i); setHL(L); setTimeout(() => { if (!st) setHL([]); }, 900); }
+/* a linha acabou sem fazer uma face: dizer porquê (faltam x cm, ou os pontos não estão no mesmo plano) e oferecer «Fechar» */
+function freePath(vi) {
+  const onF = new Set(); model.f.forEach(f => K.loopsOf(f).forEach(L => L.forEach((a, i) => onF.add(K.ek(a, L[(i + 1) % L.length])))));
+  const adj = new Map(); model.e.forEach(([a, b]) => { if (onF.has(K.ek(a, b))) return; (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); });
+  if (!adj.has(vi)) return null;
+  const walk = (from, prev) => { const out = []; let c = from, p = prev; for (let k = 0; k < 400; k++) { out.push(c); const n = adj.get(c); if (n.length !== 2) return {out}; const q = n[0] === p ? n[1] : n[0]; if (q === vi) return {out, loop: true}; p = c; c = q; } return {out}; };
+  const nb = adj.get(vi); if (nb.length > 2) return null;
+  const A = walk(nb[0], vi); if (A.loop) return {P: [vi, ...A.out], loop: true};
+  const B = nb[1] != null ? walk(nb[1], vi) : {out: []};
+  return {P: [...A.out.reverse(), vi, ...B.out], loop: false};
+}
+function lineHealth(L) {
+  let vi = -1; model.v.forEach((p, i) => { if (vi < 0 && dist(p, L.a) < 1e-5) vi = i; }); if (vi < 0) return;
+  const r = freePath(vi); if (!r || r.P.length < 3) return;
+  const P = r.P.map(i => model.v[i]), snack = (t, fn) => { const Sh = window.SkretchShell; if (Sh) Sh.snack(t, {label: 'Fechar', fn}, 7000); else toast(t); };
+  if (r.loop) {
+    // fechada mas torta: a face só existe se todos os pontos estiverem no mesmo plano
+    let n = [0, 0, 0]; P.forEach((p, i) => { n = add(n, cross(sub(p, P[0]), sub(P[(i + 1) % P.length], P[0]))); }); if (len(n) < 1e-9) return; n = norm(n);
+    const c = mul(P.reduce(add, [0, 0, 0]), 1 / P.length), off = P.map(p => dot(sub(p, c), n)), w = Math.max(...off) - Math.min(...off);
+    if (w < 1e-5) return;
+    snack('Sem face: um ponto está ' + fmtCm(w) + ' fora do plano dos outros.', () => { const base = snapJ(); r.P.forEach((i, k) => K.moveVerts(model, [i], mul(n, -off[k]))); closeEdges(base, P.map((p, k) => sub(p, mul(n, off[k]))), true); });
+    return;
+  }
+  const a = P[0], b = P[P.length - 1], gap = dist(a, b), per = P.reduce((s, p, i) => s + (i ? dist(p, P[i - 1]) : 0), 0);
+  if (gap > Math.max(0.35, 28 / pxPerM(a)) || gap > per * 0.25) return;
+  snack('Faltam ' + fmtCm(gap) + ' para fechar a face.', () => {
+    const base = snapJ(), a2 = P[1], b2 = P[P.length - 2], u = norm(sub(a, a2)), v = norm(sub(b, b2)), w = sub(a2, b2), bb = dot(u, v), den = 1 - bb * bb;
+    // as duas pontas esticam ou encolhem até se cruzarem (as linhas ficam direitas); se não der, uma linha pequena tapa a falha
+    let X = null; if (den > 0.05) { const s = (bb * dot(v, w) - dot(u, w)) / den, t = (dot(v, w) - bb * dot(u, w)) / den, p = add(a2, mul(u, s)), q = add(b2, mul(v, t)); if (dist(p, q) < 1e-3 && dist(p, a) < 2 * gap + 0.05 && dist(p, b) < 2 * gap + 0.05) X = p; }
+    if (X) { K.moveVerts(model, [r.P[0]], sub(X, a)); let j = -1; model.v.forEach((p, i) => { if (dist(p, b) < 1e-6) j = i; }); if (j >= 0) K.moveVerts(model, [j], sub(X, b)); const Q = P.slice(0, -1); Q[0] = X; closeEdges(base, Q, true); }
+    else closeEdges(base, P, true);
+  });
+}
+const fmtCm = w => w >= 1 ? fmt(w) + ' m' : (Math.max(0.1, Math.round(w * 1000) / 10)).toLocaleString('pt-PT', {maximumFractionDigits: w < 0.1 ? 1 : 0}) + ' cm';
+function closeEdges(base, P) {
+  const nf = JSON.parse(base).f.length;
+  try { K.addLines(model, P, true, {hint: camHint(P[0]), color: COLORS[0]}); } catch (e) { console.warn(e); }
+  if (model.f.length <= nf) { model = JSON.parse(base); rebuild(); toast('Não consegui fechar esta face: apaga a última linha e volta a desenhá-la'); return; }
+  lastOp = null; commit(base); rebuild(); faceFlash(nf); toast('Face fechada: ' + fmtA(faceArea(model.f.length - 1)) + ' m²');
+}
 
 /* ---------- retângulo ---------- */
 function rectPlaneFor(inf) {
@@ -735,7 +822,7 @@ function rectCommit(du, dv, typed) {
 function lineParamFromRay(r, p0, n) { return closestOnLine(r, p0, n); }
 function pushDown(x, y, inf) {
   if (st) { pushCommit(st.d); return; }
-  const h = hitFace(x, y); if (!h) return;
+  const h = hitFace(x, y); if (!h) { hint('Toca numa face (uma superfície) para a puxar'); return; }
   const thr = K.throughTargets(model, h.fi);
   st = {kind: 'push', base: snapJ(), baseObj: cloneGeom(model), baseV: model.v.map(p => p.slice()), fi: h.fi, p0: h.p, n: h.n, s0: lineParamFromRay(setRay(x, y), h.p, h.n), y0: y, x0: x, d: 0, thr};
   setHL([]); hint('Arrasta, toca para terminar, ou escreve a distância'); vlabel('ex. 2,7');
@@ -784,7 +871,7 @@ function moveDown(x, y, inf) {
   if (!inf) return;
   if (!sel.f.size && !sel.e.size) {
     const pe = pickEdge(x, y, 12), h = hitFace(x, y);
-    if (pe && (!h || pe.d < 8)) sel.e.add(pe.ei); else if (h) sel.f.add(h.fi); else return;
+    if (pe && (!h || pe.d < 8)) sel.e.add(pe.ei); else if (h) sel.f.add(h.fi); else { hint('Toca numa parede, linha, face ou objeto para o mover'); return; }
     drawSel();
   }
   st = {kind: 'move', phase: 'dest', base: snapJ(), baseObj: cloneGeom(model), from: inf.p, verts: selVerts(), delta: [0, 0, 0], x0: x, y0: y};
@@ -839,7 +926,7 @@ function distToBoundary(fi, p) {
 }
 function offsetDown(x, y) {
   if (st) { offsetCommit(st.d); return; }
-  const h = hitFace(x, y); if (!h) return;
+  const h = hitFace(x, y); if (!h) { hint('Toca numa face (uma superfície) para fazer o contorno'); return; }
   st = {kind: 'offset', fi: h.fi, d: 0, p0: h.p};
   setHL([]); hint('Afasta da borda e toca. Ou escreve a distância, ex. 0,2'); vlabel('ex. 0,2');
 }
@@ -929,9 +1016,9 @@ function inferAt(x, y, finger, anchor) {
   return infer(x, y, {anchor, finger});
 }
 function toolDown(x, y, finger) {
-  for (const h of EXT.downHooks) { try { if (h(tool, x, y, finger)) { if (st) { st.x0 = x; st.y0 = y; st.moved = false; } return; } } catch (e) { console.warn(e); } }
+  for (const h of EXT.downHooks) { try { if (h(tool, x, y, finger)) { if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; } return; } } catch (e) { console.warn(e); } }
   const ex = EXT.tools[tool];
-  if (ex) { ex.down(x, y, finger); if (st) { st.x0 = x; st.y0 = y; st.moved = false; } return; }
+  if (ex) { ex.down(x, y, finger); if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; } return; }
   let inf = null;
   const needInf = ['line', 'rect', 'move', 'tape'].includes(tool);
   if (needInf) {
@@ -958,13 +1045,13 @@ function toolDown(x, y, finger) {
     if (pe && (!h || pe.d < 8)) K.eraseEdge(model, pe.ei);
     else if (gi != null && !h) model.g.splice(gi, 1);
     else if (h) K.eraseFace(model, h.fi);
-    else return;
+    else { hint('Aqui não há nada para apagar. Toca numa parede, linha, face ou objeto'); return; }
     clearSel(); lastOp = null; commit(base); rebuild(); setHL([]);
   } else if (tool === 'paint') {
     const h = hitFace(x, y); if (!h) return;
     const base = snapJ(); model.f[h.fi].c = paintColor; delete model.f[h.fi].mat; lastOp = null; commit(base); rebuild();
   }
-  if (st) { st.x0 = x; st.y0 = y; st.moved = false; }
+  if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; }
 }
 function guideAt(x, y) {
   const r = setRay(x, y); let best = null;
@@ -984,7 +1071,7 @@ function anchorOf() {
   return null;
 }
 function toolMove(x, y, pressed, finger) {
-  if (pressed && st && st.x0 != null && Math.hypot(x - st.x0, y - st.y0) > 10) st.moved = true;
+  if (pressed && st && st.x0 != null) { const d = Math.hypot(x - st.x0, y - st.y0); st.maxd = Math.max(st.maxd || 0, d); if (d > 10) st.moved = true; }
   for (const h of EXT.moveHooks) { try { if (h(tool, x, y, pressed, finger)) return; } catch (e) { console.warn(e); } }
   const ex = EXT.tools[tool];
   if (ex) { const inf = ex.wantsInfer ? infer(x, y, {anchor: anchorOf(), finger}) : null; if (!pressed) lastHover = {x, y, t: now(), inf, anchorKey: String(anchorOf())}; if (ex.move) ex.move(x, y, pressed, finger, inf); return; }
@@ -1007,12 +1094,15 @@ function toolMove(x, y, pressed, finger) {
   }
 }
 function toolUp(x, y) {
-  if (!st || !st.moved) return;
+  if (!st) return;
+  // v0.5: a Linha e a Parede decidem ao largar (toque ou arrasto)
+  if (EXT.tools[st.kind] && EXT.tools[st.kind].release) { EXT.tools[st.kind].release(x, y); return; }
+  if (st.kind === 'line') { lineUp(); return; }
+  if (!st.moved) return;
   if (EXT.tools[st.kind] && EXT.tools[st.kind].up) { EXT.tools[st.kind].up(x, y); return; }
   if (st.kind === 'rect') { if (Math.abs(st.du) > 1e-4 && Math.abs(st.dv) > 1e-4) rectCommit(st.du, st.dv); }
   else if (st.kind === 'push') { if (Math.abs(st.d) > 1e-6) pushCommit(st.d); else st.moved = false; }
-  else if (st.kind === 'line' && st.cur) lineTo(st.cur.p, st.cur);
-  else if (st.kind === 'move') moveCommit(st.delta);
+    else if (st.kind === 'move') moveCommit(st.delta);
   else if (st.kind === 'offset') offsetCommit(st.d);
   else if (st.kind === 'tape' && st.cur) tapeCommit(st.cur.p);
 }
@@ -1105,14 +1195,17 @@ function navReset() {
   else nav = null;
 }
 // fotografia antes de um dedo começar uma operação: permite cancelar e deixar tudo igual
-function takeFingerSnap() { fingerSnap = {json: snapJ(), undo: undoStack.slice(), redo: redoStack.slice(), lastOp, selF: [...sel.f], selE: [...sel.e]}; }
+function takeFingerSnap() { fingerSnap = {json: snapJ(), chain: st && (st.kind === 'wall' || st.kind === 'line') ? Object.assign({}, st, {pts: st.pts && st.pts.slice()}) : null, undo: undoStack.slice(), redo: redoStack.slice(), lastOp, selF: [...sel.f], selE: [...sel.e]}; }
 function cancelFingerOp() {
   const s = fingerSnap; fingerSnap = null; setLoupe(null);
   cancelTool();
   if (!s) return;
   if (snapJ() !== s.json) { model = JSON.parse(s.json); rebuild(); save(); }
   undoStack = s.undo; redoStack = s.redo; lastOp = s.lastOp; updUndo();
-  sel.f.clear(); s.selF.forEach(i => sel.f.add(i)); sel.e.clear(); s.selE.forEach(i => sel.e.add(i)); drawSel(); vlabel(); req();
+  sel.f.clear(); s.selF.forEach(i => sel.f.add(i)); sel.e.clear(); s.selE.forEach(i => sel.e.add(i)); drawSel(); vlabel();
+  // v0.5: a parede/linha que ia a meio (ponto a ponto) continua depois de navegar com dois dedos
+  if (s.chain) { st = s.chain; st.cur = null; st.press = null; $('doneBtn').style.display = 'flex'; if (EXT.tools[st.kind] && EXT.tools[st.kind].resume) EXT.tools[st.kind].resume(); }
+  req();
 }
 // o dedo da ferramenta passa a navegar (2.º dedo pousou, ou arrastou com uma ferramenta de toque)
 function fingerToNav(p, id) {
@@ -1309,7 +1402,7 @@ addEventListener('popstate', () => {
   try { history.pushState({skretch: 1}, ''); } catch (e) {}
 });
 let backArmed = false;
-cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); } });
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); emit('penleave'); } });
 cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; cvRect = stRect = null; zoomAt(Math.exp(e.deltaY * 0.0015 * (+gset('zoomSpeed', 1) || 1) * (gset('invertWheel', false) ? -1 : 1)), zoomPivot(e.clientX, e.clientY)); }, {passive: false});
 function doubleTap(x, y) {
   const h = hitFace(x, y);
@@ -1471,7 +1564,8 @@ window.SkretchApp = {
   get model() { return model; }, set model(m) { model = m; },
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
-  get sel() { return sel; }, get lock() { return lock; },
+  get sel() { return sel; }, get lock() { return lock; }, get soft() { return soft; }, closePad, parseNums, applyValue,
+  on, emit, popUndo, cloneFull, planView, setPlan, fingersDraw, faceFlash,
   setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, buzz, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,

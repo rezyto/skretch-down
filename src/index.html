@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="ui/run-builder.css">
 <!-- v043:mobilia-editor (Mobília v2: editor de móveis) -->
 <link rel="stylesheet" href="ui/furniture-editor.css">
+<!-- v050:css-paredes -->
+<link rel="stylesheet" href="ui/walls-ui.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -170,6 +172,7 @@
 
 <div id="hint" data-role="hint"><span id="hintTx">Escolhe uma ferramenta</span></div>
 <div id="bottom">
+  <div id="toolStrip" role="toolbar" aria-label="Opções da ferramenta"></div>
   <div id="vcbRow">
     <div id="locks" role="group" aria-label="Bloquear direção">
       <button data-lock="0" aria-label="Bloquear no eixo vermelho (X)" title="Eixo vermelho"><i class="ax ax-x">X</i></button>
@@ -339,5 +342,7 @@
 <script src="ui/furniture-editor.js"></script>
 <script src="ui/my-furniture.js"></script>
 <script src="ui/run-builder.js"></script>
+<!-- v050:paredes (ferramenta Parede, seleção da parede inteira, pegas e menu) -->
+<script src="ui/walls-ui.js"></script>
 </body>
 </html>

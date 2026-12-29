@@ -796,28 +796,10 @@
   });
   A.EXT.onFrame.push(() => {
     camStep(); if (S) { applyOffset(); tags(); }
-    wallMenu(); instEditLabel();
+    instEditLabel();
   });
   addEventListener('keydown', e => { if (S && e.key === 'Escape') { e.preventDefault(); back(); } }, true);
 
-  /* ------------------------------------------------------------------ menu da parede selecionada */
-  let wm = null, wmKey = '';
-  function wallMenu() {
-    const sel = A.sel, one = !S && sel && sel.f && sel.f.size === 1 && (!sel.e || !sel.e.size) && A.tool === 'select';
-    let key = '';
-    if (one) { const fi = [...sel.f][0]; key = fi + ':' + (A.model.f[fi] ? A.model.f[fi].o.length : 0); }
-    if (key !== wmKey) {
-      wmKey = key;
-      if (!wm) { wm = document.createElement('div'); wm.id = 'rbWallMenu'; wm.className = 'rb-wm'; wm.setAttribute('role', 'menu'); document.body.append(wm);
-        wm.addEventListener('click', e => { const b = e.target.closest('[data-wm]'); if (!b) return; const fi = +wm.dataset.fi; open(b.dataset.wm, {fi}); }); }
-      const fi = key ? +key.split(':')[0] : -1, an = fi >= 0 ? R.anchorOf(A.model, fi) : null;
-      if (!an) { wm.classList.remove('show'); return; }
-      const fr = R.frameOf(A.model, fi);
-      wm.dataset.fi = fi;
-      wm.innerHTML = `<span class="rb-wmh">${svg('wall')}<b>${esc(R.wallName(an.n))}</b><i class="rb-mono">${m2(fr.L)} m</i></span><button data-wm="cozinha" role="menuitem">${svg('oven')}Cozinha nesta parede</button><button data-wm="roupeiro" role="menuitem">${svg('ward')}Roupeiro nesta parede</button><button data-wm="estante" role="menuitem">${svg('bookcase')}Estante</button>`;
-      wm.classList.add('show');
-    }
-  }
   /* «Editar cozinha» no menu do objeto quando o objeto é uma corrida */
   let ieKey = '';
   function selectedRun() {
