@@ -192,7 +192,7 @@
   }
   function boxPts(b) { const o = []; for (let i = 0; i < 8; i++) o.push([b[i & 1][0], b[(i >> 1) & 1][1], b[(i >> 2) & 1][2]]); return o; }
   function frameStep(ms) {
-    if (!S) return; const v = S.view, pts = worldPts(S.step), P0 = (v && v.box ? boxPts(val(v.box)) : A.model.v.map(p => p)).concat(pts);
+    if (!S || inside()) return; const v = S.view, pts = worldPts(S.step), P0 = (v && v.box ? boxPts(val(v.box)) : A.model.v.map(p => p)).concat(pts);
     if (!P0.length) P0.push([-1, 0, -3], [5, 0, 1]);
     const pl = A.planMode; moveCam(solve(pl ? P0.map(p => [p[0], 0, p[2]]) : P0, DIRS[pl ? 'plan' : (v && v.dir) || 'iso']), reduced() ? 0 : ms);
   }
@@ -296,6 +296,7 @@
   function loop(t) {
     raf = requestAnimationFrame(loop); if (!S || S.closing) return;
     let cur = null; try { cur = current(); } catch (e) { cur = null; }
+    if (cur && cur.world && $('flyout').classList.contains('show') && window.SkretchShell.closeFly) window.SkretchShell.closeFly(); // o submenu da coluna ficava por cima do alvo
     S.cur = cur; S.stHere = !!A.st;
     if (t - S.tPlace > 160 || !S.place) { S.tPlace = t; placeCard(cur); const off = offTarget(); $('acCard').classList.toggle('lost', off);
       // uma barra que abriu tapa o alvo: enquadra outra vez sozinho (só se a pessoa não estiver a mexer)
@@ -311,6 +312,8 @@
   function evaluate(t) {
     let r = false; try { r = S.step.check(ctx); } catch (e) { r = false; if (window.__acadDebug) console.warn(e); }
     if (r === true || (r && r.ok)) { if (A.st && !S.step.live && !(r && r.live)) return; S.err.push(r && r.err != null ? r.err : 0); return success(t); }
+    // fechou-se o ecrã em que o passo acontece: volta ao início dessa parte em vez de deixar a pessoa sem saída
+    if (S.step.need && !S.step.need(ctx) && !S.down) { if (!S.lost) S.lost = t; else if (t - S.lost > 1400) { S.lost = 0; stopShow(true); $('acShow').querySelector('span').textContent = 'Mostra-me'; return restart(chain(S.i), 'Fechou-se a meio: recomeça daqui.'); } } else S.lost = 0;
     const changed = S.edits > 0 && !A.st;
     if (typeof r === 'string' && changed) { if (S.lastWrong !== S.edits) { S.lastWrong = S.edits; S.wrong++; } msg(r, 'warn'); }
     else if ($('acMsg').dataset.k === 'warn' && (!changed || A.st)) msg('');
@@ -362,7 +365,7 @@
       const pr = P() && P().practice;
       if (pr) { const ok = await pr.enter(l.title, json, swap); if (!ok) { A.toast('Não consegui guardar o teu desenho: a lição fica para depois.'); return false; } }
       else { A.EXT.sandbox = () => {}; swap(); }
-      S = {lesson: l, i: 0, keep, from, marks: [], err: [], wrong: 0, skipped: 0, helped: 0, edits: 0, t0: Date.now(), tPlace: 0, tCheck: 0, tAct: now(), data: {}, el: $('tour'), view: null};
+      S = {lesson: l, i: 0, keep, from, marks: [], err: [], snaps: {}, wrong: 0, skipped: 0, helped: 0, edits: 0, t0: Date.now(), tPlace: 0, tCheck: 0, tAct: now(), data: {}, el: $('tour'), view: null};
       const T = build(); T.classList.add('show'); root.classList.add('acad-on'); root.classList.toggle('acad-menu', !!l.menu); hideAcademy(true);
       prog.last = id; saveProg(); cancelAnimationFrame(raf); go(k); raf = requestAnimationFrame(loop);
       return true;
@@ -371,6 +374,7 @@
   const closeSheetsOnly = () => document.querySelectorAll('.sheet.show, #pad.show').forEach(e => e.classList.remove('show'));
   function go(i) {
     const l = S.lesson; if (i >= l.steps.length) return complete();
+    if (!S.snaps[i]) S.snaps[i] = {ses: Object.assign(A.session.get(), {model: null}), json: A.snapJ(), tool: A.tool};
     S.i = i; const st = S.step = l.steps[i]; root.classList.toggle('acad-rail', !!st.rail);
     if (st.setup) { const m = A.model; st.setup(ctx, D.help(K, window)); A.save(); A.rebuild(); if (m !== A.model) A.save(); }
     if (st.start !== undefined && st.start && A.tool !== st.start) A.setTool(st.start);
@@ -382,12 +386,22 @@
     reset(); renderCard(); placeCard(null);
     if (st.view || !i || needFrame()) frameStep(i ? 420 : 0); else frameKeep();
   }
-  function needFrame() { const r = freeRect(); return worldPts(S.step).some(p => { const q = px(p); return !q || q[0] < r.x0 - 6 || q[0] > r.x1 + 6 || q[1] < r.y0 - 6 || q[1] > r.y1 + 6; }); }
+  const inside = () => root.classList.contains('rb-on') || vis(document.querySelector('.fe')); // construtor ou editor abertos: a câmara é deles
+  function needFrame() { if (inside()) return false; const r = freeRect(), v = S.view; return worldPts(S.step).concat(v && v.box ? boxPts(val(v.box)).map(p => (A.planMode ? [p[0], 0, p[2]] : p)) : []).some(p => { const q = px(p); return !q || q[0] < r.x0 - 6 || q[0] > r.x1 + 6 || q[1] < r.y0 - 6 || q[1] > r.y1 + 6; }); }
   function frameKeep() { S.camBusy = false; }
   function reset() { S.marks = []; S.auto = 0; S.offAt = 0; S.ok = false; S.edits = 0; S.lastWrong = -1; S.tAct = now(); S.hinted = false; S.baseM = JSON.parse(S.baseJ); S.data = {}; S.idleAt = 0; S.sig = ''; GH.key = ''; S.cam0 = ctx.cam(); S.stepT = now(); scrolled = null; if (S.step.enter) S.step.enter(ctx); }
+  // passos que vivem dentro do mesmo ecrã (construtor, editor, linha a meio): o início da sequência
+  function chain(i) { const T = S.lesson.steps; while (i > 0 && T[i - 1].stay) i--; return i; }
+  function restart(k, why) {
+    closeOverlays(); const s = S.snaps[k] || S.snaps[S.i]; A.session.set(Object.assign({}, s.ses, {model: JSON.parse(s.json), undoStack: s.ses.undoStack.slice(), redoStack: [], cam: A.session.get().cam})); A.save();
+    S.err.length = Math.min(S.err.length, k); go(k); if (why) msg(why, 'hint');
+  }
   // repetir o passo: tudo volta ao que era no início dele
   function again() {
-    if (!S) return; closeOverlays();
+    if (!S) return;
+    if (S.step.need && S.step.need(ctx) && !S.edits) { reset(); renderCard(); return; }  // o construtor continua aberto: não há nada a desfazer
+    const k = chain(S.i); if (k < S.i) return restart(k);
+    closeOverlays();
     A.session.set(Object.assign({}, S.snap, {model: JSON.parse(S.baseJ), undoStack: S.snap.undoStack.slice(), redoStack: [], cam: A.session.get().cam})); A.save();
     if (S.step.start && A.tool !== S.step.start) A.setTool(S.step.start);
     reset(); renderCard(); frameStep(260);
@@ -403,7 +417,7 @@
   function press(e, a) { for (const t of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(t, {bubbles: true, cancelable: true, composed: true, clientX: a[0], clientY: a[1], pointerId: 9001, pointerType: 'mouse', isPrimary: true, button: 0, buttons: t === 'pointerdown' ? 1 : 0})); if (e.isConnected) e.click(); }
   function stopShow(keep) { if (!S || !S.show) return; S.show = null; $('acShield').classList.remove('on'); if (!keep) $('acShow').querySelector('span').textContent = 'Mostra-me'; }
   async function showMe() {
-    if (!S || S.show) return; if (S.edits || S.ok || overlayUp()) again();
+    if (!S || S.show) return; if (S.edits || S.ok || (overlayUp() && !(S.step.need && S.step.need(ctx)))) again();
     S.helped++; const tok = S.show = {}; const live = () => S && S.show === tok;
     $('acShield').classList.add('on'); $('acShow').querySelector('span').textContent = 'Parar'; msg('');
     const f = reduced() ? 0.45 : 1; let miss = 0;
@@ -508,7 +522,7 @@
     const r = resume(), n = D.LESSONS.filter(l => isDone(l.id)).length, all = D.LESSONS.length, nl = r ? byId(r.id) : D.LESSONS.find(l => !isDone(l.id)) || D.LESSONS[0], y = acad.scrollTop;
     const head = r ? 'Continua onde ficaste' : n ? (n === all ? 'Repete quando quiseres' : 'A seguir') : 'Começa aqui';
     acad.innerHTML = '<div class="acW"><header><button type="button" class="ib" id="acClose" aria-label="Fechar">' + ico('back') + '</button><span class="acP mono">' + n + ' / ' + all + '</span></header>' +
-      '<div class="acHd"><h1>Academia</h1><p>Aprende a fazer, a desenhar mesmo. Cada lição abre num treino à parte: o teu desenho não muda.</p></div>' +
+      '<div class="acHd"><h1>Academia</h1><p>Lições curtas em que se aprende a desenhar. Abrem num treino à parte: o teu desenho não muda.</p></div>' +
       '<button type="button" class="acHero" data-lesson="' + nl.id + '"' + (r ? ' data-resume="1"' : '') + '><span class="th"><img alt="" src="' + thumb(nl.id) + '"></span><span class="tx"><small>' + head + '</small><b>' + esc(nl.title) + '</b><em>' + (r ? 'Passo ' + (r.step + 1) + ' de ' + nl.steps.length : esc(nl.sum) + ' · ' + mins(nl)) + '</em></span><span class="go">' + (r ? 'Continuar' : 'Começar') + '</span></button>' +
       D.LEVELS.map((v, i) => { const L = D.LESSONS.filter(l => l.level === i + 1), k = L.filter(l => isDone(l.id)).length;
         return '<section><div class="acLv"><span class="mono">' + (i + 1) + '</span><div><h2>' + esc(v.name) + '</h2><p>' + esc(v.sum) + '</p></div><span class="pr" style="--p:' + (k / L.length) + '"><i></i><b class="mono">' + k + '/' + L.length + '</b></span></div><div class="acG">' + L.map(card).join('') + '</div></section>'; }).join('') + '</div>';

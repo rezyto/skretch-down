@@ -490,7 +490,7 @@ new MutationObserver(() => {
   chipSnap = k;
 }).observe(chipEl, {childList: true, characterData: true, subtree: true});
 
-window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout, measure: measureLater,
+window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout, measure: measureLater, closeFly,
   refresh() { emptyDismissed = false; updName(); updSave(); updEmpty(); measureLater(); }};
 
 /* ================================================================ arranque */

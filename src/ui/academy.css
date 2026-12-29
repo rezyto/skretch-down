@@ -204,3 +204,5 @@ html.isEmpty #hintHelp,html.rb-on #hintHelp,html.pj-gallery #hintHelp{display:no
 #emLearn svg{width:19px;height:19px}
 @media (prefers-reduced-motion:reduce){#acCard,#academy,.acFb,#hintHelp{transition-duration:1ms}#acGhost .spot{animation:none}}
 .acFa .solo{height:56px;background:var(--e-acc);border:0;color:var(--e-on-acc)}
+:root[data-lay=dock] #hint{max-width:calc(100% - 156px)}
+@media (max-height:900px) and (orientation:portrait){.emHero p{display:none}}
