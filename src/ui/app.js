@@ -288,6 +288,8 @@ function panBetween(x0, y0, x1, y1, P) {
   if (!h0 || !h1) return;
   const d = T3(sub(h0, h1)); camera.position.add(d); target.add(d); req();
 }
+// carregar a meio da passagem para a planta (ou de volta a 3D) salta para o fim: a vista nunca fica torta a meio caminho
+function endAnim() { if (anim && anim.dur > 200) { camera.position.copy(anim.p1); target.copy(anim.t1v); updCam(); } anim = null; }
 function animateTo(pos, tgt, dur) { anim = {t0: performance.now(), dur: dur && !matchMedia('(prefers-reduced-motion: reduce)').matches ? dur : 160, p0: camera.position.clone(), p1: pos, t0v: target.clone(), t1v: tgt}; req(); }
 function fitBox(box, dirOverride, dur) {
   const s = box.getBoundingSphere(new THREE.Sphere());
@@ -317,11 +319,11 @@ function setPlan(on, quiet) {
   if (on && !quiet) toast('Planta: arrastar desloca, dois dedos aproximam');
 }
 
-// planta «suave» para desenhar paredes: mantém o sítio e a escala (sem nada desenhado, enquadra um terreno de 10 m)
+// planta «suave» para desenhar paredes: mantém o sítio e a escala (sem nada desenhado, enquadra um terreno de 8 m)
 function planView(on) {
   if (on) {
     setPlan(true, true);
-    if (!model.v.length) { fitBox(modelBox(), T3(norm([0, 1, 0.0008]))); return; }
+    if (!model.v.length) { animateTo(new THREE.Vector3(0, 21, 0.017), new THREE.Vector3(0, 0, 0), 320); return; }
     const s = modelBox().getBoundingSphere(new THREE.Sphere()), vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
     const all = Math.max(3.2, s.radius + 1.2) / Math.sin(Math.min(vf, hf) / 2) * 1.05, d = Math.max(all, 4), c = s.center.clone(); c.y = 0;
     animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320);
@@ -650,8 +652,11 @@ function vlabel(ph) {
   $('vcbLb').textContent = lb; $('padLb').textContent = lb + ' — em metros, ou escreve cm / mm';
   $('vcbIn').placeholder = ph || '—';
 }
+// v0.5: com a ferramenta Parede em 3D as paredes ficam translúcidas (vê-se e aponta-se ao chão que está atrás delas)
+function setXray(on) { [frontMat, backMat].forEach(m => { if (m.transparent !== on) { m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } m.opacity = on ? 0.38 : 1; }); req(); }
 function setLock(l) {
   lock = l;
+  if (st && l && $('pad').classList.contains('show')) setTimeout(() => { if (st && st.aim) replay(st.aim.x, st.aim.y); padAim(); }, 0);
   document.querySelectorAll('#locks button').forEach(b => b.classList.toggle('on', !!l && (b.dataset.lock === String(l.axis) || (b.dataset.lock === 'cur' && l.axis == null))));
 }
 function camHint(p) { return norm(sub(A3(camera.position), p)); }
@@ -685,10 +690,10 @@ function lineDown(inf) {
 }
 function lineUp() {
   const s = st, drag = (s.maxd || 0) > DRAG_PX, far = s.cur && dist(s.cur.p, s.last) > 1e-6, how = s.press; s.press = null;
-  if (how === 'far') { if (far) { lineTo(s.cur.p, s.cur); if (st) st.tapT = now(); } return; }
+  if (how === 'far') { if (far) { lineTo(s.cur.p, s.cur); if (st) st.tapT = evT; } return; }
   if (drag) { if (!far) { if (how === 'start') finishLine(); return; } lineTo(s.cur.p, s.cur); if (st) finishLine(null, true); return; }
-  if (how === 'end' && s.tapT && now() - s.tapT < DBL_MS) { finishLine(); return; }
-  s.tapT = now(); if (how === 'end') hint('A linha continua daqui. Toca 2× para acabar');
+  if (how === 'end' && s.tapT && evT - s.tapT < DBL_MS) { finishLine(); return; }
+  s.tapT = evT; if (how === 'end') hint('A linha continua daqui. Toca 2× para acabar');
 }
 function lineTo(p, inf) {
   if (dist(p, st.last) < 1e-6) { finishLine(); return; }
@@ -1013,6 +1018,7 @@ function inferAt(x, y, finger, anchor) {
   return infer(x, y, {anchor, finger});
 }
 function toolDown(x, y, finger) {
+  resetAim(); if ($('pad').classList.contains('show')) closePad();
   for (const h of EXT.downHooks) { try { if (h(tool, x, y, finger)) { if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; } return; } } catch (e) { console.warn(e); } }
   const ex = EXT.tools[tool];
   if (ex) { ex.down(x, y, finger); if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; } return; }
@@ -1091,6 +1097,7 @@ function toolMove(x, y, pressed, finger) {
   }
 }
 function toolUp(x, y) {
+  resetAim();
   if (!st) return;
   // v0.5: a Linha e a Parede decidem ao largar (toque ou arrasto)
   if (EXT.tools[st.kind] && EXT.tools[st.kind].release) { EXT.tools[st.kind].release(x, y); return; }
@@ -1099,9 +1106,62 @@ function toolUp(x, y) {
   if (EXT.tools[st.kind] && EXT.tools[st.kind].up) { EXT.tools[st.kind].up(x, y); return; }
   if (st.kind === 'rect') { if (Math.abs(st.du) > 1e-4 && Math.abs(st.dv) > 1e-4) rectCommit(st.du, st.dv); }
   else if (st.kind === 'push') { if (Math.abs(st.d) > 1e-6) pushCommit(st.d); else st.moved = false; }
-    else if (st.kind === 'move') moveCommit(st.delta);
+  else if (st.kind === 'move') moveCommit(st.delta);
   else if (st.kind === 'offset') offsetCommit(st.d);
   else if (st.kind === 'tape' && st.cur) tapeCommit(st.cur.p);
+}
+
+/* ================= direção de uma medida escrita =================
+   A caneta passa por cima do desenho a caminho da caixa de medidas: esse caminho não conta. A direção é a do último sítio onde a
+   caneta parou de propósito; fica congelada (e à vista, no fantasma) enquanto a caixa está aberta. É o fantasma que manda: também com
+   um eixo bloqueado; um «−» escrito vira ao contrário. */
+let hov = [], frozen = false, aimed = false;
+function resetAim() { hov = []; frozen = false; aimed = false; }
+function logHover(x, y) { if (!st) { hov = []; return; } hov.push({x, y, t: now()}); if (hov.length > 600) hov.shift(); }
+function aimAnchor() { return anchorOf() || (st && (st.from || st.c1 || st.p0)) || null; }
+function deliberate(leaving) {
+  if (!hov.length) return null;
+  const T = now(), A = aimAnchor(), a = A && scr(A), n = hov.length, end = hov[n - 1], d = (p, q) => Math.hypot(p.x - q.x, p.y - q.y), near = p => a && a.ok && d(p, a) < 22;
+  if (!leaving) return near(end) ? null : end;                 // a caneta não saiu do desenho (o dedo é que tocou na caixa)
+  const bt = $('bottom').getBoundingClientRect().top, row = $('vcbRow').getBoundingClientRect(), box = row.height ? Math.min(row.top, bt || row.top) : bt, towards = end.y > box - 70;
+  for (let i = n - 1; i >= 0; i--) {                            // última paragem (≥ 130 ms sem sair de 12 px)
+    let j = i; while (j > 0 && d(hov[j - 1], hov[i]) < 12) j--;
+    const nx = hov[i + 1], dur = (nx ? (d(nx, hov[i]) < 30 ? nx.t : hov[i].t) : T) - hov[j].t;   // um salto grande entre dois pontos é um aparelho lento, não uma paragem
+    if (dur >= 130 && !near(hov[i]) && !(towards && d(hov[i], end) < 60)) return hov[i];
+    if (j < i) i = j + 1 > i ? i : j + 1;
+  }
+  // não parou, mas foi a um lado e virou para a caixa: conta o sítio onde virou
+  if (!a || !a.ok) return null; const vx = end.x - a.x, vy = end.y - a.y, l = Math.hypot(vx, vy); if (l < 40) return near(end) || towards ? null : end;
+  let b = null; for (const h of hov) { if (T - h.t < 120) break; const k = Math.abs((h.x - a.x) * vy - (h.y - a.y) * vx) / l; if (k > 40 && (!b || k > b.k)) b = {k, h}; }
+  return b ? b.h : null;
+}
+function aimVec() { if (!st) return null; const ex = EXT.tools[st.kind]; if (ex && ex.aimVec) return ex.aimVec(); const A = aimAnchor(); if (st.kind === 'move' || st.kind === 'moveInst') return st.delta; if (st.kind === 'tape' && st.aType === 'edge') return st.lastPerp || null; const c = st.cur && (st.cur.p || st.cur); return c && A && Array.isArray(c) && typeof c[0] === 'number' ? sub(c, A) : null; }
+function replay(x, y) { const w = lastHover; toolMove(x, y, false, false); if (pendingPreview) flushPreview(); lastHover = w; }
+function freezeAim(leaving) {
+  if (!st || toolPtr != null) return;
+  const p = deliberate(leaving); frozen = true; aimed = !!p;
+  if (p) { st.aim = p; replay(p.x, p.y); return; }
+  st.aim = null; st.cur = null; if (st.lastPerp) st.lastPerp = null;
+  if (st.x0 != null && ['rect', 'push', 'move', 'moveInst'].includes(st.kind)) replay(st.x0, st.y0);
+  if (EXT.tools[st.kind] && EXT.tools[st.kind].noAim) EXT.tools[st.kind].noAim();
+  clearFx(); chip(0, 0, '');
+}
+// sem paragem nenhuma: direção por omissão, à vista (eixo bloqueado, ou o eixo que no ecrã vai mais para a direita)
+function defaultAim() {
+  const A = aimAnchor(); if (!A || !st || !['line', 'tape', 'move', 'moveInst'].includes(st.kind) && !(EXT.tools[st.kind] && EXT.tools[st.kind].wantsAim && EXT.tools[st.kind].wantsAim())) return;
+  let u = lock ? lock.u : null; const s0 = scr(A), ex = EXT.tools[st.kind];
+  if (!u && ex && ex.defaultDir) u = ex.defaultDir();
+  if (!u && st.kind === 'tape' && st.aType === 'edge' && st.aDir) { const n = (st.planes || [])[0] || [0, 1, 0]; u = norm(cross(n, st.aDir)); const q = scr(add(A, u)); if (q.x - s0.x + (s0.y - q.y) * 0.3 < 0) u = mul(u, -1); }
+  if (!u) { let b = -Infinity; [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].forEach(d => { const q = scr(add(A, d)), k = (q.x - s0.x) / (Math.hypot(q.x - s0.x, q.y - s0.y) || 1); if (k > b + 1e-3) { b = k; u = d; } }); }
+  for (const px of [90, 130, 60]) { const q = scr(add(A, mul(u, px / Math.max(8, pxPerM(A))))); if (!q.ok) continue; replay(q.x, q.y); const v = aimVec(); if (v && len(v) > 1e-6 && dot(norm(v), u) > 0.99) return; }
+}
+function padAim() {
+  if (!st || toolPtr != null) return;
+  if (!frozen) freezeAim(false);
+  const v = aimVec(); if (!v || len(v) < 1e-6) defaultAim();
+  const A = aimAnchor(), pt = $('pad').getBoundingClientRect().top || H; if (!A) return;   // o fantasma não fica atrás do teclado
+  const s0 = scr(A), v2 = aimVec(), q = v2 ? scr(add(A, v2)) : s0, y = Math.max(s0.y, q.y); if (y < pt - 30) return;
+  const nn = A3(camera.getWorldDirection(new THREE.Vector3())), p0 = rayPlane(setRay(s0.x, s0.y), A, nn), p1 = rayPlane(setRay(s0.x, s0.y - (y - pt + 70)), A, nn); if (p0 && p1) { const d = T3(sub(p0, p1)); camera.position.add(d); target.add(d); req(); }
 }
 
 /* ================= medidas (teclado) ================= */
@@ -1115,6 +1175,8 @@ function applyValue(txt) {
   const nums = parseNums(txt.trim());
   if (!nums.length || nums.some(isNaN)) { toast('Escreve números, ex. 4;3 ou 2,7 ou 270cm'); return; }
   const a = nums[0], b = nums[1] ?? nums[0];
+  if (st) padAim();
+  setTimeout(resetAim, 0);
   if (st && EXT.tools[st.kind] && EXT.tools[st.kind].value) { EXT.tools[st.kind].value(nums); return; }
   if (!st && lastOp && EXT.tools[lastOp.type] && EXT.tools[lastOp.type].revalue) { undoStack.pop(); EXT.tools[lastOp.type].revalue(nums, lastOp); return; }
   if (st) {
@@ -1156,7 +1218,7 @@ PADK.forEach(k => {
   };
   $('padGrid').append(b);
 });
-function openPad() { $('pad').classList.add('show'); padShow(); }
+function openPad() { const was = $('pad').classList.contains('show'); $('pad').classList.add('show'); padShow(); if (!was) padAim(); }
 function padShow() { $('padDisp').textContent = $('vcbIn').value || ' '; }
 function closePad() { $('pad').classList.remove('show'); $('vcbIn').blur(); }
 $('vcbIn').addEventListener('click', () => setTimeout(openPad, 0));
@@ -1223,8 +1285,10 @@ function flushTwoTap() {
 function startMulti(n, t, moved) {
   if (!multi || now() - multi.t > 300) multi = {t, n, moved: !!moved, max: n}; else { multi.n = n; multi.max = Math.max(multi.max, n); multi.moved = multi.moved || !!moved; }
 }
+let evT = 0;   // hora do toque (a do evento, não a do processamento: num aparelho lento o toque duplo continua a contar)
 cv.addEventListener('pointerdown', e => {
-  inertia = null; anim = null; cvRect = stRect = null;
+  evT = e.timeStamp || now();
+  inertia = null; endAnim(); cvRect = stRect = null;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   const type = e.pointerType;
   if (type === 'pen') {
@@ -1282,7 +1346,11 @@ cv.addEventListener('pointermove', e => {
   cvRect = stRect = null;
   if (e.pointerType === 'pen') notePen();
   const p = ptrs.get(e.pointerId);
-  if (!p) { if (e.pointerType !== 'touch' && e.buttons === 0) toolMove(e.clientX, e.clientY, false, false); return; }
+  if (!p) {
+    if (e.pointerType === 'touch' || e.buttons !== 0) return;
+    if (frozen) { if ($('pad').classList.contains('show') || Math.hypot(e.clientX - thawX, e.clientY - thawY) < 24 || now() - thawT < 60) return; frozen = false; hov = []; }
+    logHover(e.clientX, e.clientY); toolMove(e.clientX, e.clientY, false, false); return;
+  }
   if (p.pend) {
     if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < tapSlop()) return;
     // arrasto com ferramenta de toque: vira navegação a 1 dedo
@@ -1331,6 +1399,7 @@ cv.addEventListener('pointermove', e => {
 });
 function emptyAt(x, y) { return !hitFace(x, y) && !pickEdge(x, y, 14); }
 function endPtr(e) {
+  evT = e.timeStamp || now();
   const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
   if (e.pointerId === penDown) { penDown = null; penNear = now(); }
   if (!p) return;
@@ -1402,7 +1471,12 @@ addEventListener('popstate', () => {
   try { history.pushState({skretch: 1}, ''); } catch (e) {}
 });
 let backArmed = false;
-cv.addEventListener('pointerleave', e => { if (e.pointerType === 'pen' && !ptrs.has(e.pointerId)) { clearFx(); chip(0, 0, ''); setHL([]); emit('penleave'); } });
+let thawX = 0, thawY = 0, thawT = 0;
+cv.addEventListener('pointerleave', e => {
+  if (e.pointerType === 'touch' || ptrs.has(e.pointerId)) return;
+  setHL([]); thawX = e.clientX; thawY = e.clientY; thawT = now();
+  if (st) { if (!frozen) freezeAim(true); } else if (e.pointerType === 'pen') { clearFx(); chip(0, 0, ''); }
+});
 cv.addEventListener('wheel', e => { e.preventDefault(); inertia = null; cvRect = stRect = null; zoomAt(Math.exp(e.deltaY * 0.0015 * (+gset('zoomSpeed', 1) || 1) * (gset('invertWheel', false) ? -1 : 1)), zoomPivot(e.clientX, e.clientY)); }, {passive: false});
 function doubleTap(x, y) {
   const h = hitFace(x, y);
@@ -1576,8 +1650,8 @@ window.SkretchApp = {
   get model() { return model; }, set model(m) { model = m; },
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
-  get sel() { return sel; }, get lock() { return lock; }, get soft() { return soft; }, closePad, parseNums, applyValue,
-  on, emit, popUndo, planView, setPlan, fingersDraw, faceFlash,
+  get sel() { return sel; }, get lock() { return lock; }, get aimed() { return aimed; }, get evT() { return evT; }, closePad, parseNums, applyValue,
+  on, emit, popUndo, setXray, planView, setPlan, fingersDraw, faceFlash,
   setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, buzz, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,
   fxLine, clearFx, showInf, chipText, setHL, req, fit, fitBox, modelBox, camHint, clearSel, drawSel, pickEdge, triangulate, fmt, closestOnLine,

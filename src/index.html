@@ -176,13 +176,15 @@
 
 <div id="hint" data-role="hint"><span id="hintTx">Escolhe uma ferramenta</span></div>
 <div id="bottom">
-  <div id="toolStrip" role="toolbar" aria-label="Opções da ferramenta"></div>
   <div id="vcbRow">
+    <div id="opts">
+    <div id="toolStrip" role="toolbar" aria-label="Opções da ferramenta"></div>
     <div id="locks" role="group" aria-label="Bloquear direção">
       <button data-lock="0" aria-label="Bloquear no eixo vermelho (X)" title="Eixo vermelho"><i class="ax ax-x">X</i></button>
       <button data-lock="1" aria-label="Bloquear no eixo verde (Y)" title="Eixo verde"><i class="ax ax-y">Y</i></button>
       <button data-lock="2" aria-label="Bloquear no eixo azul (Z, vertical)" title="Eixo azul"><i class="ax ax-z">Z</i></button>
       <button data-lock="cur" aria-label="Bloquear a direção atual" title="Bloquear a direção atual"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg></button>
+    </div>
     </div>
     <button class="fb" id="doneBtn"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Concluir</button>
     <form id="value" autocomplete="off"><label for="vcbIn" id="vcbLb">Medida</label><input id="vcbIn" inputmode="none" enterkeyhint="done" placeholder="—" aria-label="Medida"><i class="vu">m</i></form>

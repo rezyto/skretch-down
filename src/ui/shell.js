@@ -179,7 +179,6 @@ function measure() {
   if (root.dataset.lay !== 'dock') { root.style.removeProperty('--under'); root.style.setProperty('--snack-b', root.dataset.lay === 'tab' ? '96px' : (root.classList.contains('mtool') ? '84px' : '20px')); return; }
   const sr = $('stage').getBoundingClientRect();
   let top = $('strip').getBoundingClientRect().top;
-  const ws = $('toolStrip'); if (ws && ws.offsetHeight) top = Math.min(top, ws.getBoundingClientRect().top);  // v0.5: faixa da Parede / Mover
   const v = $('vcbRow'); if (getComputedStyle(v).display !== 'none') top = Math.min(top, v.getBoundingClientRect().top);
   root.style.setProperty('--under', Math.max(8, Math.round(sr.bottom - top + 10)) + 'px');
   root.style.setProperty('--snack-b', Math.round(innerHeight - top + 10) + 'px');
