@@ -129,6 +129,12 @@
       const Q = W.map(fr.toUV);
       const u0 = Math.min(...Q.map(q => q[0])), v0 = Math.min(...Q.map(q => q[1]));
       const uw = Math.max(...Q.map(q => q[0])) - u0, vh = Math.max(...Q.map(q => q[1])) - v0;
+      // parede inteligente: o vão fica no grafo (K.sw) e a parede volta a gerar-se. Alterada à mão → recorta-se nas faces, como dantes
+      if (m.f[c.fi].w && K.sw && K.sw._.openInst) {
+        const r = K.sw._.openInst(m, it, m.f[c.fi].w, W, opts);
+        if (r.ok) return Object.assign(r, {inst: instId});
+        if (!r.needsConfirm) { last = r; if (c.rank <= 1) break; continue; }
+      }
       const r = cutOpening(m, c.fi, {u0, v0, w: uw, h: vh}, 'through');
       if (r.ok) {
         it.opening = r.record; delete r.record;
@@ -290,11 +296,13 @@
     if (!it) return fail('Objeto não encontrado.');
     const op = it.opening || inferOpening(m, it, opts.T || it.T);
     if (!op) return {ok: true, closed: false};
+    if (it.opening && K.sw && K.sw._.closeInst) { const q = K.sw._.closeInst(m, it); if (q) return q; }
     const snap = snapshot(m);
     let r;
     try { r = doClose(m, op); } catch (e) { r = fail('Não consegui fechar o vão.'); }
     if (!r.ok) { restore(m, snap); return r; }
     delete it.opening;
+    if (K.sw && K.sw._.forget) K.sw._.forget(m, instId);
     return r;
   }
 

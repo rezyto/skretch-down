@@ -39,7 +39,12 @@
         if (s.mats != null && !obj(s.mats)) delete s.mats;
       }
       if (!good) delete m.w;
-      else if (!obj(w.rooms)) w.rooms = {};
+      else {
+        if (!obj(w.rooms)) w.rooms = {};
+        for (const k in w.rooms) { const r = w.rooms[k]; if (!WID.test(k) || !obj(r) || !Array.isArray(r.c) || r.c.length !== 2 || !num(r.c[0], -1e5, 1e5) || !num(r.c[1], -1e5, 1e5)) delete w.rooms[k]; else if (r.name != null && typeof r.name !== 'string') delete r.name; }
+        // o desenho passou por uma versão antiga da app, que tira as etiquetas das faces: as paredes voltam a ser faces (K.sw.adopt reconhece-as); ficam os nomes das divisões
+        if (Object.keys(w.s).length && !m.f.some(f => f.w)) { w.n = {}; w.s = {}; }
+      }
     }
     const S = m.w ? m.w.s : {}, R = m.w ? m.w.rooms : {}, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     m.f.forEach(f => { if (f.w && !own(S, f.w)) { delete f.w; delete f.ws; } if (f.fr && !own(R, f.fr)) delete f.fr; });
