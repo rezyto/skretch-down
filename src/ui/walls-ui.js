@@ -8,11 +8,21 @@ const K = A.K, THREE = A.THREE, T3 = A.T3, EXT = A.EXT;
 const {sub, add, mul, dot, cross, norm, len, dist} = K.v3;
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
-const SW = () => K.sw || null;
+// o motor pede confirmação antes de refazer uma parede alterada à mão (needsConfirm): com «force» repete-se a mesma operação
+let force = false; const OPT = {add: 3, addPath: 2, move: 3, moveNode: 3, setLength: 3, set: 3, remove: 2, split: 3, duplicate: 3}, swF = {};
+for (const k in OPT) swF[k] = (...a) => { while (a.length < OPT[k]) a.push(undefined); a[OPT[k]] = Object.assign({}, a[OPT[k]], {force: true}); return K.sw[k](...a); };
+const SW = () => !K.sw ? null : force ? Object.assign(Object.create(K.sw), swF) : K.sw;
+const forced = fn => { const f = force; force = true; try { return fn(); } finally { force = f; } };
+function ask(again) {
+  const e = h('div', 'wrn show', `<form role="alertdialog" aria-label="Confirmar"><b>Esta parede foi mudada à mão</b><p>Se continuares, essa mudança perde-se.</p><div class="wrn-i"><button type="button" data-n="0">Deixar como está</button><button type="submit">Continuar</button></div></form>`); e.id = 'wallAsk'; document.body.append(e);
+  e.querySelector('[data-n]').onclick = () => e.remove(); e.querySelector('form').onsubmit = z => { z.preventDefault(); e.remove(); forced(again); };
+}
+EXT.onBack.push(() => { const e = $('wallAsk'); if (e) e.remove(); return !!e; });
 const S = window.SkretchSettings;
 const F = () => window.SkretchFeatures || {};
 const ACC = 0x1a6fe0;
 const fm = v => A.fmt(v);                                    // «4,20»
+const fs = v => fm(v).replace(/,00$|(,\d)0$/, '$1');         // «4», «4,2»: cabe na caixa pequena
 const fa = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');   // áreas
 const fcm = v => String(Math.round(v * 1000) / 10).replace('.', ',');
 const now = () => performance.now();
@@ -232,7 +242,7 @@ const tool = {
   nearLast(x, y, finger) { const s = A.st, p = s.pts[s.pts.length - 1], c = A.scr(p), r = (finger ? 34 : 24); return Math.hypot(c.x - x, c.y - y) < r || (s.pts.length > 1 && segPx(x, y, p, [p[0], p[1] + S.wallHeight, p[2]]).d < r * 0.5); },
   down(x, y, finger) {
     if (!SW()) { A.toast('O motor de paredes não está carregado'); return; }
-    const s = A.st; if (!s && A.evT - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
+    clearTimeout(backT); const s = A.st; if (!s && A.evT - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
     dims.hide();
     if (roomMode) { roomDown(x, y, finger); return; }
     if (!s) {
@@ -299,7 +309,7 @@ const tool = {
   },
   finish(quiet, room) {
     const s = A.st; if (!s) return; A.st = null; hideGhost(); A.clearFx(); A.chip(0, 0, ''); $('doneBtn').style.display = 'none'; A.setLock(null);
-    if (room) { roomDone(room); back3D(); } else if (s.segs.length) { if (!quiet) back3D(); A.hint(quiet ? 'Parede feita. Arrasta outra, ou continua a partir da ponta' : 'Paredes feitas. Toca numa com «Selecionar» para a mudar'); lastLabel(); }
+    if (room) { roomDone(room); back3D(); } else if (s.segs.length) { if (!quiet) back3D(); A.hint(quiet ? 'Parede feita. Arrasta outra, ou continua da ponta' : 'Paredes feitas. Com «Selecionar» podes mudá-las'); lastLabel(); }
     else A.hint(this.hint);
     A.req();
   }
@@ -310,7 +320,7 @@ const REASON = 'Aqui não consegui fazer a parede';
 function addWall(a, b, base, extra) {
   const n0 = rooms().length; base = base || A.snapJ(); let r;
   try { r = SW().add(A.model, xz(a), xz(b), opts(a[1])); } catch (e) { console.warn(e); r = {ok: false}; }
-  if (!r || !r.ok) { A.model = JSON.parse(base); A.rebuild(); A.toast((r && r.reason) || REASON); return null; }
+  if (!r || !r.ok) { A.model = JSON.parse(base); A.rebuild(); if (r && r.needsConfirm) ask(() => { addWall(a, b, base, extra); lastLabel(); }); else A.toast((r && r.reason) || REASON); return null; }
   A.lastOp = Object.assign({type: 'wall', base, a: a.slice(), b: b.slice(), seg: r.seg}, extra); A.commit(base); A.rebuild();
   const id = r.seg || (r.segs && r.segs[r.segs.length - 1]); A.lastOp && (A.lastOp.seg = id);
   A.emit('wall:add', {seg: id, segs: r.segs || [id], a: xz(a), b: xz(b), len: dist(a, b)});
@@ -356,7 +366,7 @@ function roomMove(x, y, pressed, finger) {
   const P = roomAxes(s, w, d, sx, sz, q.fix[0] ? q.q[0] : null, q.fix[1] ? q.q[1] : null);
   s.cur = P; s.w = w; s.d = d; s.sx = sx; s.sz = sz;
   showGhost(P.map((p, i) => [p, P[(i + 1) % 4], t, 'center']), s.yb, S.wallHeight); showSnap(q);
-  A.vlabel(fm(w) + ';' + fm(d)); A.chip(x, finger ? y - 96 : y, fm(w) + ' × ' + fm(d) + ' m · ' + fa(w * d) + ' m²'); A.req();
+  A.vlabel(fs(w) + ';' + fs(d)); A.chip(x, finger ? y - 96 : y, fm(w) + ' × ' + fm(d) + ' m · ' + fa(w * d) + ' m²'); A.req();
 }
 function roomUp() {
   const s = A.st, drag = (s.maxd || 0) > TAP_PX(s.finger), how = s.press; s.press = null;
@@ -367,9 +377,9 @@ function roomUp() {
 function roomCommit(s, P, w, d, base) {
   hideGhost(); A.clearFx(); A.chip(0, 0, ''); base = base || A.snapJ(); let r;
   try { r = SW().addPath(A.model, P, Object.assign(opts(s.yb), {al: 'center'}), true); } catch (e) { console.warn(e); r = {ok: false}; }
-  if (!r || !r.ok) { A.model = JSON.parse(base); A.rebuild(); A.toast((r && r.reason) || 'Não consegui fazer esta divisão aqui'); return; }
+  if (!r || !r.ok) { A.model = JSON.parse(base); A.rebuild(); if (r && r.needsConfirm) ask(() => roomCommit(s, P, w, d, base)); else A.toast((r && r.reason) || 'Não consegui fazer esta divisão aqui'); return; }
   A.lastOp = {type: 'wall', base, room: {c: s.c, fix: s.fix, yb: s.yb, sx: s.sx || 1, sz: s.sz || 1, w, d, P}}; A.commit(base); A.rebuild();
-  A.emit('wall:add', {segs: r.segs || [], room: true, w, d}); A.vlabel(fm(w) + ';' + fm(d));
+  A.emit('wall:add', {segs: r.segs || [], room: true, w, d}); A.vlabel(fs(w) + ';' + fs(d));
   const c = [(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2], R = rooms().find(q => q.center && Math.hypot(q.center[0] - c[0], q.center[1] - c[1]) < 0.3);
   roomDone(R || {area: w * d}, true); back3D(); lastLabel();
 }
@@ -379,7 +389,7 @@ function roomValue(nums, L) {
   if (L) { A.model = JSON.parse(L.base); cache = {}; }
   roomCommit(s, roomAxes(s, w, d, sx, sz), w, d, L ? L.base : null);
 }
-function roomDone(room, made) { const a = room && room.area; A.toast((made ? 'Divisão feita' : 'Divisão fechada') + (a ? ' · ' + fa(a) + ' m² por dentro' : '')); A.hint('Divisão pronta. Portas e janelas: toca numa parede com «Selecionar»'); }
+function roomDone(room, made) { const a = room && room.area; A.toast((made ? 'Divisão feita' : 'Divisão fechada') + (a ? ' · ' + fa(a) + ' m² por dentro' : '')); A.hint('Divisão pronta. Com «Selecionar» pões portas e janelas'); }
 A.registerTool(tool);
 $('doneBtn').addEventListener('click', () => { if (A.st && A.st.kind === 'wall') tool.finish(); });
 addEventListener('keydown', e => { if (e.key === 'Enter' && A.st && A.st.kind === 'wall' && !/INPUT|TEXTAREA/.test(e.target.tagName)) tool.finish(); });
@@ -390,7 +400,8 @@ function roofed() {   // há telhado/laje por cima das divisões? então de cima
   if (!R.length) { const L = m.v.filter(p => p[1] > 1.8); if (!L.length) return false; const b = A.modelBox(); R = [[(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]]; }
   return m.f.some(f => { if (f.w) return false; const n = K.faceNormal(m, f); if (Math.abs(n[1]) < 0.25) return false; const V = f.o.map(i => m.v[i]); if (Math.min(...V.map(p => p[1])) < Math.max(1.8, top - 0.6)) return false; const P = V.map(p => [p[0], p[2]]); return R.some(c => K.inRegion(c, P, [])); });
 }
-function back3D() { if (!autoPlan) return; autoPlan = false; setTimeout(() => { if (A.planMode && !A.st) A.planView(false); }, 420); }
+let backT = 0;
+function back3D() { if (!autoPlan) return; clearTimeout(backT); backT = setTimeout(() => { if (autoPlan && A.planMode && !A.st) { autoPlan = false; A.planView(false); } }, 900); }   // quem carregar logo a seguir continua de cima
 
 /* ================================================================ faixa da ferramenta (Parede e Mover) */
 const strip = $('toolStrip'); let pop = null, copyOn = false;
@@ -494,7 +505,7 @@ function sync() {   // o realce usa a seleção normal (A.sel), com todas as fac
 EXT.onRebuild.push(() => { sync(); if (!drag) drawCard(); freeKey = ''; });
 function selectWalls(list, o) {
   o = o || {}; if (F().clearSel && F().selected().length) F().clearSel(); ids.clear(); list.forEach(i => ids.add(i)); face = null; multi = !!o.multi; panel = 'main'; if (!o.keep) hitT = hitP = null;
-  A.sel.f.clear(); A.sel.e.clear(); sync(); A.drawSel(); drawCard(); A.req();
+  A.setHL([]); A.sel.f.clear(); A.sel.e.clear(); sync(); A.drawSel(); drawCard(); A.req();
   const n = walls(ids).length; if (n === 1) A.hint('Arrasta as pegas, ou toca numa medida para a escrever'); else if (n) A.hint(n + ' paredes selecionadas');
 }
 function clearW() { if (!ids.size && !face) return; ids.clear(); face = null; multi = false; panel = 'main'; A.clearSel(); sync(); drawCard(); A.req(); }
@@ -520,8 +531,8 @@ EXT.downHooks.push((t, x, y, finger) => {
 });
 EXT.moveHooks.push((t, x, y, pressed, finger) => {
   if (A.st && A.st.kind === 'wallMove') { moveMove(x, y, pressed, finger); return true; }
-  if (A.st || pressed || !['select', 'erase', 'move'].includes(t)) return false;
-  const q = wallAt(x, y, finger); if (!q) return false; A.clearFx(); A.setHL(ids.has(q.id) ? [] : facesOf(new Set(wallOf(q.id).ids))); A.chip(0, 0, ''); return true;
+  if (A.st || !['select', 'erase', 'move'].includes(t)) return false;
+  const q = wallAt(x, y, finger); if (!q) return false; if (pressed) return true; A.clearFx(); A.setHL(ids.has(q.id) ? [] : facesOf(new Set(wallOf(q.id).ids))); A.chip(0, 0, ''); return true;
 });
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !ids.size) return;
@@ -531,16 +542,18 @@ addEventListener('keydown', e => {
 /* ---- operações (cada uma é um passo de anular) ---- */
 function op(fn, msg, what, keep) {
   const base = A.snapJ(); let r; try { r = fn(A.model); } catch (e) { console.warn(e); r = {ok: false}; }
-  if (!r || r.ok === false) { A.model = JSON.parse(base); A.rebuild(); A.toast((r && r.reason) || 'Não consegui mudar esta parede'); return null; }
+  if (!r || r.ok === false) { A.model = JSON.parse(base); A.rebuild(); if (r && r.needsConfirm) ask(() => op(fn, msg, what, keep)); else A.toast((r && r.reason) || 'Não consegui mudar esta parede'); return null; }
   A.lastOp = null; const L = [...ids]; if (keep) { ids.clear(); [].concat(keep(r) || []).forEach(i => ids.add(i)); }
   A.commit(base); A.rebuild(); A.emit('wall:edit', Object.assign({segs: L}, what)); if (msg) A.toast(typeof msg === 'function' ? msg(r) : msg); return Object.assign({base}, r);
 }
 const setProp = (list, p, msg) => op(m => SW().set(m, list, p), msg, {what: Object.keys(p)[0], value: Object.values(p)[0]});
 function removeWalls(L) {
-  const n = walls(L).length; if (op(m => SW().remove(m, L), n > 1 ? n + ' paredes apagadas' : 'Parede apagada', {what: 'remove', segs: L}, () => [])) { multi = false; clearW(); A.setHL([]); }
+  const n = walls(L).length, c = {}; L.forEach(i => ((info(i) || {}).openings || []).forEach(o => { const k = o.kind || 'abertura'; c[k] = (c[k] || 0) + 1; }));
+  const extra = Object.keys(c).map(k => c[k] + ' ' + k + (c[k] > 1 ? 's' : '')).join(' e ');
+  if (op(m => SW().remove(m, L), (n > 1 ? n + ' paredes apagadas' : 'Parede apagada') + (extra ? ', com ' + extra : ''), {what: 'remove', segs: L}, () => [])) { multi = false; clearW(); A.setHL([]); }
 }
-function sides(q) {   // que lado dá para uma divisão?
-  const m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], t = k => { const p = [m[0] + q.n[0] * (q.c + k * (q.t / 2 + 0.08)), m[1] + q.n[1] * (q.c + k * (q.t / 2 + 0.08))]; return rooms().find(r => r.poly && K.inRegion(p, r.poly.map(v => v.length > 2 ? [v[0], v[2]] : v), [])); };
+function sides(q) {   // que lado dá para uma divisão? (vários pontos: outra parede pode encostar mesmo a meio)
+  const t = k => { for (const f of [0.5, 0.25, 0.75, 0.1, 0.9]) { const o = q.c + k * (q.t / 2 + 0.08), p = [q.a[0] + q.u[0] * q.len * f + q.n[0] * o, q.a[1] + q.u[1] * q.len * f + q.n[1] * o], r = rooms().find(r => K.inRegion(p, r.poly, r.holes || [])); if (r) return r; } return null; };
   return {L: t(1), R: t(-1)};
 }
 const sideName = (sd, k) => sd[k] ? 'por dentro' : sd[k === 'L' ? 'R' : 'L'] ? 'por fora' : '';
@@ -557,7 +570,7 @@ function markEnd(e) { ov.querySelectorAll('.wh').forEach(x => x.classList.toggle
 /* teclado com o resultado ao vivo no modelo; Cancelar volta ao que estava */
 function live(o, fn, msg, what) {
   const base = A.snapJ(), src = A.model, keep = [...ids]; let last = null, cur = o.value;
-  const apply = v => { const m = light(src); let r; try { r = fn(m, v); } catch (e) { console.warn(e); r = {ok: false}; } last = r; if (r && r.ok !== false) { A.model = m; cache = {}; A.rebuild(); } };
+  const apply = v => { const m = light(src); let r; try { r = forced(() => fn(m, v)); } catch (e) { console.warn(e); r = {ok: false}; } last = r; if (r && r.ok !== false) { A.model = m; cache = {}; A.rebuild(); } };
   A.st = {kind: 'wallPad', base};
   keypad(Object.assign(o, {onInput: v => { cur = v; if (v >= (o.min || 0)) A.preview(() => { if (A.st && A.st.kind === 'wallPad') apply(v); }); }, onEnd: b => { o.setEnd(b); apply(cur); markEndLater(); },
     onDone: v => { A.st = null; if (Math.abs(v - o.value) < 1e-6 && !(last && last.ok)) { restore(); return; } A.model = JSON.parse(base); cache = {}; keep.forEach(i => ids.add(i)); op(m => fn(m, v), msg(v), {what, value: v}); }, onCancel: () => { A.st = null; restore(); }}));
@@ -703,11 +716,11 @@ function placeAll() {
   if (one) { const k = A.camera.matrixWorldInverse.elements.map(z => z.toFixed(4)).join() + rev + S.join() + (drag ? drag.k : '') + lastPos.length; if (k === layKey && lastPos) return; layKey = k; lay([]); if (!g1) return; un(g1.box); H.forEach(un); }
   else if (WL.length) WL.forEach(q => { const g = geomOf(q, sr); if (g) un(g.box); });
   else if (fmFi >= 0 && fm2.classList.contains('show')) { const f = A.model.f[fmFi]; if (f) { const P = f.o.map(i => at(A.model.v[i], sr)); un([Math.min(...P.map(p => p.x)), Math.min(...P.map(p => p.y)), Math.max(...P.map(p => p.x)), Math.max(...P.map(p => p.y))]); } }
-  if (!c.classList.contains('show') || !box) { lastPos = '-'; return; } c.classList.toggle('dim', !!drag);
+  HB = H; if (!c.classList.contains('show') || !box) { lastPos = '-'; return; } c.classList.toggle('dim', !!drag);
   const k = box.map(Math.round).join() + sr.width + root.dataset.lay; if (k !== lastPos || one) { lastPos = k; placeCard(c, box, sr); }
   if (one && !drag) { const cr = relR(c, sr); if (cr && H.some(z => hit(z, cr))) lay([cr]); }
 }
-let layKey = '';
+let layKey = '', HB = [];
 const relR = (e, sr) => { const r = e.getBoundingClientRect(); return r.width ? [r.left - sr.left - 2, r.top - sr.top - 2, r.right - sr.left + 2, r.bottom - sr.top + 2] : null; };
 EXT.onFrame.push(placeAll);
 /* o menu nunca tapa a doca, as pegas nem a parede: vai para o lado com espaço; sem espaço, encolhe para uma linha */
@@ -728,7 +741,7 @@ function placeCard(c, box, sr) {
 }
 
 /* ---- arrastar uma pega (ou a própria parede já selecionada) ---- */
-const stepUI = p => Math.min(0.1, A.stepAt(p));
+const stepUI = p => { const k = A.pxPerM(p); return [0.01, 0.05, 0.1].find(s => s * k >= 7) || 0.25; };   // passo que uma mão a tremer consegue acertar
 function startDrag(e, k, id, body) {
   if (drag || (e.button != null && e.button > 0) || A.st) return; e.preventDefault(); e.stopPropagation(); if (!body) try { e.currentTarget.setPointerCapture(e.pointerId); } catch (z) {}
   const q = wallOf(id), m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], P = k === 'a' ? p3(q.a, q.y) : k === 'b' ? p3(q.b, q.y) : k === 'h' ? p3(m, q.y + q.h) : body ? body.p : p3(m, q.y), s = A.scr(P), finger = e.pointerType === 'touch';
@@ -744,7 +757,7 @@ function dragTo(d, x, y) {
   const q = d.q, sx = x + d.ox, sy = y + d.oy; let v = null, fn = null, txt = '', keepLab = null; A.model = d.obj; cache = {}; A.clearFx();
   if (d.k === 'push') {
     const n = [q.n[0], 0, q.n[1]], ray = A.setRay(sx, sy); let s = A.closestOnLine(ray, d.P, n); if (s == null) return; v = snapPush(q, s, d.finger);
-    fn = m => pushW(m, q, v); txt = v => (v >= 0 ? '' : '−') + fm(Math.abs(v)) + ' m';
+    fn = m => pushW(m, q, v); txt = v => fm(Math.abs(v)) + ' m';
   } else if (d.k === 'h') {
     const s = A.closestOnLine(A.setRay(sx, sy), p3([(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], q.y), [0, 1, 0]); if (s == null) return; const ppm = A.pxPerM(d.P); v = Math.max(0.3, Math.min(10, A.roundTo(s, 0.05)));
     segs().forEach(z => { if (!q.ids.includes(z.id) && Math.abs(z.h - s) * ppm < 10) v = z.h; }); fn = m => SW().set(m, q.ids, {h: v}); txt = v => fm(v) + ' m de altura';
@@ -754,11 +767,11 @@ function dragTo(d, x, y) {
     if (free) { v = s.q; if (Math.hypot(v[0] - o[0], v[1] - o[1]) < 0.1) return; showSnap(s, o); const l = Math.hypot(v[0] - o[0], v[1] - o[1]); d.len = l; fn = m => SW().moveNode(m, nid, v); txt = () => [fm(l) + ' m', angText(o, v), SNAP_TXT[s.type]].filter(Boolean).join(' · '); }
     else { const l = Math.max(0.1, (s.q[0] - o[0]) * u[0] + (s.q[1] - o[1]) * u[1]); v = s.type === 'dir' || s.type === 'free' ? A.roundTo(l, stepUI(d.P)) : l; d.len = v; fn = m => stretch(m, q, d.k, v); txt = v => fm(v) + ' m'; }
   }
-  const run = f => { const m = light(d.obj); let r; try { r = f(m); } catch (e) { console.warn(e); r = {ok: false}; } return r && r.ok !== false ? m : (d.why = r && r.reason, null); };
+  const run = f => { const m = light(d.obj); let r; try { r = forced(() => f(m)); } catch (e) { console.warn(e); r = {ok: false}; } return r && r.ok !== false ? m : (d.why = r && r.reason, null); };
   let m = Math.abs(typeof v === 'number' && d.k === 'push' ? v : 1) < 1e-9 ? light(d.obj) : run(fn), bad = false;
   if (m) { d.fn = fn; d.val = v; } else { bad = true; m = d.fn ? run(d.fn) || light(d.obj) : light(d.obj); }
   A.model = m; cache = {}; A.rebuild({drag: true}); if (d.k === 'push') pushDims(d.id); updLabels(d.id);
-  A.chip(x, d.finger ? y - 96 : y, bad ? (d.why || 'não dá mais') : txt(v)); A.vlabel(typeof v === 'number' ? fm(Math.abs(v)) : fm(d.len || 0));
+  A.chip(x, d.finger || d.k === 'push' ? y - 96 : y, bad ? (d.why || 'não dá mais') : txt(v)); A.vlabel(typeof v === 'number' ? fm(Math.abs(v)) : fm(d.len || 0));
 }
 function updLabels(id) { const w = wallOf(id), i = w && {lenL: lens(w).L, lenR: lens(w).R}; if (i) hs.forEach(x => { if (x.k.startsWith('len')) { const s = x.e.querySelector('span'), sm = s.querySelector('small'); s.textContent = fm(i[x.k]) + ' m'; if (sm) s.append(sm); } }); }
 function snapPush(q, s, finger) {   // passo redondo na medida da sala, ou alinhado com paredes paralelas
@@ -829,7 +842,7 @@ function moveMove(x, y, pressed, finger) {
     const st = stepUI(s.from), g = A.rayPlane(A.setRay(x, y), s.from, [0, 1, 0]); if (!g) return; let d = [A.roundTo(g[0] - s.from[0], st), A.roundTo(g[2] - s.from[2], st)]; if (Math.abs(d[0]) < Math.abs(d[1]) * 0.14) d[0] = 0; if (Math.abs(d[1]) < Math.abs(d[0]) * 0.14) d[1] = 0; L = Math.hypot(...d); s.val = d; A.fxLine(s.from, add(s.from, [d[0], 0, d[1]]), ACC, true);
     fn = m => shift(m, s.ids, d, copyOn);
   }
-  const m = light(s.obj); let r = {ok: true}; if (L > 1e-6) try { r = fn(m); } catch (e) { console.warn(e); r = {ok: false}; }
+  const m = light(s.obj); let r = {ok: true}; if (L > 1e-6) try { r = forced(() => fn(m)); } catch (e) { console.warn(e); r = {ok: false}; }
   if (r && r.ok !== false) { s.fn = L > 1e-6 ? fn : null; s.L = L; A.model = m; } else { s.why = r && r.reason; A.model = s.fn ? (() => { const z = light(s.obj); s.fn(z); return z; })() : light(s.obj); }
   cache = {}; A.rebuild({drag: true}); if (one) pushDims(q.id); A.vlabel(fm(L)); A.chip(x, finger ? y - 96 : y, r && r.ok !== false ? fm(L) + ' m' : s.why || 'aqui não dá'); A.req();
 }
@@ -878,7 +891,7 @@ const roomName = r => r.name || 'Divisão';
 function placeRooms(sr) {
   const on = A.planMode && W() && ['select', 'wall', 'move', 'library'].includes(A.tool) && !root.classList.contains('rb-on'), R = on ? rooms() : [], k = on ? rev + R.map(r => r.id + r.name + r.area).join() : '';
   if (k !== rmKey) { rmKey = k; rl.forEach(x => x.e.remove()); rl = R.map(r => { const e = h('button', 'wroom', `<b>${esc(roomName(r))}</b><span>${fa(r.area)} m²</span>`); e.type = 'button'; e.dataset.room = r.id; e.setAttribute('aria-label', roomName(r) + ', ' + fa(r.area) + ' metros quadrados. Tocar para mudar o nome'); e.onclick = () => renameRoom(r); ov.append(e); return {r, e}; }); }
-  rl.forEach(({r, e}) => { const y = segs().length ? segs()[0].y : 0, c = r.center || [0, 0], p = at(p3(c.length > 2 ? [c[0], c[2]] : c, y), sr); let w = 0; (r.poly || []).forEach(v => { const z = at(p3(v.length > 2 ? [v[0], v[2]] : v, y), sr); w = Math.max(w, Math.abs(z.x - p.x)); }); e.classList.toggle('off', !p.ok || w < 26 || !!drag || !!A.st); e.classList.toggle('ro', A.tool !== 'select'); put(e, p.x, p.y); });
+  rl.forEach(({r, e}) => { const y = segs().length ? segs()[0].y : 0, c = r.center || [0, 0], p = at(p3(c.length > 2 ? [c[0], c[2]] : c, y), sr); let w = 0; (r.poly || []).forEach(v => { const z = at(p3(v.length > 2 ? [v[0], v[2]] : v, y), sr); w = Math.max(w, Math.abs(z.x - p.x)); }); e.classList.toggle('off', !p.ok || w < 26 || !!drag || !!A.st || (ids.size > 0 && HB.some(z => hit(z, boxAt(p.x, p.y, 34, 18))))); e.classList.toggle('ro', A.tool !== 'select'); put(e, p.x, p.y); });
 }
 const rbox = h('div', 'wrn'); rbox.id = 'roomName'; document.body.append(rbox);
 function renameRoom(r) {
@@ -892,14 +905,15 @@ EXT.onBack.push(() => { if (!rbox.classList.contains('show')) return false; rbox
 /* ================================================================ projetos antigos: reconhecer as paredes (com cópia de segurança antes) */
 let adopting = false;
 async function adopt() {
-  const m = A.model; if (adopting || !SW() || !SW().adopt || m.w || !m.f.length || A.st) return; adopting = true;
+  const m = A.model; if (adopting || !SW() || !SW().adopt || (m.w && !m.w.old) || !m.f.length || A.st) return; adopting = true;
   try {
     const base = A.snapJ(), t = JSON.parse(base); let r; try { r = SW().adopt(t); } catch (e) { console.warn(e); return; }
     const n = r && r.ok ? (Array.isArray(r.adopted) ? r.adopted.length : +r.adopted || 0) : 0; if (!n) return;
     const pj = window.SkretchProjects, c = pj && pj.available && pj.current();
-    if (c) { const st = pj._ && pj._.store && pj._.store(); if (!st) return; await st.addVersion(c.id, {kind: 'safety', name: 'Antes das paredes novas', json: base, stats: pj._.statsOf ? pj._.statsOf(base) : undefined}); }
+    if (c) { const st = pj._ && pj._.store && pj._.store(); if (!st) return; const NM = 'Antes das paredes novas'; if (!(await st.versions(c.id)).some(v => v.name === NM)) await st.addVersion(c.id, {kind: 'safety', name: NM, json: base, stats: pj._.statsOf ? pj._.statsOf(base) : undefined}); }
     if (A.snapJ() !== base || A.st) return;     // mexeram no desenho entretanto: fica para a próxima vez
-    A.model = t; A.clearSel(); A.save(); A.rebuild(); setTimeout(() => A.hint('Reconheci ' + n + (n === 1 ? ' parede' : ' paredes') + ': toca numa para a esticar ou empurrar'), 60); A.emit('wall:adopt', {n});
+    // não se grava já: abrir não mexe no ficheiro (a cópia que a versão antiga lê fica igual); a 1.ª edição grava tudo
+    A.model = t; A.clearSel(); A.rebuild(); setTimeout(() => A.hint('Reconheci ' + n + (n === 1 ? ' parede' : ' paredes') + ': toca numa para a esticar ou empurrar'), 60); A.emit('wall:adopt', {n});
   } catch (e) { console.warn('paredes antigas:', e); } finally { adopting = false; }
 }
 function hookPj() { const pj = window.SkretchProjects; if (pj && pj.onChange && !hookPj.on) { hookPj.on = true; pj.onChange(i => { if (i && ['open', 'ready', 'restore'].includes(i.why)) setTimeout(adopt, 0); }); } if (!pj || !pj.available) setTimeout(adopt, 300); else if (pj.ready) adopt(); }

@@ -280,7 +280,7 @@ new MutationObserver(() => { if ($('menuSheet').classList.contains('show')) menu
 const snack = $('snack'), snackTx = $('snackTx'), snackAct = $('snackAct');
 let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0;
 A.EXT.onRebuild.push(() => { lastRebuild = performance.now(); });
-const NOT_ACTION = /^(Não|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
+const NOT_ACTION = /^(Não|Planta|Faltam|Sem face|Escreve|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
 const WARN = /^(Não|Atenção|Esse|Medidas inválidas|Vão fechado|O projeto guardado|A última)/;
 function showSnack(text, act, ms) {
   if (!text) return;
@@ -447,6 +447,8 @@ function hideEmpty() {
   emptyDismissed = true; root.classList.remove('isEmpty'); root.classList.add('emptyOut');
   setTimeout(() => root.classList.remove('emptyOut'), reduced() ? 0 : 240);
 }
+// escolher uma ferramenta (mesmo a que já estava ativa) tira logo os cartões da frente: o 1.º traço não se perde neles
+A.on('tool', e => { if (started && e.tool !== 'library' && e.tool !== 'select' && e.tool !== 'place') hideEmpty(); });
 // a S Pen a aproximar-se ou um toque fora dos cartões: o papel fica livre para desenhar
 addEventListener('pointermove', e => { if (e.pointerType === 'pen' && root.classList.contains('isEmpty')) hideEmpty(); }, true);
 // arrastar ou usar dois dedos por cima dos cartões também (quem arrasta quer navegar, não escolher)

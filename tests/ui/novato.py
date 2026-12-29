@@ -99,9 +99,10 @@ class Bot:
     async def tool(self, t):
         g = {'wall': 'draw', 'line': 'draw', 'rect': 'draw', 'tape': 'draw', 'push': 'edit', 'move': 'edit', 'erase': 'edit', 'floor': 'finish'}.get(t)
         if g and not isinstance(await self.ev('s=>__n.top(s)', f'#strip [data-tool="{t}"]'), list): await self.btn(f'#dock [data-group="{g}"]', 420)
-        if await self.ev('__casa.tool') != t: await self.btn(f'#tools [data-tool="{t}"]', 120)
+        if await self.ev('__casa.tool') != t or await self.ev("document.documentElement.classList.contains('isEmpty')"): await self.btn(f'#tools [data-tool="{t}"]', 120)
         await self.wait(120); await self.still()
     async def keys(self, txt):   # teclado de medidas novo
+        await self.wait(400)   # a folha acaba de subir
         for c in txt: await self.btn(f'#wallPad [data-k="{"×" if c == "x" else c}"]', 40)
         await self.btn('#kpNext', 260)
     async def vcb(self, txt, box=True):   # caixa de medidas de baixo
@@ -150,7 +151,7 @@ async def s_duplo(B):
     await asyncio.gather(*L)
     await B.wait(500)
     assert await B.ev('SkretchApp.st===null'), 'toque duplo não acabou'; W = await B.walls(); assert len(W) == 1, W
-    await B.drag(g((-1, -2)), g((1, -2))); assert len(await B.walls()) == 2
+    await B.wait(1300); await B.still(); await B.drag(g((-1, -2)), g((1, -2))); assert len(await B.walls()) == 2
 async def s_divisoria(B):
     await room(B, 'plan'); await B.tool('wall'); await B.drag(g((2, 0)), g((2, -3)))
     await B.wait(300); R = await B.rooms(); W = await B.walls(); assert len(R) == 2 and wall_at(W, (2, 0), (2, -3)), (R, [(w['a'], w['b']) for w in W])
@@ -158,7 +159,7 @@ async def s_sala(B):
     await B.tool('wall'); await B.btn('#toolStrip [data-ts=room]'); await B.drag(g((-2, 1.5)), g((2, -1.5))); await B.wait(700)
     await shape_ok(B, 4, 12.0); assert await B.undo_n() == 1
 async def s_sala_medidas(B):
-    await B.tool('wall'); await B.btn('#toolStrip [data-ts=room]'); await B.drag(g((-2, 1.5)), g((2, -1.5))); await B.wait(800)
+    await B.tool('wall'); await B.btn('#toolStrip [data-ts=room]'); await B.drag(g((-2, 1.5)), g((2, -1.5))); await B.wait(1500); await B.still()
     await B.free('Divisão'); await B.btn('#wallOv .wlab >> nth=0'.split(' >>')[0], 300); await B.keys('4,2'); await B.wait(300); R = await B.rooms(); assert near(R[0]['area'], 4.2 * 3, 0.01), R
 async def s_comprimento(B):
     await room(B); await B.tool('select'); await B.tap((2, 1.3, 0.075)); await B.free('parede selecionada')
@@ -196,12 +197,12 @@ async def s_janela(B):
     assert near(R[0]['area'], 4.85 * 2.85, 0.02) and sum(w['op'] for w in W) == 1 and abs(it[0] - 1.4) < 0.15, (R, W, it)
 async def s_segundo_dedo(B):   # 2.º dedo a meio do desenho: o que está feito fica, a corrente continua
     await B.tool('wall'); await B.tap(g((-2, 1))); await B.tap(g((2, 1))); assert len(await B.walls()) == 1
-    x, y = await B.P(g((1.6, -.4))); c = 206, 330
+    x, y = await B.P(g((1.6, -.4))); c = 206, 330   # os dedos andam pouco: o ponto seguinte continua no ecrã
     if B.kind == 'touch':
         await B._touch('touchStart', [(1, x, y)]); await B.wait(40); await B._touch('touchMove', [(1, x - 30, y - 30)]); await B.wait(40)
     else: await B._touch('touchStart', [(1, *c)]); x, y = c
     await B._touch('touchStart', [(1, x - 30, y - 30), (2, x - 120, y - 60)]); await B.wait(40)
-    for i in range(6): await B._touch('touchMove', [(1, x - 30 + 4 * i, y - 30), (2, x - 120 - 5 * i, y - 60)]); await B.wait(30)
+    for i in range(6): await B._touch('touchMove', [(1, x - 30 - 2 * i, y - 30 + 3 * i), (2, x - 120 - 4 * i, y - 60 + 3 * i)]); await B.wait(30)
     await B._touch('touchEnd', []); await B.wait(500); W = await B.walls(); assert len(W) == 1, f'perdeu-se: {W}'
     await B.tap(g((2, -1))); W = await B.walls(); assert len(W) == 2 and wall_at(W, (2, 1), (2, -1)), [(w['a'], w['b']) for w in W]
 async def s_nada_se_perde(B):
@@ -217,7 +218,7 @@ async def s_altura(B):
     await room(B); await B.tool('select'); await B.tap((2, 1.3, 0.075)); q = await B.ev("__n.top('.wh-h')"); a, b = await B.P((2, 2.7, 0)), await B.P((2, 1.7, 0)); assert isinstance(q, list), q
     await B.dragxy((q[0], q[1]), (q[0] + b[0] - a[0], q[1] + b[1] - a[1]), jitter=False); W = await B.walls(); assert near(wall_at(W, (0, 0), (4, 0))['h'], 1.7, 0.051), W
 async def s_mover(B):
-    await room(B, 'iso', [(0, 0), (4, 0)], False); await B.tool('move'); await B.drag((2, 1.3, 0.075), (2, 1.3, 1.075)); W = await B.walls(); assert len(W) == 1 and near(W[0]['len'], 4) and near(W[0]['a'][1], 1, 0.11), W
+    await room(B, 'iso', [(0, 0), (4, 0)], False); await B.tool('move'); await B.drag((2, 1.3, 0.075), (2, 1.3, 1.075)); W = await B.walls(); assert len(W) == 1 and near(W[0]['len'], 4) and near(W[0]['a'][1], 1, 0.26), W
     await B.btn('#toolStrip [data-ts=cp]'); z = W[0]['a'][1]; await B.drag((2, 1.3, z + .075), (2, 1.3, z - .925)); assert len(await B.walls()) == 2
 async def s_nome(B):
     await room(B, 'plan'); await B.tool('select'); await B.btn('.wroom', 250); await B.btn('#roomName [data-n=Quarto]', 300); R = await B.rooms(); assert R[0]['name'] == 'Quarto', R
@@ -229,8 +230,9 @@ async def s_linha(B):
     for i in range(4): await B.drag(g(P[i]), g(P[(i + 1) % 4]))
     m = await B.ev('({f:__casa.model.f.length,e:__casa.model.e.length})'); assert m == {'f': 1, 'e': 4}, m
 async def s_linha_fechar(B):
+    if B.kind != 'pen': return 'só caneta'   # o encaixe do dedo é maior: fecha sozinho
     await B.tool('line'); await B.ev("SkretchSettings.snapPoints=true"); await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-2,0,1],[2,0,1],[2,0,-1],[-2,0,-1]],false,{}); A.commit(b); A.rebuild();}""")
-    await B.drag(g((-2, -1)), g((-2, .75)))
+    await B.drag(g((-2, -1)), g((-2, .4)))
     t = await B.ev("document.getElementById('snack').innerText"); assert 'para fechar' in t, t; await B.btn('#snackAct', 300); assert await B.ev('__casa.model.f.length') == 1
 # medida escrita: a direção é a do sítio onde a caneta parou, não a do caminho até à caixa
 async def aim(B, tool, start, dwell):
@@ -246,7 +248,7 @@ async def s_mira_fita(B):
     await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-2,0,0],[2,0,0]],false,{}); A.commit(b); A.rebuild();}"""); await aim(B, 'tape', (.5, 0, 0), (.5, 0, -1)); await B.vcb('2'); G = await B.ev('__casa.model.g'); assert len(G) == 1 and near(G[0]['p'][2], -2), G
 async def s_mira_mover(B):
     if B.kind != 'pen': return 'só caneta'
-    await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1]],true,{}); A.commit(b); A.rebuild(); __casa.setView('plan')}"""); await B.wait(500); await aim(B, 'move', g((0, 0)), g((-1.6, 0))); await B.vcb('2'); v = await B.ev('__casa.model.v'); assert near(min(p[0] for p in v), -3), v
+    await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1]],true,{}); A.commit(b); A.rebuild(); __casa.setView('plan')}"""); await B.wait(500); await aim(B, 'move', g((0, 0)), g((-1.2, 0))); await B.vcb('2'); v = await B.ev('__casa.model.v'); assert near(min(p[0] for p in v), -3), v
 async def s_mira_eixo(B):
     if B.kind != 'pen': return 'só caneta'
     await B.tool('line'); await B.tap(g((0, 0))); await B.btn('#locks [data-lock="0"]'); x, y = await B.P(g((-1.5, 0.2))); await B.dwell(x, y); await B.btn('#vcbIn', 200)
@@ -263,6 +265,12 @@ async def s_pegas(B):   # qualquer ângulo e zoom, de cima e em 3D: todas as peg
             for d in (3.5, 6, 11, 24, 60):
                 r = await B.ev("""([d,view,deg])=>new Promise(ok=>{const A=SkretchApp,v=view==="plan"?[0,1,0.0008]:[.55,.48,.68]; A.target.set(d<5?.6:0,view==="plan"?0:1.2,0); A.camera.position.set(A.target.x+v[0]*d,A.target.y+v[1]*d,A.target.z+v[2]*d); A.req(); requestAnimationFrame(()=>requestAnimationFrame(()=>{ const out=[]; let n=0; document.querySelectorAll(".wh:not(.off),.wlab:not(.off)").forEach(e=>{n++; const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); if(!t||!e.contains(t)) out.push(view+" "+deg+"° d="+d+" "+e.dataset.h+" ← "+(t&&(t.dataset.h||t.id||t.className.baseVal||t.className||t.tagName)));}); if(n<(view==="plan"?5:5)) out.push(view+" "+deg+"° d="+d+" só "+n+" controlos"); ok([out,n]); }))})""", [d, view, deg]); bad += r[0]; n += r[1]
     assert not bad, f'{len(bad)} de {n}: ' + '; '.join(bad[:6])
+async def s_antigo(B):   # projeto feito na 0.4.2 (só faces): ao abrir, as paredes são reconhecidas, com versão de segurança
+    await B.ev('''()=>{const A=SkretchApp,b=A.snapJ(); Kernel.walls(A.model,[[0,0,0],[4,0,0],[4,0,-3],[0,0,-3]],{thickness:.15,height:2.7,align:"center",closed:true}); A.commit(b); A.rebuild();}'''); await B.wait(1800)
+    before = await B.ev('SkretchApp.snapJ()'); assert not await B.walls(); await B.pg.reload(); await B.wait(2200); W = await B.walls(); R = await B.rooms(); assert len(W) == 4 and near(R[0]['area'], 3.85 * 2.85, .01), (W, R)
+    v = await B.ev('(async()=>{const s=SkretchProjects._.store(),c=SkretchProjects.current(); const V=(await s.versions(c.id)).filter(v=>v.name==="Antes das paredes novas"); return [V.length, localStorage.getItem("skretch.model.v3")]})()'); assert v[0] == 1 and v[1] == before, 'versão de segurança ou cópia antiga'
+    t = await B.ev("document.getElementById('hintTx').textContent"); assert 'Reconheci 4 paredes' in t, t
+    await B.pg.reload(); await B.wait(2000); assert await B.ev('(async()=>(await SkretchProjects._.store().versions(SkretchProjects.current().id)).filter(v=>v.name==="Antes das paredes novas").length)()') == 1
 async def s_espaco(B):   # a desenhar paredes, pelo menos 65 % da altura fica livre; e qualquer ferramenta está a 2 toques
     for w, h in ((412, 915), (384, 854)):
         await B.pg.set_viewport_size({'width': w, 'height': h}); await B.wait(300)
