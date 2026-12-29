@@ -140,6 +140,7 @@ function faceGeom(fis) {
 const colorCache = new Map();
 function rgbOf(hex) { let c = colorCache.get(hex); if (!c) { const t = new THREE.Color(hex); c = [t.r, t.g, t.b]; colorCache.set(hex, c); } return c; }
 // buffers novos a cada rebuild (de propósito: reescrever um buffer que a GPU ainda está a usar obriga a esperar por ela)
+let seamE = null;
 function rebuild(opts) {
   [meshF, meshB, lines, freeLines, guides].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
   // 1.ª passagem: triângulos (da cache) e contagem; 2.ª: encher os Float32Array sem arrays intermédios
@@ -166,11 +167,11 @@ function rebuild(opts) {
   const onFace = new Set();
   for (let fi = 0; fi < model.f.length; fi++) { const f = model.f[fi]; const lp = L => { for (let j = 0; j < L.length; j++) { const a = L[j], b = L[(j + 1) % L.length]; onFace.add(a < b ? a * 1048576 + b : b * 1048576 + a); } }; lp(f.o); if (f.h) for (let j = 0; j < f.h.length; j++) lp(f.h[j]); }
   const seg = new Float32Array(model.e.length * 6), segF = new Float32Array(model.e.length * 6);
-  // v0.5: a costura entre dois troços da mesma parede direita não se desenha
-  let ns = 0, nf = 0, seam = null; if (model.w && K.sw && K.sw.seams) try { seam = K.sw.seams(model); } catch (e) {}
+  let ns = 0, nf = 0;
+  seamE = K.sw && model.w ? K.sw.seams(model) : null;   // costura entre troços da mesma parede: não se desenha
   for (let i = 0; i < model.e.length; i++) {
-    const ia = model.e[i][0], ib = model.e[i][1], a = V[ia], b = V[ib], ek = ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia, free = !onFace.has(ek);
-    if (seam && seam.has(ek)) continue;
+    const ia = model.e[i][0], ib = model.e[i][1]; if (seamE && seamE.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia)) continue;
+    const a = V[ia], b = V[ib], free = !onFace.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia);
     const S = free ? segF : seg, o = (free ? nf++ : ns++) * 6;
     S[o] = a[0]; S[o + 1] = a[1]; S[o + 2] = a[2]; S[o + 3] = b[0]; S[o + 4] = b[1]; S[o + 5] = b[2];
   }
@@ -595,6 +596,7 @@ function drawSel() {
 function pickEdge(x, y, R = 10) {
   let best = null;
   model.e.forEach(([a, b], ei) => {
+    if (seamE && seamE.has(a < b ? a * 1048576 + b : b * 1048576 + a)) return;
     const P = scr(model.v[a]), Q = scr(model.v[b]); if (!P.ok || !Q.ok) return;
     const dx = Q.x - P.x, dy = Q.y - P.y, l2 = dx * dx + dy * dy; if (l2 < 1) return;
     const t = Math.max(0, Math.min(1, ((x - P.x) * dx + (y - P.y) * dy) / l2));
@@ -1044,7 +1046,7 @@ function toolDown(x, y, finger) {
     clearSel(); lastOp = null; commit(base); rebuild(); setHL([]);
   } else if (tool === 'paint') {
     const h = hitFace(x, y); if (!h) return;
-    const base = snapJ(); model.f[h.fi].c = paintColor; delete model.f[h.fi].mat; lastOp = null; commit(base); rebuild();
+    const base = snapJ(); (K.sw ? K.sw.faceRun(model, h.fi) : [h.fi]).forEach(fi => { model.f[fi].c = paintColor; delete model.f[fi].mat; }); lastOp = null; commit(base); rebuild();
   }
   if (st) { st.x0 = x; st.y0 = y; st.moved = false; st.maxd = 0; }
 }

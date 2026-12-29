@@ -148,8 +148,8 @@
   const wide = () => root.dataset.lay === 'tab' || innerWidth > innerHeight;
   const DIRS = {iso: [0.62, 0.95, 1.2], plan: [0, 1, 0.0008], front: [0, 0.0008, 1], frente: [0.25, 0.5, 1.25], baixo: [0.55, 0.5, 1.2], dentro: [0.5, 1.5, 0.9], lado: [1.25, 0.7, 0.8]};
   const cam = new THREE.PerspectiveCamera(); let camAnim = 0;
-  function solve(P0, dir) {
-    const r = freeRect(), cr = A.cv.getBoundingClientRect(), v = new THREE.Vector3(), T = new THREE.Vector3(), n = new THREE.Vector3(...norm(dir));
+  function solve(P0, dir, r0, c0) {
+    const r = r0 || freeRect(), cr = c0 || A.cv.getBoundingClientRect(), v = new THREE.Vector3(), T = new THREE.Vector3(), n = new THREE.Vector3(...norm(dir));
     P0.forEach(p => T.add(v.set(...p))); T.multiplyScalar(1 / P0.length);
     let d = 10; const fov = A.camera.fov, H = cr.height;
     cam.fov = fov; cam.aspect = cr.width / cr.height; cam.near = 0.01; cam.far = 1000; cam.updateProjectionMatrix();
@@ -165,6 +165,19 @@
       d = Math.max(2.4, Math.min(60, d * (1 + (s - 1) * 0.9)));
     }
     return {p: T.clone().addScaledVector(n, d), t: T};
+  }
+  // retrato do que se fez, no mesmo ângulo da lição (sem eixos nem grelha); alpha: fundo transparente, para os cartões
+  function portrait(w, h, alpha) {
+    const v = S.lesson.shot || S.lesson.view || {}, B = ctx.box(A.model.v.concat(...(A.model.inst || []).map(it => boxPts(A.model.defs[it.def].box).map(p => new THREE.Vector3(...p).applyMatrix4(new THREE.Matrix4().fromArray(it.T)).toArray())))), m = 0.07;
+    const c0 = {left: 0, top: 0, width: w, height: h}, c = solve(boxPts(B), DIRS[v.shot || v.dir || 'iso'] || DIRS.iso, {x0: w * m, x1: w * (1 - m), y0: h * m, y1: h * (1 - m)}, c0), p0 = A.camera.position.clone(), t0 = A.target.clone();
+    const off = A.scene.children.filter(o => o.visible && (o.type === 'Line' || o.type === 'GridHelper')); off.forEach(o => { o.visible = false; });
+    A.camera.position.copy(c.p); A.target.copy(c.t); A.camera.lookAt(c.t); A.camera.updateMatrixWorld(); let out;
+    try {
+      if (!alpha) out = A.shot(w, h, {});
+      else { const a = A.shot(w, h, {background: '#000000'}), b = A.shot(w, h, {background: '#ffffff'}), g = a.getContext('2d'), X = g.getImageData(0, 0, w, h), Y = b.getContext('2d').getImageData(0, 0, w, h);
+        for (let i = 0; i < X.data.length; i += 4) { const al = 255 - Math.max(0, Y.data[i + 1] - X.data[i + 1]); for (let k = 0; k < 3; k++) X.data[i + k] = al ? Math.min(255, X.data[i + k] * 255 / al) : 0; X.data[i + 3] = al; } g.putImageData(X, 0, 0); out = a; }
+    } finally { off.forEach(o => { o.visible = true; }); A.camera.position.copy(p0); A.target.copy(t0); A.camera.lookAt(t0); A.camera.updateMatrixWorld(); A.req(); }
+    return out;
   }
   function moveCam(to, ms) {
     A.session.still(); const p0 = A.camera.position.clone(), t0 = A.target.clone(), s = now(); const id = ++camAnim;
@@ -451,7 +464,7 @@
     saveProg(); write(RK, null); write('skretch.tour', 'done');
     S.fin = true; S.closing = true; stopShow(true); $('acGhost').classList.remove('on');
     if (A.tool !== 'select') A.setTool('select'); closeOverlays();
-    let img = ''; try { img = A.shot(720, 480, {iso: true, pad: 0.95}).toDataURL('image/webp', 0.86); } catch (x) {}
+    let img = ''; try { img = portrait(720, 480).toDataURL('image/webp', 0.86); } catch (x) {}
     const n = nextOf(l.id), T = $('tour'), box = document.createElement('div'); box.id = 'acFin'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lição concluída');
     const secs = Math.round((Date.now() - S.t0) / 1000), tm = secs < 60 ? secs + ' s' : Math.floor(secs / 60) + ' min ' + String(secs % 60).padStart(2, '0') + ' s';
     box.innerHTML = '<div class="acFb"><div class="acShot"><img alt="O que fizeste nesta lição" src="' + img + '"></div><div class="acFt"><span class="acOk">' + ico('check') + (all ? 'Lição concluída' : 'Lição vista') + '</span><h2>' + esc(l.title) + '</h2><p>' + esc(l.done) + '</p>' +
@@ -548,7 +561,7 @@
     // para os testes: o gesto que falta, em píxeis, e o estado
     state: () => (S ? {id: S.lesson.id, i: S.i, n: S.lesson.steps.length, ok: !!S.ok, fin: !!S.fin, busy: !!S.camBusy || !!S.show, edits: S.edits, wrong: S.wrong, err: S.err, msg: $('acMsg') ? $('acMsg').textContent : '', age: now() - S.stepT} : null),
     _next: () => { const c = S && !S.closing ? current() : null; return c ? {k: c.k, i: c.i, pts: c.pts, rect: c.rect || null, hd: !!c.hd, nav: c.nav || null, key: c.key || null, span: c.span || 0, tag: c.el ? (c.el.id || c.el.dataset.tool || c.el.className || '') : ''} : null; },
-    _show: showMe, _again: again, _ctx: ctx};
+    _portrait: (w, h) => portrait(w * 2, h * 2, true), _show: showMe, _again: again, _ctx: ctx};
   // pedido pendente guardado antes de o módulo carregar
   dispatchEvent(new Event('skretch:academy'));
 })();

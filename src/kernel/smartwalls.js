@@ -228,14 +228,18 @@
 
   /* ================= 3. sólido de um conjunto ligado ================= */
   const mix = (h, x) => { h = Math.imul(h ^ x, 0x9E3779B1); return h ^ (h >>> 15); };
-  const collinear = (a, b, c) => { const u = V3.sub(b, a), v = V3.sub(c, b), n = V3.cross(u, v), l = V3.len(u) * V3.len(v); return V3.dot(u, v) > 0 && V3.len(n) < 4e-6 * (V3.len(u) + V3.len(v)) + 1e-9 * l; };
+  function collinear(a, b, c) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - b[0], vy = c[1] - b[1], vz = c[2] - b[2]; if (!(ux * vx + uy * vy + uz * vz > 0)) return false;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, lu = Math.sqrt(ux * ux + uy * uy + uz * uz), lv = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    return Math.sqrt(nx * nx + ny * ny + nz * nz) < 4e-6 * (lu + lv) + 1e-9 * lu * lv;
+  }
   // assinatura geométrica de um conjunto de contornos: não depende da ordem, do vértice inicial nem de vértices a meio de arestas direitas
   function loopSig(L, at, H) {
     const Q = L.map(at), n = Q.length, keep = [];
     for (let i = 0; i < n; i++) if (!collinear(Q[(i - 1 + n) % n], Q[i], Q[(i + 1) % n])) keep.push(Q[i]);
     for (let i = 0; i < keep.length; i++) {
       const a = keep[i], b = keep[(i + 1) % keep.length]; let h = 7, g = 77;
-      for (const x of [a[0], a[1], a[2], b[0], b[1], b[2]]) { const k = Math.round(x * 1e6) | 0; h = mix(h, k); g = mix(g, k + 0x5bd1e995 | 0); }
+      for (let j = 0; j < 6; j++) { const k = Math.round((j < 3 ? a[j] : b[j - 3]) * 1e6) | 0; h = mix(h, k); g = mix(g, k + 0x5bd1e995 | 0); }
       H[0] = (H[0] + h) | 0; H[1] = (H[1] + g) | 0;
     }
     H[2]++;
@@ -443,7 +447,7 @@
   // parte o troço id no nó n (que está sobre ele). ctx.org guarda de onde vem cada troço novo
   function splitAt(g, id, n, ctx) {
     const s = g.s[id], v = vec(g, s), a = g.n[s.a], p = g.n[n], D = (p[0] - a[0]) * v.x - (p[1] - a[1]) * v.y;
-    const nid = newId(g, 's'), t = clone(s), A = [], B = [];
+    const nid = newId(g, 's'), t = clone(s), A = [], B = []; ctx.nodes.add(n);
     (s.o || []).forEach(o => { if (o.d + o.w <= D + 1e-9) A.push(o); else if (o.d >= D - 1e-9) B.push(Object.assign({}, o, {d: o.d - D})); else stop(`Aqui há uma ${kind(o)}: a parede não pode ser partida a meio dela.`); });
     t.a = n; s.b = n; delete t.g; delete t.o; delete s.o; if (A.length) s.o = A; if (B.length) t.o = B;
     g.s[nid] = t; ctx.org.set(nid, ctx.org.get(id) || {id, flip: false});
@@ -586,7 +590,9 @@
     changedOld.forEach(x => { x.fl = oldFloor(x); x.fl.forEach(f => remove.add(f)); });
     const untag = new Set(); m.f.forEach(f => { if (f.fr && !remove.has(f) && (!own(rooms, f.fr) || !isFloorAt(m, f, rooms[f.fr].y || 0))) untag.add(f); });
     fresh.forEach((r, i) => {
-      const mt = mate.get(i), id = mt && mt.first && mt.x.id ? mt.x.id : newId(g, 'r'), old = mt && mt.first && g1.rooms[id], info = {k: r.key, c: r.c, y: r.y};
+      const mt = mate.get(i), ghost = mt ? null : Object.keys(g1.rooms).find(k => !usedId.has(k) && !oldR.some(x => x.id === k) && g1.rooms[k].name && inRoom(r, g1.rooms[k].c));
+      if (ghost) usedId.add(ghost);
+      const id = mt && mt.first && mt.x.id ? mt.x.id : ghost || newId(g, 'r'), old = (mt && mt.first || ghost) && g1.rooms[id], info = {k: r.key, c: r.c, y: r.y};
       if (old && old.name) info.name = old.name;
       rooms[id] = info; r.id = id;
       if (opt.floors) { opt.floors(r, id); return; }
@@ -608,9 +614,10 @@
     const inBB = p => p[0] >= bb[0] && p[0] <= bb[1] && p[1] >= bb[2] && p[1] <= bb[3] && p[2] >= bb[4] && p[2] <= bb[5];
     const near = [], hash = new Map(), hk = p => p[0] + ',' + p[1] + ',' + p[2];
     for (let i = 0; i < m.v.length; i++) if (used[i] && inBB(V[i])) { near.push(i); hash.set(hk(V[i]), i); }
+    let locked = null;
     const addV = p => {
       const k = hk(p); let i = hash.get(k); if (i !== undefined) return i;
-      for (const j of near) { const q = V[j]; if (Math.abs(q[0] - p[0]) < 1e-5 && Math.abs(q[1] - p[1]) < 1e-5 && Math.abs(q[2] - p[2]) < 1e-5) { hash.set(k, j); return j; } }
+      for (const j of near) { const q = V[j]; if (Math.abs(q[0] - p[0]) < 1e-5 && Math.abs(q[1] - p[1]) < 1e-5 && Math.abs(q[2] - p[2]) < 1e-5) { hash.set(k, j); if (!locked) { locked = new Set(); F.forEach(f => { if (f.w) eachEdge(f, a => locked.add(a)); }); } if (!locked.has(j)) V[j] = p; return j; } }
       if (free.length) { i = free.pop(); V[i] = p; } else { i = V.length; V.push(p); }
       hash.set(k, i); fresh3.push(i); return i;
     };
@@ -657,7 +664,7 @@
     // cor de cada lado no grafo (para quando o troço voltar a nascer)
     newC.forEach(c => c.ids.forEach(id => { const s = g.s[id], mt = {}; made.forEach(f => { if (f.w === id && (f.ws === 'L' || f.ws === 'R') && !mt[f.ws] && (f.c !== s.c || f.mat)) mt[f.ws] = f.mat ? {c: f.c, mat: f.mat} : {c: f.c}; }); if (mt.L || mt.R) s.mats = mt; else delete s.mats; }));
 
-    const res = objects(m, g1, g, A1, A2, org, opt, new Set(newC.flatMap(c => c.ids)), gone);
+    const res = objects(m, g1, g, A1, A2, org, opt, new Set(newC.flatMap(c => c.ids)), gone, fresh.map((r, i) => ({to: r, from: mate.has(i) && mate.get(i).first ? mate.get(i).x.r : null})).filter(z => z.from));
     m.v = V; m.e = E; m.f = F; m.w = g;
     if (res.inst) m.inst = res.inst;
     if (res.defs) m.defs = res.defs;
@@ -755,13 +762,14 @@
   // ponto bem dentro da divisão: o centro, ou o ponto mais afastado das paredes
   function centre(r) {
     const P = r.P || (r.P = r.o.map(q => [q[0], -q[2]])), H = r.h.map(L => L.map(q => [q[0], -q[2]])), all = [P, ...H];
-    const dist = p => { let d = Infinity; for (const L of all) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y; let t = l ? ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; d = Math.min(d, Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t)); } return d; };
+    const Z = []; for (const L of all) for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], x = b[0] - a[0], y = b[1] - a[1]; Z.push(a[0], a[1], x, y, 1 / (x * x + y * y || 1)); }
+    const dist = p => { let d = Infinity; for (let i = 0; i < Z.length; i += 5) { const px = p[0] - Z[i], py = p[1] - Z[i + 1]; let t = (px * Z[i + 2] + py * Z[i + 3]) * Z[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const x = px - Z[i + 2] * t, y = py - Z[i + 3] * t, q = x * x + y * y; if (q < d) d = q; } return Math.sqrt(d); };
     let A = 0, cx = 0, cy = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], k = a[0] * b[1] - b[0] * a[1]; A += k; cx += (a[0] + b[0]) * k; cy += (a[1] + b[1]) * k; x0 = Math.min(x0, a[0]); x1 = Math.max(x1, a[0]); y0 = Math.min(y0, a[1]); y1 = Math.max(y1, a[1]); }
     const c = [cx / (3 * A), cy / (3 * A)], inn = p => K.inRegion(p, P, H), lim = 0.35 * Math.min(x1 - x0, y1 - y0);
     if (inn(c) && dist(c) > lim * 0.7) return [r6(c[0]), r6(0 - c[1])];
     let b = K.interiorPoint(P, H) || c, bd = inn(b) ? dist(b) : -1, w = x1 - x0, h = y1 - y0, ox = x0, oy = y0;
-    for (let k = 0; k < 3; k++) { const N = 9; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const p = [ox + w * (i + 0.5) / N, oy + h * (j + 0.5) / N]; if (!inn(p)) continue; const d = dist(p); if (d > bd) { bd = d; b = p; } } w /= 4; h /= 4; ox = b[0] - w / 2; oy = b[1] - h / 2; }
+    for (let k = 0; k < 3; k++) { const N = 7; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const p = [ox + w * (i + 0.5) / N, oy + h * (j + 0.5) / N]; if (!inn(p)) continue; const d = dist(p); if (d > bd) { bd = d; b = p; } } w /= 4; h /= 4; ox = b[0] - w / 2; oy = b[1] - h / 2; }
     return [r6(b[0]), r6(0 - b[1])];
   }
 
@@ -778,7 +786,7 @@
     return {n: n.map(r9), front: quad(left ? s.oL : s.oR), back: quad(left ? s.oR : s.oL), depth: s.t, pre: [false, false, false, false, false, false, false, false], w: s.id};
   }
   const boxOf = d => d && Array.isArray(d.box) && d.box.length === 2 ? d.box : null;
-  function objects(m, g1, g, A1, A2, org, opt, touched, gone) {
+  function objects(m, g1, g, A1, A2, org, opt, touched, gone, turned) {
     const out = {}, inst = m.inst || [], ch = new Map(), moved = [];
     const get = it => ch.get(it.id) || it, put = (it, T, op) => { const n = Object.assign({}, get(it)); if (T) n.T = T; if (op !== undefined) { if (op) n.opening = op; else delete n.opening; } ch.set(it.id, n); };
     const byId = new Map(inst.map(it => [it.id, it])), bound = new Set();
@@ -800,9 +808,29 @@
     was.forEach((w, id) => { if (!bound.has(id) && byId.has(id) && byId.get(id).opening && byId.get(id).opening.w) put(byId.get(id), null, null); });
     const drop = new Set(opt.dropInst || []);
     if (opt.carry !== false && !opt.take) carry(m, A1, A2, org, gone, inst, get, put, moved, out, drop);
+    skirts(m, A2, inst, turned, out);
     if (ch.size || drop.size) out.inst = inst.filter(it => !drop.has(it.id)).map(it => ch.get(it.id) || it);
     out.moved = moved; if (drop.size) out.removed = [...drop];
     return out;
+  }
+  // rodapés: o de uma divisão que mudou volta a fazer-se à volta do contorno novo, aberto nas portas
+  function skirts(m, A2, inst, turned, out) {
+    const mk = (K.sw && K.sw.skirting) || (root && root.Library && root.Library.skirting); if (!mk || !turned.length) return;
+    const bb = L => { const x = L.map(p => p[0]), z = L.map(p => p[2]); return [Math.min(...x), Math.max(...x), Math.min(...z), Math.max(...z)]; };
+    inst.forEach(it => {
+      const d = m.defs[it.def], b = boxOf(d); if (!b || d.gen !== 'skirting' || !it.T || inst.some(o => o !== it && o.def === it.def)) return;
+      const p = M4.applyToPoint(it.T, b[0]), q = M4.applyToPoint(it.T, b[1]);
+      const z = turned.find(t => { const o = bb(t.from.o); return Math.abs(t.from.y - p[1]) < 1e-3 && [p[0], q[0], p[2], q[2]].every((x, k) => Math.abs(x - o[k]) < 2e-3); }); if (!z) return;
+      const pts = z.to.o.map(v => v.slice()), gaps = []; let acc = 0;                    // já no sentido anti-horário visto de cima
+      pts.forEach((a, i) => {
+        const c = pts[(i + 1) % pts.length], l = V3.dist(a, c), u = V3.norm(V3.sub(c, a));
+        A2.of.forEach(({s}) => { if (Math.abs(s.y - z.to.y) > 1e-6 || !s.ops.length || Math.abs(s.dx * u[2] + s.dy * u[0]) > 1e-4) return; s.ops.forEach(o => { if (o.sill > 0.01) return; const F = opFrame(s, o.d + o.w / 2), v = V3.sub([F[12], F[13], F[14]], a), k = V3.dot(v, u), off = V3.len(V3.sub(v, V3.mul(u, k))); if (off < s.t / 2 + 0.01 && k > 0 && k < l) gaps.push([acc + k - o.w / 2, acc + k + o.w / 2]); }); });
+        acc += l;
+      });
+      let geo; try { geo = mk(pts, Object.assign({}, d.params, {closed: true, gaps})); } catch (e) { return; } if (geo && geo.geo) geo = geo.geo; if (!geo || !geo.v || !geo.v.length) return;
+      const inv = M4.invert(it.T); if (inv) geo = Object.assign({}, geo, {v: geo.v.map(v => M4.applyToPoint(inv, v))});
+      const tmp = K.create(), nid = K.defFromGeo(tmp, {name: d.name, geo}); out.defs = out.defs || Object.assign({}, m.defs); out.defs[it.def] = Object.assign({}, d, {geo: tmp.defs[nid].geo, box: tmp.defs[nid].box});
+    });
   }
   // faces dos lados de um troço: plano, normal para fora e extensão ao longo da parede
   function sideFrames(s) {
@@ -860,21 +888,23 @@
 
   /* ================= 8. operações ================= */
   // corre fn com o modelo protegido: se falhar, tudo fica como estava (nada é alterado no sítio)
-  function op(m, fn) {
+  function op(m, fn, force) {
     const s = {v: m && m.v, e: m && m.e, f: m && m.f, inst: m && m.inst, defs: m && m.defs, meta: m && m.meta}, had = m && own(m, 'w'), w = m && m.w;
-    try { if (!m || !Array.isArray(m.v) || !Array.isArray(m.f)) return {ok: false, reason: 'Não há desenho aberto.'}; return Object.assign({ok: true}, fn(w ? cloneW(w) : empty())); } catch (e) {
+    try { if (!m || !Array.isArray(m.v) || !Array.isArray(m.f)) return {ok: false, reason: 'Não há desenho aberto.'}; 
+      if (w && force) { const g = cloneW(w); if (absorb(m, g)) { build(w); m.w = g; } }
+      return Object.assign({ok: true}, fn(m.w ? cloneW(m.w) : empty())); } catch (e) {
       if (m) { for (const k in s) if (m[k] !== s[k]) m[k] = s[k]; if (had) m.w = w; else delete m.w; }
       if (e instanceof Stop) return Object.assign({ok: false, reason: e.reason}, e.extra);
       return {ok: false, reason: 'Não consegui mexer nesta parede.', error: String(e && e.stack || e)};
     }
   }
   function cloneW(w) {
-    const g = {n: {}, s: {}, rooms: Object.assign({}, w.rooms), q: w.q || 1};
+    const g = {n: {}, s: {}, rooms: Object.assign({}, w.rooms), q: w.q || 1}; if (w.old) g.old = w.old;
     for (const k in w.n) g.n[k] = [w.n[k][0], w.n[k][1]];
     for (const k in w.s) { const s = g.s[k] = Object.assign({}, w.s[k]); if (s.o) s.o = s.o.map(o => Object.assign({}, o)); }
     return g;
   }
-  const newCtx = extra => Object.assign({org: new Map(), fresh: new Set(), merged: new Map(), dup: 'fail'}, extra);
+  const newCtx = extra => Object.assign({org: new Map(), fresh: new Set(), merged: new Map(), nodes: new Set(), dup: 'fail'}, extra);
   const need = (g, id) => { if (typeof id !== 'string' || !own(g.s, id)) stop('Escolhe uma parede.'); return g.s[id]; };
   const xz = p => { const q = Array.isArray(p) ? (p.length > 2 ? [p[0], p[2]] : [p[0], p[1]]) : [NaN, NaN]; if (!isFinite(q[0]) || !isFinite(q[1]) || Math.abs(q[0]) > 9000 || Math.abs(q[1]) > 9000 || typeof q[0] !== 'number' || typeof q[1] !== 'number') stop('Posição inválida.'); return [r9(q[0]), r9(q[1])]; };
   function attrs(o, y) {
@@ -906,9 +936,10 @@
     const id = newId(g, 's'); g.s[id] = Object.assign({a: na, b: nb}, clone(a)); ctx.fresh.add(id);
     const ex = nodeSegs(g, na).find(o => o !== id && (g.s[o].a === nb || g.s[o].b === nb)); if (ex) { delete g.s[id]; ctx.fresh.delete(id); return; }
     resolve(g, [id], ctx);
+    ctx.fresh.forEach(f => { if (g.s[f]) ctx.nodes.add(g.s[f].a).add(g.s[f].b); });
   }
   function tidyNodes(m, g, ctx, pts) {
-    const near = n => pts.some(p => g.n[n] && Math.hypot(g.n[n][0] - p[0], g.n[n][1] - p[1]) < 2 * NODE);
+    const near = n => ctx.nodes.has(n) || pts.some(p => g.n[n] && Math.hypot(g.n[n][0] - p[0], g.n[n][1] - p[1]) < 2 * NODE);
     let go = true; while (go) { go = false; for (const n of Object.keys(g.n)) if (near(n) && mergeAt(m, g, n, ctx)) go = true; }
     for (const n in g.n) if (!nodeSegs(g, n).length) delete g.n[n];
   }
@@ -930,7 +961,7 @@
       const ids = [...new Set(fresh.map(id => { while (ctx.merged.has(id)) id = ctx.merged.get(id); return id; }))].filter(id => g.s[id]);
       const r = commit(m, g, {org: ctx.org, merged: ctx.merged, carry: false, force: opts && opts.force});
       return {segs: ids, seg: ids[0], moved: r.moved};
-    });
+    }, opts && opts.force);
   }
   const add = (m, p, q, opts) => addPath(m, [p, q], opts, false);
 
@@ -965,7 +996,7 @@
   const checkLen = (g0, g, ids, d) => {
     let max = Infinity, bad = false;
     ids.forEach(id => { const u = vec(g0, g0.s[id]), a = g.n[g.s[id].a], b = g.n[g.s[id].b], l = (b[0] - a[0]) * u.x - (b[1] - a[1]) * u.y; if (l < 0.02) bad = true; if (d && l < u.l) max = Math.min(max, Math.abs(d) * (u.l - 0.02) / (u.l - l)); });
-    if (bad) stop(isFinite(max) ? `Só dá para mover até ${m2d(max)} para este lado: a parede vizinha ficava sem comprimento.` : 'Uma parede ficava sem comprimento.', isFinite(max) ? {max} : null);
+    max = Math.max(0, max); if (bad) stop(isFinite(max) ? `Só dá para mover até ${m2d(max)} para este lado: a parede vizinha ficava sem comprimento.` : 'Uma parede ficava sem comprimento.', isFinite(max) ? {max} : null);
   };
   // desloca a parede direita toda (d > 0 = para a esquerda de id); as vizinhas esticam ou encolhem sem mudar de ângulo
   function slide(g, id, d, prefer, ctx, solo) {
@@ -996,7 +1027,7 @@
       const ctx = newCtx(), live = slide(g, id, d, null, ctx, !!(opts && opts.solo)); resolve(g, live, ctx);
       if (ctx.detached) tidyNodes(m, g, ctx, Object.keys(m.w.n).map(n => m.w.n[n]));
       return Object.assign({segs: lineOf(g, own(g.s, id) ? id : live[0])}, finish(m, g, ctx, opts));
-    });
+    }, opts && opts.force);
   }
   function moveNode(m, node, p, opts) {
     return op(m, g => {
@@ -1010,7 +1041,7 @@
       ids.forEach(id => { const s = g.s[id]; if (vec(g, s).l < 0.02 || (hit && (s.a === hit || s.b === hit))) stop('A parede ficava sem comprimento.'); });
       const ctx = newCtx(); shiftOpenings(g0, g, ctx); resolve(g, ids, ctx);
       return Object.assign({node: own(g.n, node) ? node : hit, pos: p}, finish(m, g, ctx, opts));
-    });
+    }, opts && opts.force);
   }
   function setLength(m, id, len, opts) {
     opts = opts || {};
@@ -1025,7 +1056,7 @@
       }
       resolve(g, live, ctx);
       return finish(m, g, ctx, opts);
-    });
+    }, opts && opts.force);
   }
   const idList = (g, x) => x === 'all' ? Object.keys(g.s) : Array.isArray(x) ? [...new Set(x)] : [x];
   function set(m, ids, o, opts) {
@@ -1042,7 +1073,7 @@
         }
       });
       return Object.assign({segs: L}, finish(m, g, newCtx(), opts, {paint, reset: !!(opts && opts.reset)}));
-    });
+    }, opts && opts.force);
   }
   function remove(m, ids, opts) {
     return op(m, g => {
@@ -1050,14 +1081,14 @@
       L.forEach(id => { const s = need(g, id); (s.o || []).forEach(o => { if (o.i) drop.push(o.i); }); pts.push(g.n[s.a], g.n[s.b]); });
       L.forEach(id => { delete g.s[id]; }); tidyNodes(m, g, ctx, pts);
       return finish(m, g, ctx, opts, {dropInst: drop});
-    });
+    }, opts && opts.force);
   }
   function split(m, id, dist, opts) {
     return op(m, g => {
       const s = need(g, id); numArg(dist); const v = vec(g, s), a = g.n[s.a]; if (dist < 0.02 || dist > v.l - 0.02) stop('O corte tem de ficar dentro da parede.');
       const n = newId(g, 'n'), ctx = newCtx(); g.n[n] = [r9(a[0] + v.x * dist), r9(a[1] - v.y * dist)]; const b = splitAt(g, id, n, ctx);
       return Object.assign({segs: [id, b], node: n}, finish(m, g, ctx, opts));
-    });
+    }, opts && opts.force);
   }
   function duplicate(m, id, d, opts) {
     const w = m && m.w, s = w && own(w.s, id) ? w.s[id] : null; if (!s) return {ok: false, reason: 'Escolhe uma parede.'};
@@ -1065,6 +1096,52 @@
     const v = vec(w, s), mv = p => [p[0] - v.y * d, p[1] - v.x * d];
     const side = k => { const f = m.f.find(x => x.w === id && x.ws === k); return f ? (f.mat ? {c: f.c, mat: f.mat} : {c: f.c}) : null; }, mats = {}; for (const k of ['L', 'R']) { const q = side(k); if (q && (q.mat || q.c !== s.c)) mats[k] = q; }
     return add(m, mv(w.n[s.a]), mv(w.n[s.b]), Object.assign({t: s.t, h: s.h, al: s.al, y: s.y, c: s.c}, mats.L || mats.R ? {mats} : null, opts));
+  }
+
+  /* ---- ponte com openings.js (o mesmo it continua no modelo, como dantes) ---- */
+  function sameInst(m, it) { const i = m.inst.findIndex(x => x.id === it.id), n = m.inst[i]; if (!n || n === it) return; if (!n.opening) delete it.opening; Object.assign(it, n); m.inst = m.inst.slice(); m.inst[i] = it; }
+  // W: os 4 cantos do vão no mundo
+  function openInst(m, it, id, W, opts) {
+    const r = op(m, g => {
+      const s = need(g, id), q = build(m.w).of.get(id).s, U = W.map(p => (p[0] - q.ax) * q.dx + (-p[2] - q.ay) * q.dy), Y = W.map(p => p[1] - s.y);
+      let d = Math.min(...U), w = Math.max(...U) - d, sill = Math.min(...Y), h = Math.max(...Y) - sill; const sn = 1e-4;
+      if (Math.abs(sill) < sn) { h += sill; sill = 0; } if (Math.abs(sill + h - s.h) < sn) h = s.h - sill;
+      if (Math.abs(d - q.lo) < sn) { w += d - q.lo; d = q.lo; } if (Math.abs(d + w - q.hi) < sn) w = q.hi - d;
+      if (sill < -sn || sill + h > s.h + sn) stop('O vão não cabe na altura da parede.');
+      (s.o = s.o || []).push({i: it.id, d: r9(d), w: r9(w), h: r9(h), sill: r9(sill)});
+      const def = m.defs[it.def], centreT = (z, o) => {
+        if (opts.centre === false || !def.box) return it.T;
+        const F = opFrame(z, o.d), n = V3.norm(M4.applyToDir(it.T, [0, 0, 1])), pc = M4.applyToPoint(it.T, [0, 0, (def.box[0][2] + def.box[1][2]) / 2]), k = V3.dot(V3.sub([F[12], F[13], F[14]], pc), n);
+        return Math.abs(k) < 1e-7 ? it.T : M4.clean(M4.multiply(M4.translation(n[0] * k, n[1] * k, n[2] * k), it.T));
+      };
+      commit(m, g, {place: true, carry: false, centre: it.id, centreT}); return {through: true, depth: s.t, seg: id};
+    });
+    if (r.ok) sameInst(m, it);
+    return r;
+  }
+  function closeInst(m, it) {
+    const w = m.w, id = w && Object.keys(w.s).find(k => (w.s[k].o || []).some(o => o.i === it.id)); if (!id) return null;
+    const r = op(m, g => { const s = g.s[id]; s.o = s.o.filter(o => o.i !== it.id); if (!s.o.length) delete s.o; commit(m, g, {carry: false}); return {closed: true}; });
+    if (r.needsConfirm) return null;
+    if (r.ok) { sameInst(m, it); delete it.opening; }
+    return r;
+  }
+  // vão fechado nas faces (parede alterada à mão): sai também do grafo
+  function forget(m, iid) { const w = m.w; if (!w || !Object.keys(w.s).some(k => (w.s[k].o || []).some(o => o.i === iid))) return; const g = cloneW(w); for (const k in g.s) { const s = g.s[k]; if (s.o) { s.o = s.o.filter(o => o.i !== iid); if (!s.o.length) delete s.o; } } m.w = g; }
+  // com force: vãos recortados nas faces de uma parede alterada passam para o grafo, para não se perderem ao gerar de novo
+  function absorb(m, g) {
+    let any = false;
+    (m.inst || []).forEach(it => {
+      const p = it.opening; if (!p || p.w || !Array.isArray(p.front) || p.front.length !== 4 || !Array.isArray(p.n)) return;
+      if (Object.keys(g.s).some(k => (g.s[k].o || []).some(o => o.i === it.id))) return;
+      for (const s of segArr(g, Object.keys(g.s))) {
+        const v = vec(g, g.s[s.id]); if (Math.abs(p.n[0] * v.x - p.n[2] * v.y) > 1e-3) continue;
+        const U = p.front.map(q => (q[0] - s.ax) * v.x + (-q[2] - s.ay) * v.y), d = Math.min(...U), w = Math.max(...U) - d, Y = p.front.map(q => q[1] - s.y), c = [(p.front[0][0] + p.front[2][0]) / 2, -(p.front[0][2] + p.front[2][2]) / 2];
+        if (d < -1e-3 || d + w > v.l + 1e-3 || !inPoly(c, rect(s, 1e-3)) || Math.min(...Y) < -1e-3) continue;
+        const t = g.s[s.id], sill = Math.min(...Y); (t.o = t.o || []).push({i: it.id, d: r9(d), w: r9(w), h: r9(Math.max(...Y) - sill), sill: r9(Math.max(0, sill))}); any = true; break;
+      }
+    });
+    return any;
   }
 
   /* ================= 9. perguntas ================= */
@@ -1114,9 +1191,165 @@
     return out;
   }
 
-  const sw = {add, addPath, move, moveNode, setLength, set, remove, split, duplicate, segOfFace, info, rooms, nameRoom, list, faceRun, seams, lineOf: (m, id) => m && m.w && own(m.w.s, id) ? lineOf(m.w, id) : [], altered: (m, id) => safe(() => altered(m, m.w, id), false)};
+  /* ================= 10. projetos antigos: das faces para o grafo ================= */
+  // mesmo plano: [{n, d, u, v, A:[faces], B:[faces]}]
+  function byPlane(sets) {
+    const out = [];
+    sets.forEach((S, k) => S.forEach(f => {
+      let p = out.find(q => V3.dot(q.n, f.n) > 1 - 1e-7 && Math.abs(q.d - V3.dot(q.n, f.p[0])) < 3e-5); if (!p) { const {u, v} = K.basis(f.n); p = {n: f.n, d: V3.dot(f.n, f.p[0]), u, v, s: sets.map(() => [])}; out.push(p); }
+      p.s[k].push(f);
+    }));
+    return out;
+  }
+  // as faces A (antigas) e B (novas) cobrem exatamente o mesmo? Devolve Map face nova → face antiga, ou null se houver diferenças
+  function sameSkin(A, B, loose) {
+    const map = new Map();
+    for (const pl of byPlane([A, B])) {
+      const to2 = p => [V3.dot(p, pl.u), V3.dot(p, pl.v)], polys = [], who = [];
+      pl.s.forEach((S, k) => S.forEach(f => f.L.forEach(L => { polys.push({pts: L.map(to2)}); who.push([k, f]); })));
+      const R = arrange(polys), ar = new Float64Array(R.ncell);
+      R.E.forEach(e => { const p = R.P[e.a], q = R.P[e.b], c = (p[0] * q[1] - q[0] * p[1]) / 2; ar[e.l] += c; ar[e.r] -= c; });
+      for (let c = 1; c < R.ncell; c++) {
+        if (ar[c] < 1e-6) continue; const w = new Map(); if (!R.cov[c]) return null;
+        R.cov[c].forEach((x, i) => { if (x) w.set(who[i][1], (w.get(who[i][1]) || 0) + x); });
+        const a = [], b = []; w.forEach((x, f) => { if (x) (A.has(f) ? a : b).push(f); }); if (a.length !== b.length || a.length > 1) return null;
+        if (a.length) { const z = map.get(b[0]); if (z && z !== a[0] && !(loose && z.f.c === a[0].f.c && z.f.mat === a[0].f.mat)) return null; map.set(b[0], a[0]); }
+      }
+    }
+    return map;
+  }
+  const faceRec = (f, at) => { const L = K.loopsOf(f).map(l => l.map(at)), v = {v: L[0]}; return {f, L, p: L[0], n: K.newell(v, L[0].map((x, i) => i))}; };
+  // paredes de uma peça a partir dos contornos do topo: pares de lados paralelos com material no meio
+  function runsOf(loops) {
+    const E = [];
+    loops.forEach(L => { const n = L.length, P = L.filter((p, i) => { const a = L[(i - 1 + n) % n], b = L[(i + 1) % n], x1 = p[0] - a[0], y1 = p[1] - a[1], x2 = b[0] - p[0], y2 = b[1] - p[1]; return Math.abs(x1 * y2 - y1 * x2) > 3e-6 * (Math.hypot(x1, y1) + Math.hypot(x2, y2)); }); P.forEach((a, i) => { const b = P[(i + 1) % P.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 1e-5) E.push({a, b, l, x: (b[0] - a[0]) / l, y: (b[1] - a[1]) / l}); }); });
+    const inn = p => { let c = false; for (const L of loops) if (inPoly(p, L)) c = !c; return c; }, R = [];
+    for (const e of E) {
+      if (e.x < -1e-9 || (Math.abs(e.x) <= 1e-9 && e.y < 0)) continue;             // cada par uma vez
+      for (const f of E) {
+        if (e.x * f.x + e.y * f.y > -1 + 1e-7) continue; const t = (f.a[0] - e.a[0]) * -e.y + (f.a[1] - e.a[1]) * e.x; if (!(t > 0.019 && t < 1.01)) continue;
+        const at = p => (p[0] - e.a[0]) * e.x + (p[1] - e.a[1]) * e.y, u0 = Math.max(0, at(f.b)), u1 = Math.min(e.l, at(f.a)); if (u1 - u0 < 1e-3) continue;
+        const pt = (u, k) => [e.a[0] + e.x * u - e.y * k, e.a[1] + e.y * u + e.x * k];
+        if (![0.1, 0.5, 0.9].every(k => inn(pt((u0 + u1) / 2, t * k)))) continue;
+        // os mesmos dois planos: junta ao troço que já existe se o meio for cheio
+        const o = pt(0, t / 2), c = -o[0] * e.y + o[1] * e.x, s0 = o[0] * e.x + o[1] * e.y;
+        R.push({x: e.x, y: e.y, t, c, u0: s0 + u0, u1: s0 + u1});
+      }
+    }
+    R.sort((p, q) => p.u0 - q.u0); const out = [];
+    for (const r of R) {
+      const p = out.find(q => q.x * r.x + q.y * r.y > 1 - 1e-7 && Math.abs(q.c - r.c) < 2e-5 && Math.abs(q.t - r.t) < 2e-5 && (() => { if (r.u0 <= q.u1 + 1e-4) return true; for (let u = q.u1 + 1e-3; u < r.u0; u += 0.05) if (!inn([u * r.x - r.c * r.y, u * r.y + r.c * r.x])) return false; return true; })());
+      if (p) p.u1 = Math.max(p.u1, r.u1); else out.push(Object.assign({}, r));
+    }
+    return out.filter(r => r.u1 - r.u0 > r.t * 0.999);
+  }
+  function adoptPiece(m, comp, y0, inner, loose) {
+    return op(m, g => {
+      const A = comp.map(i => faceRec(m.f[i], j => m.v[j])), tops = new Map(), lint = [], ups = [];
+      for (const r of A) {
+        if (Math.abs(r.n[1]) < 1e-6) continue; if (Math.abs(r.n[1]) < 1 - 1e-6) stop('não é parede');
+        const y = r.p[0][1], z = r.L.map(L => L.map(p => [p[0], -p[2]])), xs = z[0].map(p => p[0]), ys = z[0].map(p => p[1]);
+        r.y = y; r.z = z; r.c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+        if (r.n[1] > 0) ups.push(r); else if (y > y0 + 1e-6) lint.push(r);
+      }
+      const near = (a, b) => Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1]) < 1e-4;
+      const hole = lint.map(l => { const s = ups.filter(u => u.y < l.y && near(u, l)).sort((a, b) => b.y - a.y)[0]; if (s) s.sill = true; return {l, y0: s ? s.y : y0, y1: l.y}; });
+      ups.forEach(u => { if (!u.sill) (tops.get(r6(u.y)) || tops.set(r6(u.y), []).get(r6(u.y))).push(u); });
+      if (!tops.size || tops.size > 8) stop('não é parede');
+      const runs = [];
+      // topos partidos em várias faces: as arestas comuns anulam-se
+      const union = l => { if (l.length < 2) return l.flatMap(u => u.z); const id = new Map(), P = [], nx = new Map(), ix = p => { const k = r6(p[0]) + ',' + r6(p[1]); let i = id.get(k); if (i === undefined) { i = P.length; id.set(k, i); P.push(p); } return i; };
+        l.forEach(u => u.z.forEach(L => { const I = L.map(ix); I.forEach((a, i) => { const b = I[(i + 1) % I.length], q = nx.get(b), j = q ? q.indexOf(a) : -1; if (j >= 0) q.splice(j, 1); else if (nx.has(a)) nx.get(a).push(b); else nx.set(a, [b]); }); })); return (trace(nx, i => P[i]) || []).map(L => L.map(i => P[i])); };
+      tops.forEach((l, y) => runsOf(union(l)).forEach(r => runs.push(Object.assign(r, {h: r6(y - y0)}))));
+      if (!runs.length || runs.length > 300) stop('não é parede');
+      const P = (r, u) => [u * r.x - r.c * r.y, u * r.y + r.c * r.x];
+      runs.forEach(r => { r.al = 'center'; });
+      if (inner) {
+        // 2.ª tentativa: o eixo das paredes de fora na face interior (é como as plantas da app as desenhavam)
+        const T = [...tops.values()].flat().flatMap(u => u.z), big = T.slice().sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0], solid2 = p => T.reduce((c, L) => inPoly(p, L) ? !c : c, false), room = p => inPoly(p, big) && !solid2(p);
+        runs.forEach(r => { const sd = k => [0.2, 0.35, 0.5, 0.65, 0.8].filter(z => { const p = P(r, r.u0 + (r.u1 - r.u0) * z); return room([p[0] - r.y * k, p[1] + r.x * k]); }).length, l = sd(r.t / 2 + 0.02), q = sd(-r.t / 2 - 0.02); if (l && !q) { r.al = 'right'; r.c += r.t / 2; } else if (q && !l) { r.al = 'left'; r.c -= r.t / 2; } });
+      }
+      const ends = runs.map(r => [r.u0, r.u1]);
+      runs.forEach((r, i) => [0, 1].forEach(k => {
+        const u = k ? r.u1 : r.u0; let best = null;
+        runs.forEach((q, j) => {
+          if (i === j) return; const s = r.x * q.y - r.y * q.x; if (Math.abs(s) < 0.08) return;
+          const co = Math.abs(r.x * q.x + r.y * q.y), w = (r.c * (r.x * q.x + r.y * q.y) - q.c) / s;    // cruzamento dos dois eixos, ao longo de r
+          const X = P(r, w), v = X[0] * q.x + X[1] * q.y, kq = q.al === 'center' ? 0.5 : 1, kr = r.al === 'center' ? 0.5 : 1, gr = (q.t * kq + r.t * kr * co) / Math.abs(s) + 2e-3, gq = (r.t * kr + q.t * kq * co) / Math.abs(s) + 2e-3;
+          if (Math.abs(w - u) > gr || v < q.u0 - gq || v > q.u1 + gq) return;
+          if (!best || Math.abs(w - u) < Math.abs(best - u)) best = w;
+        });
+        if (best != null) ends[i][k] = best;
+      }));
+      const ctx = newCtx({dup: 'drop'}), r3 = p => [r9(p[0]), r9(0 - p[1])], had = new Set(Object.keys(g.s));
+      runs.forEach((r, i) => { if (ends[i][1] - ends[i][0] < 0.01) return; insert(g, r3(P(r, ends[i][0])), r3(P(r, ends[i][1])), {y: r6(y0), h: r.h, t: r6(r.t), al: r.al, c: COLOR}, ctx); });
+      ctx.org.clear();                                                               // nada disto existia: não há de quem herdar
+      const mine = Object.keys(g.s).filter(id => !had.has(id)), S = segArr(g, mine);
+      const cuts = (m.inst || []).filter(it => m.defs[it.def] && m.defs[it.def].cut).map(it => { const d = m.defs[it.def], c = d.cut, b = boxOf(d), p = M4.applyToPoint(it.T, [0, (c.sill || 0) + c.h / 2, b ? (b[0][2] + b[1][2]) / 2 : 0]); return {it, p}; });
+      hole.forEach(({l, y0: a, y1: b}) => {
+        const s = S.find(q => inPoly(l.c, rect(q, 1e-4)) && (() => { const v = vec(g, g.s[q.id]), F = l.z[0].map(p => (p[0] - q.ax) * -v.y + (p[1] - q.ay) * v.x); return Math.abs(Math.max(...F) - Math.min(...F) - q.t) < 1e-4; })()); if (!s) stop('vão por reconhecer');
+        const v = vec(g, g.s[s.id]), U = l.z[0].map(p => (p[0] - s.ax) * v.x + (p[1] - s.ay) * v.y), d = Math.min(...U), w = Math.max(...U) - d, o = {d: r9(d), w: r9(w), h: r9(b - a), sill: r9(a - y0)};
+        const hit = cuts.find(q => !q.used && Math.abs((q.p[0] - l.c[0]) * v.x + (-q.p[2] - l.c[1]) * v.y) < 0.02 && Math.abs((q.p[0] - l.c[0]) * -v.y + (-q.p[2] - l.c[1]) * v.x) < s.t / 2 + 0.3 && Math.abs(q.p[1] - (a + b) / 2) < 0.02);
+        if (hit) { hit.used = true; o.i = hit.it.id; } const t = g.s[s.id]; (t.o = t.o || []).push(o);
+      });
+      // prova: o sólido gerado tem de cobrir exatamente as mesmas faces
+      const G = build(g), B = [], back = new Map(), cl = new Set(mine.map(id => G.of.get(id).c));
+      cl.forEach(c => { if (c.ids.some(id => had.has(id))) stop('toca noutra parede'); c.res.faces.forEach(f => { const r = faceRec(f, i => c.res.verts[i]); B.push(r); back.set(f, r); }); });
+      const map = sameSkin(new Set(A), new Set(B), loose); if (!map || map.size !== B.length) stop('a forma não coincide');
+      // cor da peça = a mais usada; o resto fica nas faces
+      const area1 = new Map(); A.forEach(r => { const k = r.f.c; area1.set(k, (area1.get(k) || 0) + 1); }); const main = [...area1].sort((p, q) => q[1] - p[1])[0][0]; mine.forEach(id => { g.s[id].c = main; });
+      const before = new Set(Object.keys(m.w ? m.w.rooms : {}));
+      commit(m, g, {take: comp.map(i => m.f[i]), carry: false, skin: f => { const o = map.get(back.get(f)); return o ? {c: o.f.c, mat: o.f.mat} : null; }, floors: () => {}});
+      // o chão que já lá estava passa a ser o das divisões
+      const R = Object.keys(g.rooms).filter(id => !before.has(id) || !m.f.some(f => f.fr === id)).map(id => ({id, r: G.rooms.find(q => q.key === g.rooms[id].k)})).filter(x => x.r);
+      m.f = m.f.map(f => {
+        if (f.w || f.fr || Math.abs(m.v[f.o[0]][1] - y0) > 1e-6 || !isFloorAt(m, f, y0)) return f; const P2 = f.o.map(i => [m.v[i][0], -m.v[i][2]]), q = K.interiorPoint(P2, (f.h || []).map(L => L.map(i => [m.v[i][0], -m.v[i][2]]))); if (!q) return f;
+        const x = R.find(z => inRoom(z.r, [q[0], -q[1]]) && f.o.every(i => inPoly([m.v[i][0], -m.v[i][2]], z.r.P) || z.r.o.some((a, k) => K.segParam(m.v[i], a, z.r.o[(k + 1) % z.r.o.length]).d < 1e-4))); return x ? Object.assign({}, f, {fr: x.id}) : f;
+      });
+      return {segs: mine};
+    });
+  }
+  /* o projeto passou por uma versão antiga da app, que tirou as etiquetas: se as faces ainda são as do grafo guardado (w.old), voltam a ligar-se */
+  function relink(m) {
+    const o = m.w && m.w.old; if (!o) return 0;
+    const g = {n: o.n, s: {}, rooms: m.w.rooms, q: m.w.q || 1}; for (const k in o.s) g.s[k] = Object.assign({}, o.s[k]);
+    const done = r => { const w = Object.assign({}, m.w); delete w.old; m.w = Object.assign(w, r); };
+    const A = safe(() => build(g), null); if (!A) { done(); return 0; }
+    const at = i => m.v[i], H = new Map(), take = new Map(); m.f.forEach(f => { if (!f.w) { const k = facesSig([f], at); (H.get(k) || H.set(k, []).get(k)).push(f); } });
+    const ids = new Set();
+    A.list.forEach(c => { const got = []; for (const f of c.res.faces) { const l = H.get(facesSig([f], i => c.res.verts[i])), x = l && l.pop(); if (!x) { got.forEach(([y, , k]) => H.get(k).push(y)); return; } got.push([x, {w: c.res.segs[f.s].id, ws: f.ws}, facesSig([x], at)]); } got.forEach(([x, t]) => take.set(x, t)); c.ids.forEach(i => ids.add(i)); });
+    if (!ids.size) { done(); return 0; }
+    const s = {}, n = {}; ids.forEach(i => { s[i] = g.s[i]; const r = A.of.get(i); s[i].g = r.c.res.sig[r.i]; n[s[i].a] = o.n[s[i].a]; n[s[i].b] = o.n[s[i].b]; });
+    const w = {n, s, rooms: Object.assign({}, m.w.rooms), q: g.q}, R = build(w).rooms;
+    R.forEach(r => { r.c = r.c || centre(r); let id = Object.keys(w.rooms).find(k => w.rooms[k].k === r.key); if (!id) { id = newId(w, 'r'); w.rooms[id] = {k: r.key, c: r.c, y: r.y}; } const h = [0, 0, 0];[r.o, ...r.h].forEach(L => loopSig(L, p => p, h)); (H.get(sigStr(h)) || []).forEach(f => take.set(f, {fr: id})); });
+    for (const k in w.rooms) if (!R.some(r => r.key === w.rooms[k].k) && !w.rooms[k].name) delete w.rooms[k];
+    m.f = m.f.map(f => take.has(f) ? Object.assign({}, f, take.get(f)) : f); m.w = w;
+    return ids.size;
+  }
+  function adopt(m) {
+    if (!m || !Array.isArray(m.v) || !Array.isArray(m.f)) return {ok: false, reason: 'Não há desenho aberto.', adopted: 0};
+    return safe(() => {
+      const wasSmart = !!(m.w && m.w.old), linked = relink(m), N = m.f.map(f => f.w ? null : K.faceNormal(m, f)), ys = new Set(); let adopted = linked, pieces = linked ? 1 : 0; const segs = [], skipped = [];
+      m.f.forEach((f, i) => { if (N[i] && N[i][1] < -0.999999) ys.add(r6(m.v[f.o[0]][1])); });
+      const todo = [], seenF = new Set();
+      [...ys].sort((a, b) => a - b).forEach(y0 => {
+        const ok = m.f.map((f, i) => N[i] && !seenF.has(i) && !(N[i][1] > 0.999999 && Math.abs(m.v[f.o[0]][1] - y0) < 1e-6)), ef = new Map();
+        m.f.forEach((f, i) => { if (ok[i]) eachEdge(f, (a, b) => { const k = ekey(a, b), l = ef.get(k); if (l) l.push(i); else ef.set(k, [i]); }); });
+        const seen = new Set();
+        m.f.forEach((f, i) => {
+          if (!ok[i] || seen.has(i)) return; const c = [i], q = [i]; seen.add(i); let lo = Infinity;
+          while (q.length) { const x = m.f[q.pop()]; K.loopsOf(x).forEach(L => L.forEach(v => { lo = Math.min(lo, m.v[v][1]); })); eachEdge(x, (a, b) => ef.get(ekey(a, b)).forEach(j => { if (!seen.has(j)) { seen.add(j); c.push(j); q.push(j); } })); }
+          if (Math.abs(lo - y0) < 1e-6 && c.length >= 6 && c.length < 5000) { c.forEach(j => seenF.add(j)); todo.push({y0, f: c.map(j => m.f[j])}); }
+        });
+      });
+      todo.forEach(p => { const at = new Map(m.f.map((f, i) => [f, i])), c = p.f.map(f => at.get(f)); if (c.some(i => i === undefined)) return; let r = adoptPiece(m, c, p.y0, false, wasSmart); if (!r.ok) { const r2 = adoptPiece(m, c, p.y0, true, wasSmart); if (r2.ok) r = r2; } if (r.ok) { pieces++; adopted += r.segs.length; segs.push(...r.segs); } else skipped.push(r.reason); });
+      return {ok: true, adopted, pieces, segs, skipped};
+    }, {ok: false, reason: 'Não consegui ler as paredes deste desenho.', adopted: 0});
+  }
+
+  const sw = {adopt, add, addPath, move, moveNode, setLength, set, remove, split, duplicate, segOfFace, info, rooms, nameRoom, list, faceRun, seams, lineOf: (m, id) => m && m.w && own(m.w.s, id) ? lineOf(m.w, id) : [], altered: (m, id) => safe(() => altered(m, m.w, id), false)};
   // para adopt.js e openings.js
-  sw._ = {op, commit, build, empty, cloneW, newId, newCtx, insert, resolve, tidyNodes, Stop, stop, arrange, area, inPoly, eachEdge, ekey, r6, r9, offs, segArr, lineOf, fits, own, isFloorAt, facesSig, opFrame, kind, NODE, COLOR, nodeSegs, vec, trace, nest};
+  sw._ = {op, commit, build, empty, cloneW, newId, newCtx, insert, resolve, tidyNodes, Stop, stop, arrange, area, inPoly, eachEdge, ekey, r6, r9, offs, segArr, lineOf, fits, own, isFloorAt, facesSig, opFrame, openInst, closeInst, forget, kind, NODE, COLOR, nodeSegs, vec, trace, nest};
   K.sw = sw;
   if (typeof module !== 'undefined' && module.exports) module.exports = K;
 })(typeof self !== 'undefined' ? self : this);
