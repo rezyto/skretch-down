@@ -443,6 +443,8 @@ function hideEmpty() {
   emptyDismissed = true; root.classList.remove('isEmpty'); root.classList.add('emptyOut');
   setTimeout(() => root.classList.remove('emptyOut'), reduced() ? 0 : 240);
 }
+// escolher uma ferramenta (mesmo a que já estava ativa) tira logo os cartões da frente: o 1.º traço não se perde neles
+A.on('tool', e => { if (started && e.tool !== 'library' && e.tool !== 'select' && e.tool !== 'place') hideEmpty(); });
 // a S Pen a aproximar-se ou um toque fora dos cartões: o papel fica livre para desenhar
 addEventListener('pointermove', e => { if (e.pointerType === 'pen' && root.classList.contains('isEmpty')) hideEmpty(); }, true);
 // arrastar ou usar dois dedos por cima dos cartões também (quem arrasta quer navegar, não escolher)

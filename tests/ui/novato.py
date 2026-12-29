@@ -150,7 +150,7 @@ async def s_duplo(B):
     await asyncio.gather(*L)
     await B.wait(500)
     assert await B.ev('SkretchApp.st===null'), 'toque duplo não acabou'; W = await B.walls(); assert len(W) == 1, W
-    await B.drag(g((-1, -2)), g((1, -2))); assert len(await B.walls()) == 2
+    await B.wait(1300); await B.still(); await B.drag(g((-1, -2)), g((1, -2))); assert len(await B.walls()) == 2
 async def s_divisoria(B):
     await room(B, 'plan'); await B.tool('wall'); await B.drag(g((2, 0)), g((2, -3)))
     await B.wait(300); R = await B.rooms(); W = await B.walls(); assert len(R) == 2 and wall_at(W, (2, 0), (2, -3)), (R, [(w['a'], w['b']) for w in W])
@@ -196,12 +196,12 @@ async def s_janela(B):
     assert near(R[0]['area'], 4.85 * 2.85, 0.02) and sum(w['op'] for w in W) == 1 and abs(it[0] - 1.4) < 0.15, (R, W, it)
 async def s_segundo_dedo(B):   # 2.º dedo a meio do desenho: o que está feito fica, a corrente continua
     await B.tool('wall'); await B.tap(g((-2, 1))); await B.tap(g((2, 1))); assert len(await B.walls()) == 1
-    x, y = await B.P(g((1.6, -.4))); c = 206, 330
+    x, y = await B.P(g((1.6, -.4))); c = 206, 330   # os dedos andam pouco: o ponto seguinte continua no ecrã
     if B.kind == 'touch':
         await B._touch('touchStart', [(1, x, y)]); await B.wait(40); await B._touch('touchMove', [(1, x - 30, y - 30)]); await B.wait(40)
     else: await B._touch('touchStart', [(1, *c)]); x, y = c
     await B._touch('touchStart', [(1, x - 30, y - 30), (2, x - 120, y - 60)]); await B.wait(40)
-    for i in range(6): await B._touch('touchMove', [(1, x - 30 + 4 * i, y - 30), (2, x - 120 - 5 * i, y - 60)]); await B.wait(30)
+    for i in range(6): await B._touch('touchMove', [(1, x - 30 - 2 * i, y - 30 + 3 * i), (2, x - 120 - 4 * i, y - 60 + 3 * i)]); await B.wait(30)
     await B._touch('touchEnd', []); await B.wait(500); W = await B.walls(); assert len(W) == 1, f'perdeu-se: {W}'
     await B.tap(g((2, -1))); W = await B.walls(); assert len(W) == 2 and wall_at(W, (2, 1), (2, -1)), [(w['a'], w['b']) for w in W]
 async def s_nada_se_perde(B):
@@ -217,7 +217,7 @@ async def s_altura(B):
     await room(B); await B.tool('select'); await B.tap((2, 1.3, 0.075)); q = await B.ev("__n.top('.wh-h')"); a, b = await B.P((2, 2.7, 0)), await B.P((2, 1.7, 0)); assert isinstance(q, list), q
     await B.dragxy((q[0], q[1]), (q[0] + b[0] - a[0], q[1] + b[1] - a[1]), jitter=False); W = await B.walls(); assert near(wall_at(W, (0, 0), (4, 0))['h'], 1.7, 0.051), W
 async def s_mover(B):
-    await room(B, 'iso', [(0, 0), (4, 0)], False); await B.tool('move'); await B.drag((2, 1.3, 0.075), (2, 1.3, 1.075)); W = await B.walls(); assert len(W) == 1 and near(W[0]['len'], 4) and near(W[0]['a'][1], 1, 0.11), W
+    await room(B, 'iso', [(0, 0), (4, 0)], False); await B.tool('move'); await B.drag((2, 1.3, 0.075), (2, 1.3, 1.075)); W = await B.walls(); assert len(W) == 1 and near(W[0]['len'], 4) and near(W[0]['a'][1], 1, 0.26), W
     await B.btn('#toolStrip [data-ts=cp]'); z = W[0]['a'][1]; await B.drag((2, 1.3, z + .075), (2, 1.3, z - .925)); assert len(await B.walls()) == 2
 async def s_nome(B):
     await room(B, 'plan'); await B.tool('select'); await B.btn('.wroom', 250); await B.btn('#roomName [data-n=Quarto]', 300); R = await B.rooms(); assert R[0]['name'] == 'Quarto', R
@@ -230,7 +230,7 @@ async def s_linha(B):
     m = await B.ev('({f:__casa.model.f.length,e:__casa.model.e.length})'); assert m == {'f': 1, 'e': 4}, m
 async def s_linha_fechar(B):
     await B.tool('line'); await B.ev("SkretchSettings.snapPoints=true"); await B.ev("""()=>{const A=SkretchApp,b=A.snapJ(); Kernel.addLines(A.model,[[-2,0,1],[2,0,1],[2,0,-1],[-2,0,-1]],false,{}); A.commit(b); A.rebuild();}""")
-    await B.drag(g((-2, -1)), g((-2, .75)))
+    await B.drag(g((-2, -1)), g((-2, .4)))
     t = await B.ev("document.getElementById('snack').innerText"); assert 'para fechar' in t, t; await B.btn('#snackAct', 300); assert await B.ev('__casa.model.f.length') == 1
 # medida escrita: a direção é a do sítio onde a caneta parou, não a do caminho até à caixa
 async def aim(B, tool, start, dwell):

@@ -1125,7 +1125,7 @@ function deliberate(leaving) {
   const bt = $('bottom').getBoundingClientRect().top, row = $('vcbRow').getBoundingClientRect(), box = row.height ? Math.min(row.top, bt || row.top) : bt, towards = end.y > box - 70;
   for (let i = n - 1; i >= 0; i--) {                            // última paragem (≥ 130 ms sem sair de 12 px)
     let j = i; while (j > 0 && d(hov[j - 1], hov[i]) < 12) j--;
-    const nx = hov[i + 1], dur = (nx ? (d(nx, hov[i]) < 30 ? nx.t : hov[i].t) : T) - hov[j].t;   // um salto grande entre dois pontos é um aparelho lento, não uma paragem
+    const nx = hov[i + 1], dur = (d(nx || {x: thawX, y: thawY}, hov[i]) < 30 ? (nx ? nx.t : T) : hov[i].t) - hov[j].t;   // um salto grande entre dois pontos é um aparelho lento, não uma paragem
     if (dur >= 130 && !near(hov[i]) && !(towards && d(hov[i], end) < 60)) return hov[i];
     if (j < i) i = j + 1 > i ? i : j + 1;
   }

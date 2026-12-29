@@ -232,7 +232,7 @@ const tool = {
   nearLast(x, y, finger) { const s = A.st, p = s.pts[s.pts.length - 1], c = A.scr(p), r = (finger ? 34 : 24); return Math.hypot(c.x - x, c.y - y) < r || (s.pts.length > 1 && segPx(x, y, p, [p[0], p[1] + S.wallHeight, p[2]]).d < r * 0.5); },
   down(x, y, finger) {
     if (!SW()) { A.toast('O motor de paredes não está carregado'); return; }
-    const s = A.st; if (!s && A.evT - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
+    clearTimeout(backT); const s = A.st; if (!s && A.evT - deadT < DBL && Math.hypot(x - deadP[0], y - deadP[1]) < 30) return;   // 3.º toque de quem carrega depressa
     dims.hide();
     if (roomMode) { roomDown(x, y, finger); return; }
     if (!s) {
@@ -390,7 +390,8 @@ function roofed() {   // há telhado/laje por cima das divisões? então de cima
   if (!R.length) { const L = m.v.filter(p => p[1] > 1.8); if (!L.length) return false; const b = A.modelBox(); R = [[(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2]]; }
   return m.f.some(f => { if (f.w) return false; const n = K.faceNormal(m, f); if (Math.abs(n[1]) < 0.25) return false; const V = f.o.map(i => m.v[i]); if (Math.min(...V.map(p => p[1])) < Math.max(1.8, top - 0.6)) return false; const P = V.map(p => [p[0], p[2]]); return R.some(c => K.inRegion(c, P, [])); });
 }
-function back3D() { if (!autoPlan) return; autoPlan = false; setTimeout(() => { if (A.planMode && !A.st) A.planView(false); }, 420); }
+let backT = 0;
+function back3D() { if (!autoPlan) return; clearTimeout(backT); backT = setTimeout(() => { if (autoPlan && A.planMode && !A.st) { autoPlan = false; A.planView(false); } }, 900); }   // quem carregar logo a seguir continua de cima
 
 /* ================================================================ faixa da ferramenta (Parede e Mover) */
 const strip = $('toolStrip'); let pop = null, copyOn = false;
@@ -728,7 +729,7 @@ function placeCard(c, box, sr) {
 }
 
 /* ---- arrastar uma pega (ou a própria parede já selecionada) ---- */
-const stepUI = p => Math.min(0.1, A.stepAt(p));
+const stepUI = p => { const k = A.pxPerM(p); return [0.01, 0.05, 0.1].find(s => s * k >= 7) || 0.25; };   // passo que uma mão a tremer consegue acertar
 function startDrag(e, k, id, body) {
   if (drag || (e.button != null && e.button > 0) || A.st) return; e.preventDefault(); e.stopPropagation(); if (!body) try { e.currentTarget.setPointerCapture(e.pointerId); } catch (z) {}
   const q = wallOf(id), m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], P = k === 'a' ? p3(q.a, q.y) : k === 'b' ? p3(q.b, q.y) : k === 'h' ? p3(m, q.y + q.h) : body ? body.p : p3(m, q.y), s = A.scr(P), finger = e.pointerType === 'touch';
