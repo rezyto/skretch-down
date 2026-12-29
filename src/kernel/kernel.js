@@ -15,10 +15,41 @@
   const dist = (a, b) => len(sub(a, b));
   const ek = (a, b) => a < b ? a + '_' + b : b + '_' + a;
 
+  /* etiquetas de uma face que passam para a face que a substitui: material, parede inteligente (w = troço, ws = lado)
+     e chão de divisão (fr; só se a face nova continuar no mesmo plano) */
+  function tagFace(g, f, floor) {
+    if (!f) return g;
+    if (f.mat) g.mat = f.mat;
+    if (typeof f.w === 'string') { g.w = f.w; if (typeof f.ws === 'string') g.ws = f.ws; }
+    if (floor && typeof f.fr === 'string') g.fr = f.fr;
+    return g;
+  }
+  const WID = /^[A-Za-z0-9_]{1,16}$/, num = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
+  /* m.w (paredes inteligentes) vem de ficheiros de fora: fica só o que tem a forma certa; faces de paredes que não existem perdem a etiqueta */
+  function migrateWalls(m) {
+    const w = m.w, obj = x => x && typeof x === 'object' && !Array.isArray(x);
+    if (w !== undefined) {
+      let good = obj(w) && obj(w.n) && obj(w.s);
+      if (good) for (const k in w.n) { const p = w.n[k]; if (!WID.test(k) || !Array.isArray(p) || p.length !== 2 || !num(p[0], -1e5, 1e5) || !num(p[1], -1e5, 1e5)) good = false; }
+      if (good) for (const k in w.s) {
+        const s = w.s[k];
+        if (!WID.test(k) || !obj(s) || !w.n[s.a] || !w.n[s.b] || s.a === s.b || !num(s.y, -1e5, 1e5) || !num(s.h, 1e-3, 1e4) || !num(s.t, 1e-3, 1e3) || !['center', 'left', 'right'].includes(s.al)) { good = false; break; }
+        if (s.o != null && !(Array.isArray(s.o) && s.o.every(o => obj(o) && num(o.d, -1e5, 1e5) && num(o.w, 1e-3, 1e5) && num(o.h, 1e-3, 1e5) && num(o.sill, -1e-3, 1e5)))) { good = false; break; }
+        if (typeof s.c !== 'string' || s.c.length > 32) s.c = '#f4f1ea';
+        if (s.mats != null && !obj(s.mats)) delete s.mats;
+      }
+      if (!good) delete m.w;
+      else if (!obj(w.rooms)) w.rooms = {};
+    }
+    const S = m.w ? m.w.s : {}, R = m.w ? m.w.rooms : {}, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+    m.f.forEach(f => { if (f.w && !own(S, f.w)) { delete f.w; delete f.ws; } if (f.fr && !own(R, f.fr)) delete f.fr; });
+  }
+
   function create() { return {v: [], e: [], f: [], g: [], defs: {}, inst: [], meta: {version: 3, units: 'm', settings: {}, seq: 1}}; }
   function migrate(m) {
     if (!m || !Array.isArray(m.v)) return create();
-    m.f = (m.f || []).map(f => { const g = {o: f.o, h: f.h || [], c: f.c || '#f4f1ea'}; if (f.mat) g.mat = f.mat; return g; });
+    m.f = (m.f || []).map(f => { return tagFace({o: f.o, h: f.h || [], c: f.c || '#f4f1ea'}, f, true); });
+    migrateWalls(m);
     if (!Array.isArray(m.e)) {
       const s = new Set(); m.e = [];
       m.f.forEach(f => [f.o, ...f.h].forEach(L => L.forEach((a, i) => { const b = L[(i + 1) % L.length], k = ek(a, b); if (!s.has(k)) { s.add(k); m.e.push([a, b]); } })));
@@ -241,7 +272,7 @@
       let s = match ? match.s : (opts.hint ? (Math.sign(dot(opts.hint, n)) || 1) : 1);
       let o = k.c.slice(), h = k.holes.map(x => x.c.slice());
       if (s < 0) { o.reverse(); h = h.map(L => L.reverse()); }
-      const nf = {o, h, c: match ? match.f.c : (opts.color || '#f4f1ea')}; if (match && match.f.mat) nf.mat = match.f.mat;
+      const nf = {o, h, c: match ? match.f.c : (opts.color || '#f4f1ea')}; if (match) tagFace(nf, match.f, true);
       made.push(nf);
     });
     oldIdx.sort((a, b) => b - a).forEach(i => m.f.splice(i, 1));
@@ -372,7 +403,7 @@
       recomputePlane(m, planeOf(m, G), {newKeys: keys, voids: opposite ? [ip] : []});
     }
   }
-  function withMat(g, f) { if (f && f.mat) g.mat = f.mat; return g; }
+  function withMat(g, f, floor) { return tagFace(g, f, floor); }
   function pushPull(m, fi, d) {
     if (Math.abs(d) < 1e-6 || !m.f[fi]) return {ok: false};
     const ef = edgeFaces(m), f = m.f[fi], n = faceNormal(m, f), loops = loopsOf(f);
@@ -449,7 +480,7 @@
     }
     tidy(m);
   }
-  function isPlanar(m, f) { const pl = planeOf(m, f); return loopsOf(f).every(L => L.every(i => Math.abs(dot(pl.n, m.v[i]) - pl.d) < 1e-6)); }
+  function isPlanar(m, f) { const pl = planeOf(m, f); return loopsOf(f).every(L => L.every(i => Math.abs(dot(pl.n, m.v[i]) - pl.d) < 4e-6)); }   // os vértices são arredondados a 1e-6: numa parede oblíqua o desvio chega a ~2e-6
   function moveVerts(m, vis, delta) {
     vis.forEach(i => { m.v[i] = add(m.v[i], delta); });
     // dobra automática: faces que deixaram de ser planas viram triângulos
@@ -458,7 +489,7 @@
       if (isPlanar(m, f) || (f.h && f.h.length)) { out.push(f); return; }
       for (let i = 1; i + 1 < f.o.length; i++) {
         ensureEdge(m, f.o[0], f.o[i + 1]);
-        out.push({o: [f.o[0], f.o[i], f.o[i + 1]], h: [], c: f.c});
+        out.push(tagFace({o: [f.o[0], f.o[i], f.o[i + 1]], h: [], c: f.c}, f));
       }
     });
     m.f = out;
@@ -471,6 +502,6 @@
     tidy(m);
   }
 
-  const K = {resolveCoincident, faceInterior3, segParam, closedComponent, refineLoops, TOL, PTOL, create, migrate, weld, addEdge, addLines, updateFaces, recomputePlane, pushPull, throughTargets, eraseFace, eraseEdge, moveVerts, faceNormal, planeOf, basis, newell, loopsOf, edgeFaces, interiorPoint, inRegion, isPlanar, tidy, ek, v3: {sub, add, mul, dot, cross, len, norm, dist}};
+  const K = {tagFace, resolveCoincident, faceInterior3, segParam, closedComponent, refineLoops, TOL, PTOL, create, migrate, weld, addEdge, addLines, updateFaces, recomputePlane, pushPull, throughTargets, eraseFace, eraseEdge, moveVerts, faceNormal, planeOf, basis, newell, loopsOf, edgeFaces, interiorPoint, inRegion, isPlanar, tidy, ek, v3: {sub, add, mul, dot, cross, len, norm, dist}};
   if (typeof module !== 'undefined' && module.exports) module.exports = K; else root.Kernel = K;
 })(typeof self !== 'undefined' ? self : this);
