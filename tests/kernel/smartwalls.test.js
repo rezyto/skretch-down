@@ -1,7 +1,7 @@
 // Paredes inteligentes (K.sw): grafo → sólido, edição, vãos, divisões, móveis, projetos antigos, grafos ao acaso
 const {t, done, near, nonManifold, badOrient} = require('./lib.js');
 const {K, S, rng, faceArea, volume, wallFaces, problems, inSolid, putOpening} = require('./sw-check.js');
-const {oldPlan, oldOpening, v032} = require('./sw-old.js'), P = require('../../src/platform/plans.js'), R = require('../../src/library/runs.js');
+const {OLD, oldPlan, oldOpening, v032} = require('./sw-old.js'), P = require('../../src/platform/plans.js'), R = require('../../src/library/runs.js');
 const O = {t: 0.2, h: 2.5}, vol = m => volume(m, wallFaces(m)), ok = (n, m) => { const p = problems(m); t(n + ': sólido em ordem', !p.length, p.join(' | ')); };
 const box = (w = 5, d = 4, o = O) => { const m = K.create(), r = S.addPath(m, [[0, 0], [w, 0], [w, d], [0, d]], o, true); return {m, s: r.segs}; };
 // desloca uma parede no mundo (dx, dz)
@@ -60,6 +60,20 @@ const J = m => JSON.stringify(m), at = (m, x, z) => S.list(m).find(id => { const
   t('sala em L', q.length === 1 && near(q[0].area, 7.8 * 2.8 + 3.8 * 3) && K.inRegion(q[0].center, q[0].poly, []), q[0].area);
   S.nameRoom(m, q[0].id, 'Sala'); S.add(m, [0, 3], [4, 3], {t: 0.1, h: 2.5}); q = S.rooms(m); ok('L dividida', m); t('dividir: o nome fica numa das divisões', q.length === 2 && q.filter(x => x.name === 'Sala').length === 1 && q[0].id !== q[1].id);
   S.addPath(m, [[1, 4], [2, 4], [2, 5], [1, 5]], {t: 0.1, h: 2.5}, true); q = S.rooms(m); t('ilha dentro de uma divisão', q.length === 3 && q.some(x => x.holes.length === 1)); ok('ilha', m);
+}
+// ---- 4b. passagens abertas: contam como fecho das divisões, sem geometria
+{
+  const mk = gap => { const m = K.create(); S.addPath(m, [[0, 0], [8, 0], [8, 4], [0, 4]], {t: 0.2, h: 2.5}, true); S.add(m, [3, 0], [3, 3.9 - gap], {t: 0.1, h: 2.5}); return m; };
+  const m = mk(1.3), j = J(m), q = S.rooms(m), V = q.flatMap(r => r.edges.filter(e => e.virtual));
+  t('passagem de 1,30 m: duas divisões', q.length === 2 && q.every(r => r.virtual) && J(m) === j && m.f.filter(f => f.fr).length === 1); ok('passagem', m);
+  t('passagem: o traço virtual tem 1,30 m e aparece dos dois lados', V.length === 2 && V.every(e => near(Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1]), 1.3)));
+  t('passagem: áreas certas', near(q[1].area, 2.85 * 3.8 + 0.05 * 1.3) && near(q[0].area, 4.85 * 3.8 + 0.05 * 1.3), q.map(r => r.area).join()); t('passagem: sempre igual', J(S.rooms(JSON.parse(j))) === J(q));
+  t('vão largo (1,31 m) fica aberto', S.rooms(mk(1.31)).length === 1 && !S.rooms(mk(1.31))[0].virtual);
+  const a = q[1].id; t('dar nome às duas partes', S.nameRoom(m, a, 'Quarto').ok && S.nameRoom(m, q[0].id, 'Sala').ok && S.rooms(m).map(r => r.name).join() === 'Sala,Quarto');
+  const w = S.list(m).find(i => S.info(m, i).t === 0.1); let r = S.move(m, w, S.info(m, w).nL[0] * 0.5); const q2 = S.rooms(m); t('nomes e ids seguem as partes ao mover', r.ok && q2.map(x => x.name).join() === 'Sala,Quarto' && q2[1].id === a && near(q2[1].area, 3.35 * 3.8 + 0.05 * 1.3, 1e-5));
+  r = S.setLength(m, w, 4, {fixed: S.info(m, w).joinA ? 'a' : 'b'}); const q3 = S.rooms(m); t('fechar a passagem com parede mantém os nomes', r.ok && q3.length === 2 && !q3[0].virtual && q3.map(x => x.name).join() === 'Sala,Quarto', JSON.stringify(q3.map(x => x.name))); ok('fechada', m);
+  const n = mk(1), id = S.rooms(n)[0].id; K.migrate(n); S.nameRoom(n, id, 'X'); t('nome de parte passa pelo JSON', S.rooms(K.migrate(JSON.parse(J(n))))[0].name === 'X');
+  for (const [k, c] of Object.entries({estudio: 2, t1: 3, t2: 4, moradia: 5})) { const o = oldPlan(k); S.adopt(o); t(k + ' da 0.4.2: ' + c + ' divisões pelas passagens', S.rooms(o).length === c, S.rooms(o).length); }   // a moradia antiga não tinha paredes de WC
 }
 // ---- 5. chão: cor, material e zonas
 {
@@ -140,9 +154,9 @@ const J = m => JSON.stringify(m), at = (m, x, z) => S.list(m).find(id => { const
 const wallVol = m => volume(m, m.f.filter(f => !(f.o.every(i => near(m.v[i][1], 0, 1e-9)) && K.faceNormal(m, f)[1] > 0.5)));
 const bbox = m => K.geoBox(m.v), look = m => { const c = {}; m.f.forEach(f => { const n = K.faceNormal(m, f), k = f.c + n.map(x => Math.round(x * 100) / 100 + 0); c[k] = (c[k] || 0) + faceArea(m, f); }); return c; }, same = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => near(a[k] || 0, b[k] || 0, 1e-3));
 const adoptOk = (name, m, opt = {}) => { const v = wallVol(m), b = J(bbox(m)), l = look(m), r = S.adopt(m); t(name + ': reconhecida', r.ok && r.adopted > 0 && !(r.skipped || []).length, JSON.stringify(r)); t(name + ': sem mudança visível', near(v, wallVol(m), 1e-4) && b === J(bbox(m)) && same(l, look(m)), v + ' ' + wallVol(m)); ok(name, m); return r; };
-for (const k of Object.keys(P.PLANS)) {
+for (const k of Object.keys(OLD)) {
   const m = oldPlan(k); if (k === 'moradia') { m.f.find(f => Math.abs(K.faceNormal(m, f)[1]) < 0.1).c = '#aa0000'; }
-  const p = P.PLANS[k], hw = p.w / 2, hd = p.d / 2, op = [oldOpening(m, [hw - 0.8, 0, -hd - 0.25], [0, 0, -1]), oldOpening(m, [-hw - 0.25, 0, -hd + 1.2], [-1, 0, 0], 1.2, 1.1, 0.9), oldOpening(m, [-hw + 1, 0, hd], [0, 0, -1], 0.6, 0.6, 1.4)];
+  const p = OLD[k], hw = p.w / 2, hd = p.d / 2, op = [oldOpening(m, [hw - 0.8, 0, -hd - 0.25], [0, 0, -1]), oldOpening(m, [-hw - 0.25, 0, -hd + 1.2], [-1, 0, 0], 1.2, 1.1, 0.9), oldOpening(m, [-hw + 1, 0, hd], [0, 0, -1], 0.6, 0.6, 1.4)];
   t(k + ' antiga: vãos abertos', op.every(x => x.ok), JSON.stringify(op)); adoptOk(k + ' antiga', m);
   t(k + ': os vãos têm peça', S.list(m).flatMap(id => S.info(m, id).openings).filter(o => o.inst).length === 3);
   const j = J(m); t(k + ': adotar outra vez não faz nada', S.adopt(m).adopted === 0 && J(m) === j);

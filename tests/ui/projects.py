@@ -109,7 +109,7 @@ async def main():
         r = await pg.evaluate("""async () => ({cur: SkretchProjects.current(), n: (await SkretchProjects.list()).length, faces: SkretchApp.model.f.length, gal: SkretchProjects.galleryOpen})""")
         t('novo projeto T1 pela folha', r['cur']['name'] == 'Casa de teste T1' and r['n'] == 2 and r['faces'] > 20 and not r['gal'], r)
         t1 = r['cur']['id']
-        t('estatísticas do T1 (≈47 m²)', 40 < (r['cur']['stats'] or {}).get('area', 0) < 48.5, r['cur']['stats'])
+        t('estatísticas do T1 (47,0 m² úteis, 8 portas e janelas)', (r['cur']['stats'] or {}).get('area') == 47.0 and r['cur']['stats'].get('objects') == 8, r['cur']['stats'])
         # divisão com medidas
         await pg.evaluate("SkretchProjects.newProject('room')"); await pg.wait_for_timeout(500)
         await pg.fill('.pj-num input[data-k="w"]', '5,5'); await pg.fill('.pj-num input[data-k="d"]', '3')
