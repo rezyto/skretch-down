@@ -280,7 +280,7 @@ new MutationObserver(() => { if ($('menuSheet').classList.contains('show')) menu
 const snack = $('snack'), snackTx = $('snackTx'), snackAct = $('snackAct');
 let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0;
 A.EXT.onRebuild.push(() => { lastRebuild = performance.now(); });
-const NOT_ACTION = /^(Não|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
+const NOT_ACTION = /^(Não|Planta|Faltam|Sem face|Escreve|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
 const WARN = /^(Não|Atenção|Esse|Medidas inválidas|Vão fechado|O projeto guardado|A última)/;
 function showSnack(text, act, ms) {
   if (!text) return;

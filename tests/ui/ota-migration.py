@@ -44,13 +44,19 @@ async def main():
         await pg.goto(APP + '?seed'); await ready(pg)
         await pg.evaluate("history.replaceState(null, '', location.pathname)")
         fx = json.loads(FIX['skretch.model.v3'])
+        # v0.5: ao abrir, as paredes são reconhecidas (as faces podem ser agrupadas de outra maneira): compara-se o que a pessoa vê
+        def look(m):
+            V = m['v']; used = {i for f in m['f'] for L in [f['o']] + (f.get('h') or []) for i in L}
+            bb = [[round(fn(V[i][k] for i in used), 4) for k in range(3)] for fn in (min, max)]
+            return {'caixa': bb, 'objetos': len(m.get('inst') or []), 'cores': sorted({f.get('c') or '' for f in m['f']}), 'materiais': sorted({f.get('mat') or '' for f in m['f']})}
         r = await pg.evaluate("""async () => { const L = await SkretchProjects.list(); const H = document.documentElement;
-            return {n: L.length, name: L[0] && L[0].name, faces: SkretchApp.model.f.length, gal: SkretchProjects.galleryOpen,
+            return {n: L.length, name: L[0] && L[0].name, faces: SkretchApp.model.f.length, model: JSON.parse(JSON.stringify(SkretchApp.model)), gal: SkretchProjects.galleryOpen,
               empty: H.classList.contains('isEmpty'), touring: H.classList.contains('touring'), tour: document.getElementById('tour').classList.contains('show'),
               pname: document.getElementById('projName').textContent, ss: document.getElementById('saveState').textContent, sscls: document.getElementById('saveState').className,
               ls: localStorage.getItem('skretch.model.v3'), set: localStorage.getItem('skretch.settings'), tourKey: localStorage.getItem('skretch.tour')}; }""")
         t('migra para um projeto «A minha casa»', r['n'] == 1 and r['name'] == 'A minha casa', r)
-        t('abre logo o editor com o desenho', not r['gal'] and r['faces'] == len(fx['f']), (r['gal'], r['faces']))
+        t('abre logo o editor com o desenho', not r['gal'] and look(r['model']) == look(fx), (r['gal'], look(r['model']), look(fx)))
+        r.pop('model')
         t('sem ecrã vazio nem tutorial por cima do desenho', not r['empty'] and not r['touring'] and not r['tour'], r)
         t('topo: nome do projeto e «Guardado»', r['pname'] == 'A minha casa' and r['ss'].startswith('Guardado') and 'err' not in r['sscls'], (r['pname'], r['ss']))
         t('chave antiga intacta (byte a byte) e definições mantidas', r['ls'] == FIX['skretch.model.v3'] and r['set'] == FIX['skretch.settings'])

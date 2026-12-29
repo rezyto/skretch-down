@@ -95,9 +95,12 @@ html.rb-on .wcard,html.sheetOn .wcard,html.touring .wcard,html.wpadOn .wcard{dis
 .wrn.show{display:grid}
 .wrn form{width:min(360px,100%);padding:18px;border-radius:26px;background:var(--e-card);box-shadow:var(--e-sh-3)}
 .wrn form>b{font:700 18px var(--e-display);letter-spacing:-.02em}
+.wrn p{margin:8px 0 16px;font-size:14.5px;line-height:1.45;color:var(--e-ink-2)}
+#wallAsk .wrn-i button{flex:1}
 .wrn-s{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
 .wrn button{height:44px;border:0;border-radius:14px;padding:0 14px;background:var(--e-paper-2);font:600 14px var(--e-ui);color:var(--e-ink)}
 .wrn-i{display:flex;gap:8px}
 .wrn input{flex:1;height:46px;border:1px solid var(--e-line-2);border-radius:14px;padding:0 14px;background:var(--e-paper);font-size:16px;user-select:text;-webkit-user-select:text}
 .wrn [type=submit]{background:var(--e-acc);color:var(--e-on-acc);height:46px}
 @media (prefers-reduced-motion:reduce){.wcard,.wpad,#toolStrip,.ts-pop{animation:none!important}}
+html.wpadOn #snack{display:none}
