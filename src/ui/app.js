@@ -328,8 +328,8 @@ function planView(on) {
       const g = [target.x, 0, target.z], d = Math.max(21, Math.min(400, camDist() * (camDist() > 22 ? 1.1 : 1)));
       if (Math.hypot(g[0], g[2]) < 3 && d < 22) g[0] = g[2] = 0; const c = T3(g); animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320); return;
     }
-    const s = modelBox().getBoundingSphere(new THREE.Sphere()), vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
-    const all = Math.max(3.2, s.radius + 1.2) / Math.sin(Math.min(vf, hf) / 2) * 1.05, d = Math.max(all, 4), c = s.center.clone(); c.y = 0;
+    // olha de cima para o mesmo sítio e à mesma distância: quem aproximou um canto da casa continua nesse canto
+    const c = new THREE.Vector3(target.x, 0, target.z), d = Math.max(8, camDist() * 1.05);
     animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320);
   } else { setPlan(false); const s = modelBox(); fitBox(s, T3(norm([1, 0.85, 1.25])), 420); }
 }
