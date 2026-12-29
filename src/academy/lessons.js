@@ -39,11 +39,157 @@
         const b = it.build(p), id = K.defFromGeo(m, {name: it.name, cat: it.cat, geo: b.geo, params: p, gen, cut: b.cut}), c = Math.cos(ang || 0), s = Math.sin(ang || 0);
         return K.place(m, id, [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, 0, z, 1]);
       },
+      // porta ou janela numa parede: ponto na face (x, z) e normal para fora
+      open(m, gen, p, n) { const it = win.Library.items.find(i => i.id === gen), q = {}; (it.params || []).forEach(k => { q[k.key] = k.default; }); const b = it.build(q), z0 = Math.min(...b.geo.v.map(v => v[2]));
+        const id = H.item(m, gen, p[0] + n[0] * (0.0005 - z0), p[1] + n[1] * (0.0005 - z0), Math.atan2(n[0], n[1])); const r = K.openingForInst(m, id); if (r && r.ok === false) throw new Error('vão: ' + r.reason); return id; },
       poly(m, P, o) { return K.addLines(m, P, true, Object.assign({hint: [0, 1, 0], color: '#f4f1ea'}, o)); },
       box(m, x, z, w, d, h) { H.poly(m, [[x, 0, z], [x + w, 0, z], [x + w, 0, z - d], [x, 0, z - d]]); const fi = m.f.findIndex(f => f.o.length === 4 && f.o.some(i => Math.abs(m.v[i][0] - x) < 1e-6 && Math.abs(m.v[i][2] - z) < 1e-6) && f.o.every(i => m.v[i][1] < 1e-6)); K.pushPull(m, fi, K.faceNormal(m, m.f[fi])[1] > 0 ? h : -h); }
     };
     return H;
   }
+
+  /* ==================================================================== NÍVEL 1 — Primeiros passos */
+  const W = c => c.walls(), long = c => W(c).map(w => w.len).sort((a, b) => b - a);
+  const inner = r => { const b = [Math.max(...r.poly.map(p => p[0])) - Math.min(...r.poly.map(p => p[0])), Math.max(...r.poly.map(p => p[1])) - Math.min(...r.poly.map(p => p[1]))]; return b; };
+  const sel = (p, o) => Object.assign({pen: p, ok: c => c.sel().length > 0, label: 'toca'}, o);
+  const casa = (K, m, h) => { h.room(m, 0, 0, 5.15, 4.15, {}); h.floor(m, 'carvalho'); h.item(m, 'sofa-3', 2.6, -3.5); h.item(m, 'mesa-centro', 2.6, -2.2); h.item(m, 'planta', 4.6, -3.6); h.open(m, 'janela-batente-2', [1.4, 0.075], [0, 1]); h.open(m, 'porta-simples', [3.9, 0.075], [0, 1]); };
+  L(1, 'vista', 'Mover-se no espaço', 1, 'Rodar, aproximar e ver de cima', 'rodar vista camara zoom aproximar afastar deslocar navegar dedos planta 3d mexer andar', {
+    done: 'Os dedos mexem a vista; a caneta desenha. Um toque duplo no vazio volta a mostrar tudo.', seed: casa, view: {box: [[0, 0, -4.2], [5.2, 2.7, 0]]},
+    steps: [
+      {start: 'select', say: 'Arrasta com *um dedo* para dar a volta à casa.', do: [{nav: 'orbit', ok: () => false}], check: c => c.turned() > 0.45, good: 'A casa roda à volta dela própria.', hint: 'Com um só dedo, de um lado ao outro do ecrã.'},
+      {say: '*Afasta dois dedos* para te aproximares.', do: [{nav: 'zoom', ok: () => false}], check: c => c.zoomed() < 0.8, good: 'Mais perto.', hint: 'Dois dedos ao mesmo tempo, a afastarem-se um do outro.'},
+      {say: 'Com *dois dedos juntos*, desloca a vista.', do: [{nav: 'pan', ok: () => false}], check: c => c.panned() > 0.25, good: 'Para o lado, sem rodar.', hint: 'Mantém os dois dedos à mesma distância e arrasta.'},
+      {rail: true, say: 'Vê a casa de cima: toca em *Planta*.', do: [{tap: '#planBtn, [data-seg-view=plan]', ok: c => c.A.planMode}], check: c => c.A.planMode, good: 'De cima vêem-se as divisões e as áreas.'},
+      {rail: true, say: 'Volta ao *3D*.', do: [{tap: '#v3dBtn, [data-seg-view=iso]', ok: c => !c.A.planMode}], check: c => !c.A.planMode, good: 'Está tudo à vista outra vez.'}
+    ]});
+
+  L(1, 'parede', 'A primeira parede', 2, 'Desenhar, continuar e anular', 'parede paredes desenhar comecar primeira muro continuar anular desfazer', {
+    done: 'Cada parede fica feita logo. Continuas da ponta, ou começas outra noutro sítio.', view: {box: [[0, 0, -3], [4, 0, 1.4]]},
+    steps: [
+      {say: 'Escolhe *Parede* e arrasta no chão, da esquerda para a direita.', do: [{tool: 'wall'}, {drag: [[0, 0, 0], [4, 0, 0]]}],
+        check: c => { const l = long(c); return l.length ? l[0] > 0.95 || 'Ficou curta. Arrasta mais longe.' : false; }, good: 'Já tem altura e espessura.', hint: 'Enquanto desenhas paredes, a app mostra o chão visto de cima.'},
+      {say: 'Carrega *na ponta* e arrasta para cima: a parede continua.', do: [{tool: 'wall'}, {drag: c => { const p = tip(c); return [[p[0], 0, p[1]], [p[0], 0, p[1] - 3]]; }}],
+        check: c => { const n = Object.keys(c.m.w ? c.m.w.s : {}).length, n0 = Object.keys(c.base.w.s).length; if (n <= n0) return false; return Object.keys(c.m.w.n).length === n + 1 || 'Começou noutro sítio. Anula e carrega mesmo na ponta.'; }, good: 'O canto juntou-se sozinho.'},
+      {say: 'Arrasta *noutro sítio*: começa uma parede separada.', do: [{tool: 'wall'}, {drag: [[0.5, 0, 1.2], [2.5, 0, 1.2]]}],
+        check: c => { const n = W(c).length; if (n <= Object.keys(c.base.w.s).length) return false; return Object.keys(c.m.w.n).length >= n + 2 || 'Esta ficou ligada às outras. Começa longe das pontas.'; }, good: 'As outras não mudaram.'},
+      {say: 'Essa não fazia falta: toca em *Desfazer*.', do: [{tap: '#undo'}], check: c => W(c).length < Object.keys(c.base.w.s).length, good: 'Um toque, uma parede a menos.'},
+      {say: 'Toca em *Selecionar* para veres o resultado em 3D.', do: [{tool: 'select'}], check: c => c.tool === 'select' && !c.A.planMode, good: 'Duas paredes, um canto.', view: {box: [[0, 0, -3], [4, 2.7, 0]]}}
+    ]});
+  const tip = c => { const w = c.base.w || c.m.w, b = w && Object.values(w.n).sort((p, q) => q[0] - p[0] || p[1] - q[1])[0]; return b || [4, 0]; };
+
+  L(1, 'medida', 'A medida exata', 2, 'Escrever em vez de acertar à mão', 'medida exata comprimento escrever teclado metros centimetros cota numero acertar', {
+    done: 'Desenha à vontade e escreve depois: a medida manda sempre.', view: {box: [[0, 0, -3.2], [4.4, 0, 0.4]]},
+    steps: [
+      {say: 'Desenha uma parede com *mais ou menos* 4 metros.', do: [{tool: 'wall'}, {drag: [[0, 0, 0], [4, 0, 0]]}], check: c => { const l = long(c)[0]; return l ? l > 1 || 'Muito curta: arrasta mais.' : false; }, good: 'Agora acerta-se.'},
+      {say: 'Escreve `4,2` na caixa das medidas e confirma.', do: [{type: '4,2'}], check: c => { const l = long(c)[0]; const r = c.len(l, 4.2, 'A parede'); return r === true ? true : c.edited() ? r : false; }, good: '4,20 m exatos.', hint: 'A caixa escura por baixo do desenho. A vírgula é a decimal; também podes escrever 420cm.'},
+      {say: 'Continua da ponta, para cima.', do: [{tool: 'wall'}, {drag: [[4.2, 0, 0], [4.2, 0, -3]]}], check: c => W(c).length > 1 || false, good: 'Vê a medida junto da parede.'},
+      {say: 'Toca *na medida* dessa parede e escreve `3,15`.', do: [{type: '3,15', in: '#wallOv .wlab:not(.off)'}], check: c => { const w = W(c).find(x => Math.abs(x.dir[0]) < 0.1); if (!w) return false; const r = c.len(w.len, 3.15, 'A parede'); return r === true ? true : c.edited() ? r : false; }, good: 'As duas maneiras valem o mesmo.'}
+    ]});
+
+  L(1, 'divisao', 'Uma divisão 4 × 3', 1, 'Quatro paredes de uma vez, medidas por dentro', 'divisao quarto sala 4x3 retangular quatro paredes area metros quadrados fechar', {
+    done: 'As medidas de uma divisão são as de dentro: o espaço que fica para viver.', view: {box: [[0, 0, -3.2], [4.2, 0, 0]]},
+    steps: [
+      {say: 'Em *Parede*, liga o modo *Divisão*.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode()}], check: c => c.tool === 'wall' && c.roomMode(), good: 'Agora desenha-se de canto a canto.'},
+      {say: 'Arrasta de um canto ao canto oposto.', do: [{drag: [[0, 0, 0], [4, 0, -3]]}], check: c => c.rooms().length > 0 || (W(c).length ? 'As paredes não fecharam. Liga o modo Divisão.' : false), good: 'Quatro paredes e chão.'},
+      {say: 'Escreve `4;3` para a deixar certa.', do: [{type: '4;3'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const [w, d] = inner(r); const a = c.len(w, 4, 'A largura'), b = c.len(d, 3, 'O fundo'); return a !== true ? a : b !== true ? b : c.edited() || c.nowMs() > 0 ? true : false; }, good: '12 m² por dentro.', hint: 'Largura, ponto e vírgula, fundo.'},
+      {say: 'Vê-a em 3D: toca em *Selecionar*.', do: [{tool: 'select'}], check: c => c.tool === 'select' && !c.A.planMode, good: 'Uma divisão pronta.', view: {box: [[0, 0, -3], [4, 2.7, 0]]}}
+    ]});
+
+  L(1, 'corrigir', 'Corrigir uma parede', 2, 'Comprimento, empurrar, apagar e anular', 'corrigir mudar parede esticar empurrar apagar mover maior menor comprimento altura anular alterar', {
+    done: 'Toca numa parede e tens tudo ali: medidas, pegas e menu. As vizinhas acompanham.',
+    seed: (K, m, h) => { h.room(m, 0, 0, 4.15, 3.15); h.floor(m, 'carvalho'); }, view: {box: [[-0.4, 0, -3.4], [5, 2.7, 1]]},
+    steps: [
+      {say: 'Com *Selecionar*, toca na parede da frente.', do: [{tool: 'select'}, sel([2.6, 1.2, 0.075])], check: c => c.sel().length > 0, good: 'A parede inteira, com pegas e medidas.'},
+      {say: 'Toca na *medida* e escreve `4,8`.', do: [sel([2.6, 1.2, 0.075]), {type: '4,8', in: '#wallOv .wlab:not(.off)'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const o = Math.max(...W(c).map(w => Math.max(w.lenL, w.lenR))), a = inner(r)[0]; if (eq(a, 4.8) || eq(o, 4.8)) return true; return c.edited() ? 'Ficou com ' + c.m2(a) + ' m por dentro. Escreve 4,8.' : false; }, good: 'A divisão esticou com ela.'},
+      {say: '*Empurra* a parede para fora: arrasta a seta azul.', do: [sel([2.6, 1.2, 0.075]), {handle: '#wallOv .wh-push:not(.off)', by: [[2, 1.2, 0], [2, 1.2, 0.9]], to: [2, 1.2, 0.9]}],
+        check: c => { const d = inner(c.rooms()[0] || {poly: [[0, 0]]})[1], d0 = 3; return d > d0 + 0.15 || (c.edited() ? (d < d0 - 0.01 ? 'Foi para dentro. Puxa para fora da sala.' : 'Arrasta um pouco mais.') : false); }, good: 'O chão cresceu também.'},
+      {say: 'Apaga-a: no menu da parede, toca em *Apagar*.', do: [sel([2.4, 1.2, c => frontZ(c)]), {tap: '.wcard.show [data-act=del]'}], check: c => W(c).length < Object.keys(c.base.w.s).length, good: 'Só saiu essa parede.'},
+      {say: 'Arrependeste-te? *Desfazer* põe-na de volta.', do: [{tap: '#undo'}], check: c => W(c).length > Object.keys(c.base.w.s).length, good: 'Tudo como estava.'}
+    ]});
+  const frontZ = c => Math.max(...c.m.v.filter(p => p[1] > 1).map(p => p[2]), -9);
+
+  L(1, 'abrir', 'Porta e janela', 2, 'Abrir vãos e levá-los ao sítio certo', 'porta janela vao abrir janelas portas entrada fachada', {
+    done: 'Portas e janelas abrem o vão sozinhas, e fecham-no se as levares para outro lado.',
+    seed: (K, m, h) => { h.room(m, 0, 0, 5.15, 3.65); h.floor(m, 'carvalho'); }, view: {box: [[-0.2, 0, -3.8], [5.4, 2.7, 0.2]]},
+    steps: [
+      {say: 'Toca na parede da frente, onde queres a porta.', do: [{tool: 'select'}, sel([3.9, 1, 0.075])], check: c => c.sel().length > 0, good: 'O menu da parede abre ao lado.'},
+      {say: 'No menu, toca em *Porta*.', do: [sel([3.9, 1, 0.075], {ok: c => c.sel().length > 0 || c.insts('portas').length > 0}), {tap: '.wcard.show [data-act=door]'}], check: c => c.insts('portas').some(i => i.opening), good: 'Vão aberto no sítio onde tocaste.'},
+      {say: 'Agora à esquerda: toca na parede e escolhe *Janela*.', do: [sel([1.2, 1.4, 0.075], {ok: c => c.sel().length > 0 || c.insts('janelas').length > 0}), {tap: '.wcard.show [data-act=window]'}], check: c => c.insts('janelas').some(i => i.opening) || (c.insts('portas').length > 1 ? 'Isso é outra porta. Anula e escolhe Janela.' : false), good: 'A altura vem certa: 1 m do chão.'},
+      {say: 'Com *Mover*, leva a janela mais para a direita.', do: [{tool: 'move'}, {drag: c => { const p = c.pos(c.insts('janelas')[0]); return [[p[0], 1.5, 0.075], [p[0] + 1, 1.5, 0.075]]; }}],
+        check: c => { const i = c.insts('janelas')[0], b = (c.base.inst || []).find(x => x.id === i.id), d = i.T[12] - b.T[12]; return (d > 0.3 && !!i.opening) || (c.edited() ? 'Leva-a ao longo da parede, para a direita.' : false); }, good: 'O vão foi atrás dela.'}
+    ]});
+
+  /* ==================================================================== NÍVEL 2 — A minha casa */
+  const lib = (cat, id, o) => { const on = c => c.tool === 'place', cur = c => !!(c.A.EXT.lib.cur && c.A.EXT.lib.cur.id === id), open = c => c.vis(c.$('#libSheet.show')); return [
+    {tap: '#tools [data-tool=library]', ok: c => (on(c) && cur(c)) || open(c)},
+    {tap: '#libCats [data-cat="' + cat + '"]', ok: c => (on(c) && cur(c)) || !!c.$('#libCats [data-cat="' + cat + '"].on')},
+    {tap: '#libGrid .lb-hit[data-item="' + id + '"]', ok: c => (on(c) && cur(c)) || (open(c) && !!c.$('#libGrid .lb-card.sel[data-id="' + id + '"]')), label: o && o.label},
+    {tap: '#libPlace', ok: c => on(c) && cur(c)}]; };
+
+  L(2, 'dividir', 'Dividir divisões', 2, 'Paredes interiores que encostam sozinhas', 'dividir divisoes parede interior divisoria quartos corredor separar t', {
+    done: 'Uma parede que toca noutra divide a sala: cada divisão fica com o seu chão e a sua área.',
+    seed: (K, m, h) => { h.room(m, 0, 0, 8.15, 5.15); h.floor(m, 'carvalho'); }, view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
+    steps: [
+      {say: 'Com *Parede*, liga a parede de trás à da frente.', do: [{tool: 'wall'}, {drag: [[3.5, 0, -5.15], [3.5, 0, 0]]}], check: c => c.rooms().length > 1 || (W(c).length > 4 ? 'Ainda não encosta dos dois lados: vai de parede a parede.' : false), good: 'Duas divisões.', hint: 'Em cima de uma parede aparece «encosta à parede».'},
+      {say: 'Divide também a da esquerda, de lado a lado.', do: [{tool: 'wall'}, {drag: [[0, 0, -2.5], [3.5, 0, -2.5]]}], check: c => c.rooms().length > 2 || (c.edited() ? 'Vai da parede da esquerda até à parede nova.' : false), good: 'Três divisões.'},
+      {say: 'Falta passar: toca na parede do meio e escolhe *Porta*.', do: [{tool: 'select'}, sel(c => (c.A.planMode ? [3.5, 2.7, -1.2] : [3.575, 1.4, -1.2]), {ok: c => c.sel().length > 0 || c.insts('portas').length > 0}), {tap: '.wcard.show [data-act=door]'}], view: {box: [[0, 0, -5.2], [8.2, 2.7, 0]], dir: 'dentro'},
+        check: c => c.insts('portas').some(i => i.opening), good: 'Já se passa de um lado ao outro.'},
+      {say: 'E uma porta entre as duas da esquerda.', do: [{tool: 'select'}, sel([1.7, 2.7, -2.5], {ok: c => c.sel().length > 0 || c.insts('portas').length > 1}), {tap: '.wcard.show [data-act=door]'}], check: c => c.insts('portas').filter(i => i.opening).length > 1, good: 'Três divisões, todas ligadas.'}
+    ]});
+
+  L(2, 'chao', 'Chão, rodapé e cor', 2, 'Os acabamentos de uma sala', 'chao soalho madeira azulejo rodape pintar cor tinta material acabamento pavimento parede', {
+    done: 'O rodapé salta as portas. Se mudares a sala, volta a pô-lo.',
+    seed: (K, m, h) => { h.room(m, 0, 0, 4.65, 3.65); h.open(m, 'porta-simples', [3.4, 0.075], [0, 1]); h.open(m, 'janela-batente-2', [2.3, -3.575], [0, 1]); }, view: {box: [[0, 0, -3.7], [4.7, 2.7, 0]], dir: 'dentro'},
+    steps: [
+      {say: 'Em *Chão*, escolhe *Carvalho* e toca no chão da sala.', do: [{tool: 'floor'}, {tap: '#matBar [data-mat=carvalho]', ok: c => !!c.$('#matBar [data-mat=carvalho].on')}, {pen: [2.3, 0, -2.4]}], check: c => c.m.f.some(f => f.mat && !f.w) || (c.m.f.some(f => f.mat) ? 'Isso foi uma parede. Anula e toca no chão.' : false), good: 'Soalho à escala.'},
+      {say: 'Com *Rodapé*, toca outra vez no chão.', do: [{tool: 'skirt'}, {pen: [2.3, 0, -2.4]}], check: c => c.insts('skirting').length > 0, good: 'Deu a volta e parou na porta.'},
+      {say: 'Com *Pintar*, escolhe uma cor e toca na parede do fundo.', do: [{tool: 'paint'}, {tap: c => c.$$('#palette button')[4], ok: c => c.$$('#palette button').findIndex(b => b.classList.contains('on')) === 4}, {pen: [0.9, 1.9, -3.575]}], check: c => { const n = JSON.stringify(c.m.f.map(f => f.c)) !== JSON.stringify(c.base.f.map(f => f.c)); return n && c.edited(); }, good: 'Só essa face mudou de cor.', hint: 'As cores aparecem por cima da doca.'}
+    ]});
+
+  L(2, 'mobilar', 'Mobilar', 2, 'Escolher, encostar e rodar', 'mobilar mobilia movel moveis sofa cama mesa colocar por encostar rodar sala', {
+    done: 'Junto a uma parede, os móveis encostam e viram-se sozinhos para a sala.',
+    seed: (K, m, h) => { h.path(m, [[0, 0], [0, -4], [5, -4], [5, 0]], false); h.poly(m, [[0.075, 0, 0.075], [4.925, 0, 0.075], [4.925, 0, -3.925], [0.075, 0, -3.925]]); h.floor(m, 'carvalho'); }, view: {box: [[0, 0, -4], [5, 2.7, 0]]},
+    steps: [
+      {say: 'Abre *Mobília* e escolhe um *sofá de 3 lugares*.', do: lib('sofas', 'sofa-3'), check: c => c.tool === 'place' && c.A.EXT.lib.cur.cat === 'sofas', good: 'Segue a caneta até escolheres o sítio.'},
+      {start: 'place', say: 'Toca na *parede do fundo*: encosta sozinho.', do: [{pen: [2.5, 0.6, -3.925]}], check: c => { const i = c.insts('sofas')[0]; return i ? c.pos(i)[2] < -3 || 'Ficou a meio da sala. Anula e toca na parede.' : false; }, good: 'Costas na parede, virado para a sala.'},
+      {say: 'Agora uma *mesa de centro*, à frente do sofá.', do: lib('mesas', 'mesa-centro').concat([{pen: [2.5, 0, -2]}]), check: c => c.insts('mesa-centro').length > 0, good: 'Assenta no chão.'},
+      {say: 'Uma *planta* para o canto.', do: lib('decoracao', 'planta').concat([{pen: [4.5, 0, -3.4]}]), check: c => c.insts('planta').length > 0, good: 'Não entra na parede.'},
+      {say: 'Com *Rodar*, dá um toque na mesa.', do: [{tool: 'rotate'}, {pen: c => { const p = c.pos(c.insts('mesa-centro')[0]); return [p[0], 0.38, p[2]]; }}], check: c => c.edited() && c.insts('mesa-centro').some(i => Math.abs(i.T[0]) < 0.1), good: '90° por toque.'}
+    ]});
+
+  L(2, 'editar', 'Editar um móvel', 2, 'Medidas, peças e materiais', 'editar movel medidas tamanho largura estante material madeira personalizar cor roupeiro', {
+    done: 'Qualquer móvel do catálogo aceita as tuas medidas, até ao centímetro.',
+    seed: (K, m, h) => { h.path(m, [[0, 0], [0, -3], [4.4, -3], [4.4, 0]], false); h.poly(m, [[0.075, 0, 0.075], [4.325, 0, 0.075], [4.325, 0, -2.925], [0.075, 0, -2.925]]); h.floor(m, 'madeira-clara'); h.item(m, 'estante', 2.2, -2.75); }, view: {box: [[0.4, 0, -3], [4, 2.4, 0]]},
+    steps: [
+      {say: 'Toca *duas vezes* na estante para a abrir.', do: [{tool: 'select'}, {dbl: [2.2, 1, -2.6], ok: c => c.fe(), label: 'toca 2×'}], check: c => c.fe(), good: 'O editor do móvel.'},
+      {say: 'Muda a *largura* para `1,6`.', do: [{type: '1,6', in: () => [...document.querySelectorAll('.fe .fe-row')].filter(r => /Largura/.test(r.textContent)).map(r => r.querySelector('.fe-step .v') || r.querySelector('.fe-seg button.on')).find(Boolean)}], stay: true,
+        check: c => { const d = c.feDims(); return !!d && !(window.MeasureKeypad && window.MeasureKeypad.isOpen()) && eq(d.w, 1.6, 0.011); }, good: 'As prateleiras ajustaram-se.'},
+      {say: 'Em *Materiais*, escolhe *Nogueira*.', stay: true, do: [{tap: '.fe [data-tab=materiais]', ok: c => !!c.$('.fe [data-tab=materiais].on')}, {tap: () => [...document.querySelectorAll('.fe .fe-body button')].find(b => /^\s*Nogueira/i.test(b.textContent.trim()) || /Nogueira/.test(b.getAttribute('aria-label') || ''))}],
+        check: c => c.feMat('nogueira'), good: 'Muda o corpo todo de uma vez.'},
+      {say: 'Toca em *Concluir*.', do: [{tap: '#feDone'}], check: c => !c.fe() && c.insts().some(i => { const b = c.def(i).box; return eq(b[1][0] - b[0][0], 1.6, 0.011); }), good: 'A estante da casa ficou assim.'}
+    ]});
+
+  L(2, 'planta', 'Planta e áreas', 2, 'Nomes, metros quadrados e ajustes', 'planta area areas metros quadrados nome divisao quarto cozinha sala cima 2d legenda', {
+    done: 'Em Planta vês o nome e a área de cada divisão, sempre certos.',
+    seed: (K, m, h) => { h.room(m, 0, 0, 7.15, 4.65); h.path(m, [[4, 0], [4, -4.65]], false); h.floor(m, 'carvalho'); h.open(m, 'porta-simples', [4.075, -1.4], [1, 0]); }, view: {box: [[-0.2, 0, -4.8], [7.3, 0, 0.2]]},
+    steps: [
+      {rail: true, start: 'select', say: 'Toca em *Planta*.', do: [{tap: '#planBtn, [data-seg-view=plan]', ok: c => c.A.planMode}], check: c => c.A.planMode, good: 'Cada divisão mostra a sua área.'},
+      {say: 'Toca na área da *esquerda* e chama-lhe *Sala*.', do: [{tap: c => roomEl(c, 0), ok: c => c.vis(c.$('.wrn.show,#roomName.show,[class*=wrn].show')) || !!c.$('[data-n=Sala]') && c.vis(c.$('[data-n=Sala]'))}, {tap: '[data-n=Sala]'}], check: c => c.rooms().some(r => r.name === 'Sala') || (c.rooms().some(r => r.name) ? 'Escolhe Sala.' : false), good: 'O nome fica guardado no projeto.'},
+      {say: 'A da direita é o *Quarto*.', do: [{tap: c => roomEl(c, 1), ok: c => !!c.$('[data-n=Quarto]') && c.vis(c.$('[data-n=Quarto]'))}, {tap: '[data-n=Quarto]'}], check: c => c.rooms().some(r => r.name === 'Quarto'), good: 'Duas divisões com nome.'},
+      {say: 'Toca na parede do meio e *empurra-a*: as áreas mudam logo.', do: [{tool: 'select'}, sel([4, 2.7, -3.2]), {handle: '#wallOv .wh-push:not(.off)', by: [[4, 2.7, -3], [3.2, 2.7, -3]], to: [3.2, 2.7, -3]}], check: c => { const q = c.rooms().find(r => r.name === 'Quarto'), b = c.K.sw.rooms(c.base).find(r => r.name === 'Quarto'); return !!(q && b && Math.abs(q.area - b.area) > 0.4); }, good: 'O que uma perde, a outra ganha.'},
+      {rail: true, say: 'Volta ao *3D*.', do: [{tap: '#v3dBtn, [data-seg-view=iso]', ok: c => !c.A.planMode}], check: c => !c.A.planMode, good: 'A porta foi com a parede.', view: {box: [[0, 0, -4.7], [7.2, 2.7, 0]], dir: 'dentro'}}
+    ]});
+  const roomEl = (c, i) => c.$$('#wallOv .wroom:not(.off)').sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[i];
+
+  L(2, 'guardar', 'Guardar, versões e exportar', 2, 'Experimentar sem medo de estragar', 'guardar versao versoes exportar imagem ficheiro partilhar recuperar voltar atras historico skretch png obj', {
+    menu: true, done: 'O desenho guarda-se sozinho. As versões são para quando queres poder voltar atrás.', seed: casa, view: {box: [[0, 0, -4.2], [5.2, 2.7, 0]]},
+    steps: [
+      {say: 'No menu do projeto, escolhe *Guardar versão*.', do: [{tap: '#menu', ok: c => c.vis(c.$('#menuSheet.show')) || !!c.$('.pj-scrim')}, {tap: '#mSaveV', ok: c => !!c.$('.pj-scrim')}, {tap: '.pj-scrim .pj-btn.pri'}], check: c => c.versions().some(v => v.kind === 'named'), good: 'Um ponto a que podes voltar.', hint: 'O menu é a seta ao lado do nome, em cima.'},
+      {say: 'Agora estraga à vontade: *apaga* o sofá.', do: [{tool: 'erase'}, {pen: [2.6, 0.75, -3.3]}], check: c => c.insts('sofa-3').length === 0 || (c.edited() ? 'Isso não era o sofá. Tudo bem: apaga-o também.' : false), good: 'Já não está. E agora?'},
+      {say: 'Volta ao menu, abre *Versões* e escolhe a tua.', do: [{tap: '#menu', ok: c => c.vis(c.$('#menuSheet.show')) || !!c.$('.pj-vr')}, {tap: '#mVersions', ok: c => !!c.$('.pj-vr')}, {tap: '.pj-vr.k-named', ok: c => !!c.$('.pj-vr.k-named.on')}], stay: true, check: c => !!c.$('.pj-vr.k-named.on'), good: 'Vês como estava antes de mudares.'},
+      {say: 'Toca em *Restaurar* e confirma.', do: [{tap: () => [...document.querySelectorAll('.pj-scrim:not(.dlg) .pj-btn.pri')].find(b => /Restaurar/.test(b.textContent)), ok: c => !!c.$('.pj-scrim.dlg')}, {tap: '.pj-scrim.dlg .pj-btn.pri'}], check: c => c.insts('sofa-3').length > 0 && !c.$('.pj-scrim'), good: 'O sofá voltou.'},
+      {say: 'Para partilhar: no menu, abre *Modelo 3D* e vê os formatos.', do: [{tap: '#menu', ok: c => c.vis(c.$('#menuSheet.show')) || !!c.$('.pj-fmt')}, {tap: '#mExp3d', ok: c => !!c.$('.pj-fmt')}], check: c => !!c.$('.pj-fmt'), good: 'Projeto, imagem ou 3D: escolhes no fim.'}
+    ]});
 
   /* ==================================================================== NÍVEL 3 — Desenho livre */
   L(3, 'linha', 'Linhas que viram faces', 2, 'Fechar um contorno e dividi-lo', 'linha face fechar contorno desenhar forma poligono superficie nao fecha buraco', {
@@ -136,6 +282,104 @@
         check: c => front(c).T[10] < -0.9 || (c.edited() ? 'Mais um toque.' : false), good: 'Frente a frente.'}
     ]});
   const front = c => c.insts('poltrona').slice().sort((a, b) => b.T[14] - a.T[14])[0];
+
+  /* ==================================================================== NÍVEL 4 — À medida */
+  const sala = (K, m, h) => { h.path(m, [[0, 0], [0, -3.4], [3.75, -3.4], [3.75, 0]], false); h.poly(m, [[0.075, 0, 0.075], [3.675, 0, 0.075], [3.675, 0, -3.325], [0.075, 0, -3.325]]); h.floor(m, 'mosaico-cinza'); };
+  const runs = (c, t) => c.insts().filter(i => { const d = c.def(i); return d && d.run && d.run.type === t; });
+  const mods = c => { const s = c.rb(); return s && s.spec.runs[s.ri] ? s.spec.runs[s.ri].modules : []; };
+  const pickWall = (t, n) => [{tool: 'select'}, sel([1.9, 1.5, -3.325], {ok: c => c.sel().length > 0 || !!c.rb()}), {tap: '.wcard.show [data-act=more]', ok: c => !!c.rb() || !!c.$('.wcard.show [data-act="b:' + t + '"]')}, {tap: '.wcard.show [data-act="b:' + t + '"]', ok: c => !!c.rb()}];
+
+  L(4, 'cozinha', 'Cozinha por módulos', 3, 'Uma parede cheia, sem folgas', 'cozinha modulos armarios bancada lava loica forno placa frigorifico movel', {
+    done: 'A soma dos módulos bate sempre com a parede: o remate acerta o que falta.', seed: sala, view: {box: [[0, 0, -3.4], [3.75, 2.7, 0]]},
+    steps: [
+      {say: 'Toca na parede do fundo e, em *Mais*, escolhe *Cozinha aqui*.', do: pickWall('cozinha'), stay: true, check: c => !!c.rb() && c.rb().type === 'cozinha', good: 'Já traz uma proposta à medida da parede.'},
+      {say: 'Em *Módulos*, toca no segundo armário.', stay: true, do: [{tap: '#rb [data-step=modulos].rb-step', ok: c => c.rb() && c.rb().step === 'modulos'}, {tap: '#rb [data-mod="1"]', ok: c => c.rb().sel === 1}], check: c => { const s = c.rb(); return !!s && s.step === 'modulos' && s.sel === 1; }, good: 'Largura e conteúdo mudam por baixo.'},
+      {say: 'Troca-o por *gavetas*.', stay: true, do: [{tap: () => document.querySelector('#rb [data-swap="gav-3"]') || document.querySelector('#rb [data-swap="gav-4"]')}], check: c => /^gav/.test((mods(c)[1] || {}).type || '') && c.nowMs() > 400, good: 'Três gavetas no lugar da porta.', hint: 'Desce um pouco na folha: está em «Trocar por».'},
+      {say: 'Em *Acabamentos*, abre *Frentes* e escolhe uma madeira.', stay: true, do: [{tap: '#rb [data-step=acab].rb-step', ok: c => c.rb() && c.rb().step === 'acab'}, {tap: '#rb [data-expand=frentes]', ok: c => c.rb() && c.rb().expand === 'frentes'}, {tap: '#rb [data-mat="frentes:nogueira"]'}], check: c => { const s = c.rb(), f = s && s.spec.slots.frentes; return !!f && /carvalho|nogueira|pinho/.test(f.mat); }, good: 'Todas as portas de uma vez.'},
+      {say: 'Está boa: toca em *Concluir*.', do: [{tap: '#rbDone'}], check: c => runs(c, 'cozinha').length > 0, good: 'Se a parede mudar, a cozinha volta a calcular-se.'}
+    ]});
+
+  L(4, 'roupeiro', 'Roupeiro e interior', 2, 'Corpos, gavetas, varão e portas de correr', 'roupeiro armario roupa interior gavetas cabides varao portas correr quarto embutido', {
+    done: 'Para mudar mais tarde, toca no roupeiro e em Editar roupeiro.', seed: (K, m, h) => { sala(K, m, h); h.floor(m, 'carvalho'); }, view: {box: [[0, 0, -3.4], [3.75, 2.7, 0]]},
+    steps: [
+      {say: 'Toca na parede do fundo e, em *Mais*, escolhe *Roupeiro aqui*.', do: pickWall('roupeiro'), stay: true, check: c => !!c.rb() && c.rb().type === 'roupeiro', good: 'De parede a parede.'},
+      {say: 'Em *Corpos*, toca no primeiro corpo.', stay: true, do: [{tap: '#rb [data-step=modulos].rb-step', ok: c => c.rb() && c.rb().step === 'modulos'}, {tap: '#rb [data-mod="0"]'}], check: c => { const s = c.rb(); return !!s && s.step === 'modulos' && s.sel === 0 && c.nowMs() > 500; }, good: 'As portas escondem-se para veres o interior.'},
+      {say: 'Escolhe *Gavetas* para esse corpo.', stay: true, do: [{tap: '#rb [data-int=gavetas]'}], check: c => (mods(c)[0] || {}).int === 'gavetas', good: 'Gavetas em baixo, prateleiras por cima.'},
+      {say: 'Em *Acabamentos*, muda para portas *de correr*.', stay: true, do: [{tap: '#rb [data-step=acab].rb-step', ok: c => c.rb() && c.rb().step === 'acab'}, {tap: '#rb [data-auto=portas][data-v=correr]'}], check: c => { const s = c.rb(); return !!s && s.spec.auto.portas === 'correr'; }, good: 'Boas para quartos estreitos.'},
+      {say: 'Toca em *Concluir*.', do: [{tap: '#rbDone'}], check: c => runs(c, 'roupeiro').length > 0, good: 'Um roupeiro à medida.'}
+    ]});
+
+  L(4, 'criar', 'Criar um móvel teu', 3, 'Do desenho ao teu catálogo', 'criar movel meu proprio inventar banco desenhar tornar guardar catalogo meus moveis', {
+    done: 'Fica em «Os meus móveis», pronto a pôr em qualquer projeto.', view: {box: [[0, 0, -0.6], [1.5, 0.6, 0]], dir: 'baixo'},
+    steps: [
+      {say: 'Um banco: desenha a base e escreve `1,2;0,4`.', do: [{tool: 'rect'}, {drag: [[0, 0, 0], [1, 0, -0.5]], ok: c => c.faces().length > 0}, {type: '1,2;0,4'}], check: c => { const f = c.faces(horiz)[0]; if (!f) return false; const a = [span(f.P, 0), span(f.P, 2)].sort((x, y) => y - x); return (eq(a[0], 1.2) && eq(a[1], 0.4)) || (c.edited() ? 'Tem ' + c.m2(a[0]) + ' × ' + c.m2(a[1]) + ' m. Escreve 1,2;0,4.' : false); }, good: '1,20 × 0,40 m.'},
+      {say: '*Puxa* a base até `0,45` de altura.', do: [{tool: 'push'}, {drag: [[0.6, 0, -0.2], [0.6, 0.4, -0.2]], ok: c => topY(c) > 0.05}, {type: '0,45', ok: c => eq(topY(c), 0.45)}], check: c => (topY(c) < 0.05 ? false : c.len(topY(c), 0.45, 'O banco')), good: 'À altura de sentar.'},
+      {say: 'Seleciona uma face e toca em *Ligadas*: apanha o banco todo.', do: [{tool: 'select'}, {pen: [0.6, 0.45, -0.2], ok: c => c.A.sel.f.size > 0}, {tap: '#mfPillAll'}], stay: true, check: c => c.A.sel.f.size >= 6, good: 'Seis faces, um objeto.'},
+      {say: 'Toca em *Tornar móvel* e confirma.', do: [{tap: '#mfPillMake', ok: c => !!c.$('#mfMakeOk')}, {tap: '#mfMakeOk'}], check: c => c.insts().some(i => c.def(i).my), good: 'Já está no teu catálogo.'},
+      {say: 'Põe outro ao lado: *Mobília*, *Os meus móveis*.', do: [{tap: '#tools [data-tool=library]', ok: c => c.tool === 'place' || c.vis(c.$('#libSheet.show'))}, {tap: '#libCats [data-mode=meus]', ok: c => c.tool === 'place' || !!c.$('#libCats [data-mode=meus].on')}, {tap: () => document.querySelector('#libGrid .mf-card [data-item^="u:"], #libGrid [data-item^="u:"], #libGrid [data-my]'), ok: c => c.tool === 'place' || /^u:/.test((c.A.EXT.lib.cur || {}).id || '')}, {tap: '#libPlace', ok: c => c.tool === 'place'}, {pen: [0.6, 0, -1.2]}], view: {box: [[0, 0, -1.6], [1.4, 0.6, 0.2]]},
+        check: c => c.insts().filter(i => c.def(i).my).length > 1, good: 'Usa-o as vezes que quiseres.'}
+    ]});
+
+  L(4, 'separar', 'Separar em desenho', 2, 'Mudar a forma de um móvel à mão', 'separar desagrupar explodir pecas geometria mudar forma movel prateleira', {
+    done: 'Separado, o móvel deixa de ter medidas editáveis. Guarda uma cópia se precisares dele inteiro.',
+    seed: (K, m, h) => h.item(m, 'estante', 0.6, -0.2), view: {box: [[-0.1, 0, -0.5], [1.4, 2, 0.4]], dir: 'frente'},
+    steps: [
+      {say: 'Toca na estante e abre *Mais*.', do: [{tool: 'select'}, {pen: [0.6, 1, 0], ok: c => c.selected().length > 0}, {tap: '#instMoreBtn', ok: c => c.vis(c.$('#instMore'))}], check: c => c.vis(c.$('#instSeparate')), stay: true, good: 'As ações menos usadas estão aqui.'},
+      {say: 'Escolhe *Separar em desenho* e confirma *Em peças*.', do: [{tap: '#instSeparate', ok: c => !!c.$('#mfSepOk')}, {tap: '#mfSepOk'}], check: c => c.insts().length > 3, good: 'Cada tábua é agora uma peça.'},
+      {say: 'Com *Apagar*, tira uma *prateleira*.', enter: () => window.SkretchFeatures.clearSel(), do: [{tool: 'erase'}, {pen: c => shelf(c)}], check: c => c.insts().length < (c.base.inst || []).length, good: 'O resto não mexe.'},
+      {say: 'Tira mais uma: fica espaço para uma televisão.', do: [{tool: 'erase'}, {pen: c => shelf(c)}], check: c => c.insts().length < (c.base.inst || []).length, good: 'Uma estante que não existia no catálogo.'}
+    ]});
+  // centro da frente de uma prateleira interior que se veja
+  const shelf = c => { const L = c.insts().map(i => { const b = c.def(i).box, P = [0, 1].map(k => new c.THREE.Vector3(...b[k]).applyMatrix4(new c.THREE.Matrix4().fromArray(i.T))); const lo = P.map(p => p.toArray()), min = [0, 1, 2].map(k => Math.min(lo[0][k], lo[1][k])), max = [0, 1, 2].map(k => Math.max(lo[0][k], lo[1][k])); return {min, max}; }).filter(b => b.max[1] - b.min[1] < 0.06 && b.min[1] > 0.5 && b.max[1] < 1.85 && b.max[0] - b.min[0] > 0.3).sort((a, b) => Math.abs(a.min[1] - 1.05) - Math.abs(b.min[1] - 1.05)); const b = L[0]; return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2]] : null; };
+
+  /* ==================================================================== NÍVEL 5 — Projetos completos */
+  L(5, 't1', 'Um T1 do princípio ao fim', 4, 'Paredes, portas, chão e móveis', 't1 apartamento casa completa projeto planta quarto sala casa de banho principio fim', {
+    done: 'Uma casa de 40 m², feita por ti. Se gostas dela, guarda-a como projeto.', keep: 'O meu T1', view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
+    steps: [
+      {say: 'Em *Parede*, no modo *Divisão*, arrasta o contorno e escreve `8;5`.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode() || c.rooms().length > 0}, {drag: [[0, 0, 0], [8, 0, -5]], ok: c => c.rooms().length > 0}, {type: '8;5'}], check: c => { const r = c.rooms()[0]; if (!r) return false; const [w, d] = inner(r), a = c.len(w, 8, 'A largura'), b = c.len(d, 5, 'O fundo'); return a !== true ? a : b; }, good: '40 m² por dentro.'},
+      {say: 'Sai do modo *Divisão* e separa o quarto, de trás à frente.', do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => !c.roomMode()}, {drag: [[4.5, 0, -5.075], [4.5, 0, 0.075]]}], check: c => c.rooms().length > 1 || (c.edited() ? 'A parede tem de encostar às duas.' : false), good: 'Sala à esquerda, quarto à direita.'},
+      {say: 'No quarto, fecha a *casa de banho* à frente.', do: [{tool: 'wall'}, {drag: [[4.5, 0, -1.75], [8.075, 0, -1.75]]}], check: c => c.rooms().length > 2 || (c.edited() ? 'Vai da parede do meio até à da direita.' : false), good: 'Três divisões.'},
+      {say: '*Porta da rua*: toca na parede da frente, à esquerda.', view: {box: [[0, 0, -5.2], [8.2, 2.7, 0]], dir: 'dentro'}, do: [{tool: 'select'}, sel([3.4, 1.3, 0.15], {ok: c => c.sel().length > 0 || c.insts('portas').length > 0}), {tap: '.wcard.show [data-act=door]'}], check: c => c.insts('portas').length > 0, good: 'A entrada.'},
+      {say: 'Portas para o *quarto* e para a *casa de banho*.', do: [{tool: 'select'}, sel([4.5, 2.7, -3.4], {ok: c => c.sel().length > 0 || c.insts('portas').length > 1}), {tap: '.wcard.show [data-act=door]', ok: c => c.insts('portas').length > 1}, sel([6.6, 2.7, -1.75], {ok: c => c.sel().length > 0 || c.insts('portas').length > 2}), {tap: '.wcard.show [data-act=door]'}], check: c => c.insts('portas').length > 2, good: 'Todas as divisões têm passagem.'},
+      {say: 'Uma *janela* na sala, na parede da frente.', do: [{tool: 'select'}, sel([1.3, 1.4, 0.15], {ok: c => c.sel().length > 0 || c.insts('janelas').length > 0}), {tap: '.wcard.show [data-act=window]'}], check: c => c.insts('janelas').length > 0, good: 'Luz para a sala.'},
+      {say: '*Chão*: carvalho na sala e no quarto, mosaico na casa de banho.', do: [{tool: 'floor'}, {tap: '#matBar [data-mat=carvalho]', ok: c => !!c.$('#matBar [data-mat=carvalho].on') || nmat(c) >= 2}, {pen: [2.2, 0, -3.4], ok: c => matAt(c, 2.2, -3.4)}, {pen: [6.3, 0, -3.9], ok: c => matAt(c, 6.3, -3.9)}, {tap: '#matBar [data-mat=mosaico-cinza]', ok: c => !!c.$('#matBar [data-mat=mosaico-cinza].on')}, {pen: [7.6, 0, -1.35]}], check: c => nmat(c) >= 3, good: 'Cada divisão com o seu.'},
+      {say: 'Um *sofá* na sala e uma *cama* no quarto.', do: lib('sofas', 'sofa-3').map(g => Object.assign({}, g, {ok: x => g.ok(x) || x.insts('sofas').length > 0})).concat([{pen: [2.2, 0, -4.3], ok: c => c.insts('sofas').length > 0}], lib('camas', 'cama-casal'), [{pen: [6.4, 0, -3.9]}]), check: c => c.insts('sofas').length > 0 && c.insts('camas').length > 0, good: 'Já se pode morar aqui.'}
+    ]});
+  const faceUnder = (c, x, z) => c.m.f.find(f => !f.w && f.o.every(i => Math.abs(c.m.v[i][1]) < 1e-4) && c.K.inRegion([x, z], f.o.map(i => [c.m.v[i][0], c.m.v[i][2]]), []));
+  const matAt = (c, x, z) => { const f = faceUnder(c, x, z); return !!(f && f.mat); }, nmat = c => c.m.f.filter(f => !f.w && f.mat).length;
+
+  const PLAN = '<svg viewBox="0 0 330 236" role="img" aria-label="Planta de duas divisões, medidas por dentro: 3,50 e 2,50 metros de largura, 4,00 de fundo; porta em baixo à esquerda, janela em cima à direita"><g class="w"><path d="M40 34h238v158H40z"/><path d="M178 34v158"/></g><g class="o"><path d="M70 192h38"/><path d="M205 34h48"/></g><g class="d"><path d="M70 192v-36a36 36 0 0 1 38 36"/><path d="M205 31h48M205 37h48"/></g><g class="k"><path d="M44 212h130M44 207v10M174 207v10"/><path d="M182 212h92M182 207v10M274 207v10"/><path d="M298 38v150M293 38h10M293 188h10"/></g><g class="t"><text x="109" y="231">3,50</text><text x="228" y="231">2,50</text><text transform="translate(309 113) rotate(90)">4,00</text></g></svg>';
+  L(5, 'desafio', 'Copia esta planta', 4, 'Sem ajudas, com avaliação das medidas', 'desafio copiar planta teste avaliacao medidas exercicio treino', {
+    done: 'As medidas são as de dentro. Repete até bater tudo certo.', view: {box: [[0, 0, -4.2], [6.2, 0, 0]]},
+    steps: [{say: 'Copia a planta: medidas por dentro, uma porta e uma janela. No fim, toca em *Avaliar*.', fig: PLAN, submit: 'Avaliar', quiet: true,
+      do: [{tool: 'wall', ok: c => c.tool === 'wall' || c.rooms().length > 1}, {tap: '#toolStrip [data-ts=room]', ok: c => c.roomMode()}, {drag: [[0, 0, 0], [3.5, 0, -4]], ok: c => c.rooms().length > 0}, {type: '3,5;4', ok: c => c.rooms().length > 1 || sized(c, 0, 3.5, 4)},
+        {drag: [[3.575, 0, 0.075], [6, 0, -4]], ok: c => c.rooms().length > 1}, {type: '2,5;4', ok: c => sized(c, 1, 2.5, 4)}, {tool: 'select'},
+        sel([1.3, 2.7, 0.075], {ok: c => c.sel().length > 0 || c.insts('portas').length > 0}), {tap: '.wcard.show [data-act=door]', ok: c => c.insts('portas').length > 0}, sel([4.9, 2.7, -4.075], {ok: c => c.sel().length > 0 || c.insts('janelas').length > 0}), {tap: '.wcard.show [data-act=window]', ok: c => c.insts('janelas').length > 0}, {tap: '#acSubmit'}],
+      check: c => (c.data.sub ? (c.rooms().length > 1 ? true : (c.data.sub = false, 'Faltam divisões: a planta tem duas.')) : false), good: 'A avaliar…'}],
+    score: c => {
+      const R = byX(c), rows = [], num = (k, got, want) => { const e = Math.abs(got - want); rows.push({k, got: c.m2(got), want: c.m2(want), ok: e < 0.0051, s: Math.max(0, 1 - e / (want * 0.1))}); }, has = (k, n) => rows.push({k, got: n ? 'sim' : 'não', want: 'sim', ok: !!n, s: n ? 1 : 0});
+      num('Largura à esquerda', inner(R[0])[0], 3.5); num('Largura à direita', inner(R[R.length - 1])[0], 2.5); num('Fundo', inner(R[0])[1], 4); has('Porta', c.insts('portas').length); has('Janela', c.insts('janelas').length);
+      return {rows, total: Math.round(rows.reduce((s, r) => s + r.s, 0) / rows.length * 100)};
+    }});
+  const byX = c => c.rooms().slice().sort((a, b) => a.center[0] - b.center[0]);
+  const sized = (c, i, w, d) => { const r = byX(c)[i]; return !!r && eq(inner(r)[0], w) && eq(inner(r)[1], d); };
+
+  L(5, 'alpendre', 'Moradia com alpendre', 4, 'Pilares e laje em desenho livre', 'alpendre moradia telheiro pilares laje varanda exterior terraco cobertura desenho livre', {
+    done: 'Paredes para a casa, desenho livre para o resto. É assim que se faz quase tudo.', keep: 'Moradia com alpendre',
+    seed: (K, m, h) => { h.room(m, 0, 0, 6, 4); h.floor(m, 'carvalho'); h.open(m, 'porta-janela', [3, 0.075], [0, 1]); h.open(m, 'janela-batente-2', [1, 0.075], [0, 1]); }, view: {box: [[0, 0, -4], [6, 2.8, 2.6]]},
+    steps: [
+      {say: 'À frente da casa, desenha o pavimento: um retângulo de `6;2,4`.', do: [{tool: 'rect'}, {drag: [[0, 0, 0.5], [6, 0, 2.5]], ok: c => c.edited()}, {type: '6;2,4'}], check: c => { const f = c.faces(x => horiz(x) && !x.f.w && x.P.every(p => eq(p[1], 0) && p[2] > 0.07)); if (!f.length) return c.edited() ? 'Desenha no chão, à frente da casa.' : false; const a = [span(f[0].P, 0), span(f[0].P, 2)].sort((x, y) => y - x); return (eq(a[0], 6) && eq(a[1], 2.4)) || 'Tem ' + c.m2(a[0]) + ' × ' + c.m2(a[1]) + ' m. Escreve 6;2,4.'; }, good: '6 metros por 2,40.'},
+      {say: '*Puxa-o* `0,15` para cima.', do: [{tool: 'push'}, {drag: [[3, 0, 1.9], [3, 0.6, 1.9]], ok: c => c.edited()}, {type: '0,15'}], check: c => { const t = deck(c); return t == null ? false : c.len(t, 0.15, 'O pavimento'); }, good: 'Um degrau de 15 cm.'},
+      {say: 'Num canto da frente, desenha a base de um pilar: `0,2;0,2`.', view: {box: [[-0.2, 0, 2], [1.2, 0.5, 3]]}, do: [{tool: 'rect'}, {drag: [[0, 0.15, 2.9], [0.5, 0.15, 2.4]], ok: c => c.edited()}, {type: '0,2;0,2'}], check: c => pilBase(c).length > 0 || (c.edited() ? 'Começa no canto do pavimento e escreve 0,2;0,2.' : false), good: '20 × 20 cm, mesmo no canto.'},
+      {say: '*Puxa* o pilar até `2,5`.', view: {box: [[0, 0, 0], [6, 3, 3]]}, do: [{tool: 'push'}, {drag: [[0.1, 0.15, 2.8], [0.1, 1.6, 2.8]], ok: c => pilTop(c) > 0.4}, {type: '2,5', ok: c => eq(pilTop(c), 2.65)}], check: c => (pilTop(c) < 0.4 ? (c.edited() ? 'Não foi o pilar. Anula e toca na base pequena.' : false) : c.len(pilTop(c) - 0.15, 2.5, 'O pilar')), good: 'Um pilar.'},
+      {say: 'No outro canto da frente, repete: base `0,2;0,2` e altura `2,5`.', do: [{tool: 'rect', ok: c => c.tool === 'rect' || pilBase(c, 5).length > 0}, {drag: [[6, 0.15, 2.9], [5.5, 0.15, 2.4]], ok: c => c.edited()}, {type: '0,2;0,2', ok: c => pilBase(c, 5).length > 0}, {tool: 'push'}, {drag: [[5.9, 0.15, 2.8], [5.9, 1.6, 2.8]], ok: c => pilTop(c, 5) > 0.4}, {type: '2,5'}], check: c => (pilTop(c, 5) < 0.4 ? false : c.len(pilTop(c, 5) - 0.15, 2.5, 'O pilar')), good: 'Dois pilares iguais.'},
+      {say: 'A laje: retângulo do topo de um pilar ao *canto da casa* do outro lado.', do: [{tool: 'rect'}, {drag: [[0, 2.65, 2.9], [6, 2.65, 0.5]]}], check: c => c.faces(f => horiz(f) && f.P.every(p => eq(p[1], 2.65, 0.02)) && span(f.P, 0) > 4).length > 0 || (c.edited() ? 'Começa no topo do pilar da esquerda.' : false), good: 'Apoiada nos pilares.'},
+      {say: 'Dá-lhe `0,2` de espessura.', do: [{tool: 'push'}, {drag: [[3, 2.65, 1.7], [3, 3.2, 1.7]], ok: c => c.edited()}, {type: '0,2'}], check: c => { const t = topY(c); return t < 2.72 ? false : c.len(t - 2.65, 0.2, 'A laje'); }, good: 'A moradia tem alpendre.'}
+    ]});
+  const deck = c => { const f = c.faces(x => horiz(x) && !x.f.w && x.P.every(p => p[2] > 0.07 && p[1] > 0.01) && span(x.P, 0) > 4); return f.length ? f[0].P[0][1] : null; };
+  const inP = (p, k) => (k ? p[0] > 5 : p[0] < 1) && p[2] > 2;
+  const pilBase = (c, k) => c.faces(x => horiz(x) && !x.f.w && x.P.every(p => inP(p, k)) && eq(span(x.P, 0), 0.2) && eq(span(x.P, 2), 0.2));
+  const pilTop = (c, k) => c.m.v.reduce((s, p) => (inP(p, k) ? Math.max(s, p[1]) : s), 0);
 
   /* ==================================================================== demonstrações do «?» */
   const DEMOS = {

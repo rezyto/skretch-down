@@ -52,7 +52,14 @@
       return (what ? what + ' ficou com ' : 'Ficou com ') + m2(got) + ' m: ' + (d < 0 ? (cm === 1 ? 'falta ' : 'faltam ') + q : q + ' a mais') + '.';
     },
     cam: () => ({p: A.camera.position.toArray(), t: A.target.toArray(), d: A.camera.position.distanceTo(A.target), dir: A.camera.position.clone().sub(A.target).normalize().toArray()}),
-    edited: () => S.edits > 0,
+    edited: () => S.edits > 0, nowMs: () => now() - S.stepT,
+    sel: () => (window.SkretchWalls ? window.SkretchWalls.selected : []), roomMode: () => !!(window.SkretchWalls && window.SkretchWalls.roomMode),
+    turned: () => { const a = S.cam0.dir, b = ctx.cam().dir; return Math.acos(Math.max(-1, Math.min(1, dot(a, b)))); }, zoomed: () => ctx.cam().d / S.cam0.d,
+    // deslocação da vista à medida do que se vê (0,25 = um quarto do ecrã), sem contar com a rotação
+    panned: () => dist(ctx.cam().t, S.cam0.t) / S.cam0.d / 0.8,
+    fe: () => vis(document.querySelector('.fe')), feDims: () => { const e = document.querySelector('#feDims'), n = e && e.textContent.match(/\d+,\d+|\d+/g); return n && n.length >= 3 ? {w: +n[0].replace(',', '.'), d: +n[1].replace(',', '.'), h: +n[2].replace(',', '.')} : null; },
+    feMat: id => { const f = window.FurnitureEditor, s = f && f.state; return !!(s && Object.values(s.slots || {}).some(x => x && x.mat === id)); },
+    versions() { const p = P(); if (p && p.available && p.current() && now() - (S.vAt || 0) > 250) { S.vAt = now(); const s = S; p._.store().versions(p.current().id).then(v => { s.vers = v; }).catch(() => {}); } return S.vers || []; },
     toast: () => ($('toast').classList.contains('show') || now() - toastAt < 4000 ? $('toast').textContent : ''),
     rb: () => (window.RunBuilder ? window.RunBuilder.state : null),
     vis: el => vis(el), $: s => document.querySelector(s), $$: s => [...document.querySelectorAll(s)]
@@ -97,12 +104,13 @@
     const step = S.step, G = val(step.do) || [];
     for (let i = 0; i < G.length; i++) {
       const g = G[i]; if (doneG(g, i)) continue;
-      const pk = keypad();
+      const pk = keypad(); if (!pk) S.kpOn = S.kpZ = false;
       if (g.type != null) {
         const want = String(val(g.type));
         if (!pk) { const e = elOf(g.in || '#vcbIn'); return e ? tapOf(e, i, g, 'toca para escrever') : null; }
         if (pk.unit && !g.cm) return tapOf(pk.unit, i, g, 'em metros');
-        const cur = pk.zero && want.startsWith('0') ? '0' : pk.cur || ''; let k;
+        // teclado das cotas: a 1.ª tecla substitui o valor que lá está
+        const cur = pk.mk && !S.kpOn ? '' : pk.zero && !(S.kpZ && !want.startsWith('0')) ? '0' : pk.cur || ''; let k;
         if (cur === want) k = 'ok'; else if (want.startsWith(cur)) k = want[cur.length]; else k = 'Backspace';
         const e = pk.key(k); return e ? Object.assign(tapOf(e, i, g, k === 'ok' ? 'confirma' : 'escreve ' + want), {key: k}) : null;
       }
@@ -130,8 +138,9 @@
   /* ================================================================ câmara: enquadrar os pontos do passo na área livre */
   function freeRect(noCard) {
     const lay = root.dataset.lay, W = innerWidth, H = innerHeight, hb = $('top').getBoundingClientRect().bottom;
-    let x0 = 14, x1 = W - 14, y0 = Math.max(60, hb) + 12, y1 = H - 14;
-    if (lay === 'dock') { y1 = $('strip').getBoundingClientRect().top - 74; } else { x0 = $('tools').getBoundingClientRect().right + 14; y1 = H - 84; }
+    let x0 = 30, x1 = W - 30, y0 = Math.max(60, hb) + 12, y1 = H - 14;
+    const low = ['#toolStrip.show', '#vcbRow>*', '#placeBar', '#palette.show', '#matBar'].map(q => document.querySelector(q)).filter(vis).map(e => e.getBoundingClientRect().top);
+    if (lay === 'dock') { y1 = Math.min($('strip').getBoundingClientRect().top - 74, ...low.map(t => t - 16)); } else { x0 = $('tools').getBoundingClientRect().right + 14; y1 = Math.min(H - 84, ...low.map(t => t - 16)); }
     if (vis($('rail'))) x1 = $('rail').getBoundingClientRect().left - 10;
     if (S && !noCard) { const c = S.cardSize || [360, 150]; if (wide()) x1 = Math.min(x1, W - c[0] - 26); else y0 += c[1] + 10; }
     return {x0, x1: Math.max(x0 + 120, x1), y0, y1: Math.max(y0 + 120, y1)};
@@ -189,11 +198,12 @@
       '<svg class="pen" viewBox="0 0 64 64"><path class="pb" d="M4 60 9 44 46 7a7 7 0 0 1 10 0l1 1a7 7 0 0 1 0 10L20 55z"/><path class="pt" d="M4 60 9 44l11 11z"/><path class="pl" d="m41 12 11 11"/></svg>' +
       '<svg class="fin" viewBox="0 0 64 64"><path d="M22 34V12a5 5 0 0 1 10 0v15l3 .4a4.6 4.6 0 0 1 7.6 1.6 4.6 4.6 0 0 1 7 2.4 4.4 4.4 0 0 1 6.4 4V44c0 9-6 16-15 16h-3c-6 0-10-3-13-8L16 41c-2-4 3-7 6-4z"/></svg><i class="dot2"></i><i class="dot2 b"></i></div>' +
       '<section id="acCard" aria-live="polite"><div class="acTop"><span class="acN" id="acN"></span><span class="acBars" id="acBars"></span><button type="button" id="acExit" aria-label="Sair da lição" title="Sair">' + ico('close') + '</button></div>' +
-      '<p id="acSay"></p><p id="acMsg"></p>' +
-      '<div class="acFoot"><button type="button" id="acShow" class="soft">' + ico('play') + '<span>Mostra-me</span></button><button type="button" id="acAgain" title="Repetir este passo">' + ico('reset') + '<span>Repetir</span></button><button type="button" id="acFrame" title="Voltar a enquadrar">' + ico('fit') + '<span>Enquadrar</span></button><button type="button" id="acSkip">Saltar</button></div></section>';
+      '<p id="acSay"></p><div id="acFig"></div><p id="acMsg"></p>' +
+      '<div class="acFoot"><button type="button" id="acShow" class="soft">' + ico('play') + '<span>Mostra-me</span></button><button type="button" id="acAgain" title="Repetir este passo">' + ico('reset') + '<span>Repetir</span></button><button type="button" id="acFrame" title="Voltar a enquadrar">' + ico('fit') + '<span>Enquadrar</span></button><button type="button" id="acSkip">Saltar</button><button type="button" id="acSubmit" hidden></button></div></section>';
     $('acExit').onclick = () => exit(); $('acSkip').onclick = () => { if (S && S.ok) return next(); stopShow(); S.skipped++; next(); };
     $('acAgain').onclick = () => { stopShow(); again(); }; $('acShow').onclick = () => (S && S.show ? (stopShow(), again()) : showMe()); $('acFrame').onclick = () => frameStep(300);
     $('acShield').addEventListener('pointerdown', () => { if (S && S.show) { stopShow(); again(); } });
+    $('acSubmit').onclick = () => { if (S) S.data.sub = true; };
     return T;
   }
   function say(h) { const e = $('acSay'); if (e.innerHTML !== h) e.innerHTML = h; }
@@ -203,7 +213,7 @@
     const n = S.lesson.steps.length, i = S.i;
     $('acN').textContent = (i + 1) + ' de ' + n;
     $('acBars').innerHTML = S.lesson.steps.map((_, k) => '<i class="' + (k < i ? 'd' : k === i ? 'c' : '') + '"></i>').join('');
-    say(rich(val(S.step.say))); msg('');
+    say(rich(val(S.step.say))); msg(''); $('acFig').innerHTML = S.step.fig || ''; $('acSubmit').hidden = !S.step.submit; if (S.step.submit) $('acSubmit').textContent = S.step.submit;
     $('acCard').classList.remove('ok'); $('acSkip').textContent = 'Saltar'; $('acShow').querySelector('span').textContent = 'Mostra-me'; $('acShow').classList.remove('strong');
     $('acShow').hidden = !S.step.do; S.place = 0;
   }
@@ -216,7 +226,7 @@
     if (cur) { if (cur.rect) hard.push([cur.rect, 10]); else cur.pts.forEach(p => hard.push([[p[0] - 26, p[1] - 26, p[0] + 26, p[1] + 26], 8]));
       if (cur.k === 'drag') { const [a, b] = [cur.pts[0], cur.pts[cur.pts.length - 1]]; for (let k = 1; k < 5; k++) { const q = [a[0] + (b[0] - a[0]) * k / 5, a[1] + (b[1] - a[1]) * k / 5]; soft.push([[q[0] - 20, q[1] - 20, q[0] + 20, q[1] + 20], 60]); } } }
     if (!overlayUp()) worldPts(S.step).forEach(p => { const q = px(p); if (q) soft.push([[q[0] - 22, q[1] - 22, q[0] + 22, q[1] + 22], 260]); });
-    CHROME.forEach(q => document.querySelectorAll(q).forEach(e => { if (!vis(e)) return; const r = e.getBoundingClientRect(); soft.push([[r.left, r.top, r.right, r.bottom], 6]); }));
+    CHROME.forEach(q => document.querySelectorAll(q).forEach(e => { if (!vis(e)) return; const r = e.getBoundingClientRect(); soft.push([[r.left, r.top, r.right, r.bottom], q === '.acts' || q === '.brand' ? 40 : 6]); }));
     const sig = JSON.stringify([hard, soft, W, H, S.ok, $('acMsg').textContent]); if (sig === S.sig && S.place) return; S.sig = sig;
     const tryAt = compact => {
       el.classList.toggle('compact', compact);
@@ -274,8 +284,10 @@
     raf = requestAnimationFrame(loop); if (!S || S.closing) return;
     let cur = null; try { cur = current(); } catch (e) { cur = null; }
     S.cur = cur; S.stHere = !!A.st;
-    if (t - S.tPlace > 160 || !S.place) { S.tPlace = t; placeCard(cur); $('acCard').classList.toggle('lost', offTarget()); }
-    ghost(cur, t);
+    if (t - S.tPlace > 160 || !S.place) { S.tPlace = t; placeCard(cur); const off = offTarget(); $('acCard').classList.toggle('lost', off);
+      // uma barra que abriu tapa o alvo: enquadra outra vez sozinho (só se a pessoa não estiver a mexer)
+      if (off && !S.down && !A.st && !S.show) { if (!S.offAt) S.offAt = t; else if (t - S.offAt > 420 && S.auto < 4) { S.auto++; S.offAt = 0; frameStep(300); } } else S.offAt = 0; }
+    ghost(S.step.quiet && !S.show ? null : cur, t);
     if (S.ok) { if (t - S.okAt > (S.show ? 1500 : 1100)) next(); return; }
     if (t - S.tCheck > 110) { S.tCheck = t; evaluate(t); }
     // a vista mudou sozinha (a Parede desenha-se de cima): volta a enquadrar o passo
@@ -302,7 +314,9 @@
     try { if (window.RunBuilder && window.RunBuilder.state) window.RunBuilder.close(); } catch (e) {}
     try { const FE = window.FurnitureEditor; if (FE && FE.close && vis(document.querySelector('.fe'))) FE.close(); } catch (e) {}
     try { if (window.SkretchLibraryUI && document.querySelector('#libSheet.show')) window.SkretchLibraryUI.close(); } catch (e) {}
-    document.querySelectorAll('.mf-scrim,.mf-coach,.mf-pop').forEach(e => e.remove());
+    document.querySelectorAll('.mf-scrim').forEach(e => e.click()); document.querySelectorAll('.mf-coach,.mf-pop').forEach(e => e.remove());
+    { const e = document.querySelector('[data-n]'); const b = e && e.closest('.show'); if (b) b.classList.remove('show'); }
+    if (window.SkretchWalls) window.SkretchWalls.clear();
     if (F().clearSel) F().clearSel();
   }
   const DEFSET = {wallHeight: 2.7, wallThickness: 0.15, wallAlign: 'center', skirtHeight: 0.08, skirtThickness: 0.015, snapAxes: true, snapPoints: true, zoomToPoint: true};
@@ -329,7 +343,7 @@
       const keep = {ses: null, inst: ctx.selected(), gal: P() && P().galleryOpen, back: false};
       const swap = () => {
         A.cancelTool(); keep.ses = A.session.get(); if (['library', 'place'].includes(keep.ses.tool)) keep.ses.tool = 'select';
-        if (F().clearSel) F().clearSel(); lessonSet(true); if (window.MyFurniture && window.MyFurniture._sandbox) window.MyFurniture._sandbox(true);
+        if (F().clearSel) F().clearSel(); const SWL = window.SkretchWalls; if (SWL) { keep.walls = SWL.selected; keep.room = SWL.roomMode; SWL.clear(); SWL.roomMode = false; keep.ses.f = keep.walls.length ? [] : keep.ses.f; } lessonSet(true); if (window.MyFurniture && window.MyFurniture._sandbox) window.MyFurniture._sandbox(true);
         A.session.set(emptySession(json));
       };
       const pr = P() && P().practice;
@@ -347,15 +361,17 @@
     S.i = i; const st = S.step = l.steps[i]; root.classList.toggle('acad-rail', !!st.rail);
     if (st.setup) { const m = A.model; st.setup(ctx, D.help(K, window)); A.save(); A.rebuild(); if (m !== A.model) A.save(); }
     if (st.start !== undefined && st.start && A.tool !== st.start) A.setTool(st.start);
+    if (!(S.i && l.steps[i - 1].stay) && F().clearSel && ctx.selected().length) F().clearSel(); // o menu do último objeto não fica por cima do passo novo
     if (st.view || !S.view) S.view = st.view || l.view || null;
     const json = A.snapJ(); S.baseJ = json; S.snap = Object.assign(A.session.get(), {model: null}); S.snap.undoStack = S.snap.undoStack.slice(); S.snap.redoStack = [];
     write(RK, json.length < 6e5 ? {v: D.VERSION, id: l.id, step: i, json} : null);
+    if (window.SkretchWalls && window.SkretchWalls.roomMode && i === 0) window.SkretchWalls.roomMode = false;
     reset(); renderCard(); placeCard(null);
     if (st.view || !i || needFrame()) frameStep(i ? 420 : 0); else frameKeep();
   }
   function needFrame() { const r = freeRect(); return worldPts(S.step).some(p => { const q = px(p); return !q || q[0] < r.x0 - 6 || q[0] > r.x1 + 6 || q[1] < r.y0 - 6 || q[1] > r.y1 + 6; }); }
   function frameKeep() { S.camBusy = false; }
-  function reset() { S.marks = []; S.ok = false; S.edits = 0; S.lastWrong = -1; S.tAct = now(); S.hinted = false; S.baseM = JSON.parse(S.baseJ); S.data = {}; S.idleAt = 0; S.sig = ''; GH.key = ''; S.cam0 = ctx.cam(); S.stepT = now(); scrolled = null; if (S.step.enter) S.step.enter(ctx); }
+  function reset() { S.marks = []; S.auto = 0; S.offAt = 0; S.ok = false; S.edits = 0; S.lastWrong = -1; S.tAct = now(); S.hinted = false; S.baseM = JSON.parse(S.baseJ); S.data = {}; S.idleAt = 0; S.sig = ''; GH.key = ''; S.cam0 = ctx.cam(); S.stepT = now(); scrolled = null; if (S.step.enter) S.step.enter(ctx); }
   // repetir o passo: tudo volta ao que era no início dele
   function again() {
     if (!S) return; closeOverlays();
@@ -380,8 +396,9 @@
     const f = reduced() ? 0.45 : 1; let miss = 0;
     const glide = async (a, b, ms, dn, fn) => { const s = now(); for (;;) { if (!live()) return; const k = Math.min(1, (now() - s) / Math.max(1, ms)), e = k * k * (3 - 2 * k); GH.at = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e]; GH.dn = dn; if (fn) fn(GH.at, e); if (k >= 1) return; await new Promise(r => requestAnimationFrame(r)); } };
     while (S && S.camBusy) await wait(30);
-    if (offTarget()) { frameStep(0); await wait(80); }
+    
     for (let n = 0; n < 60 && live() && !S.ok; n++) {
+      if (offTarget()) { frameStep(200); await wait(260); }
       const c = current(); if (!c) { await wait(140); if (++miss > 25) break; continue; } miss = 0;
       const a = c.pts[0], from = GH.at || [a[0] + 60, a[1] + 90]; GH.tr = 0;
       await glide(from, a, 420 * f, 0); if (!live()) break;
@@ -407,6 +424,7 @@
 
   /* ================================================================ sinais do editor */
   A.EXT.onRebuild.push(o => { if (!S || (o && o.geom)) return; if (S.baseJ && A.snapJ() !== S.baseJ) { S.edits++; S.tAct = now(); } else if (S.edits) { S.edits = 0; S.marks = []; } });
+  addEventListener('pointerdown', e => { const b = S && e.target.closest && e.target.closest('.kp [data-k]'); if (b) { const k = keypad(); S.kpZ = b.dataset.k === 'del' && !!(k && k.zero); S.kpOn = true; } }, true);
   document.addEventListener('click', e => { if (!S || S.closing) return; S.tAct = now(); const c = S.cur; if (c && c.k === 'tap' && c.g.type == null && c.el && (c.el === e.target || c.el.contains(e.target))) S.marks[c.i] = true; }, true);
   $('value').addEventListener('submit', () => { if (S && S.cur && S.cur.g.type != null) S.marks[S.cur.i] = true; }, true);
   let dn = null;
@@ -449,7 +467,7 @@
   // sai do treino e põe tudo como estava
   async function leave(quiet) {
     if (!S) return; const s = S; s.closing = true; stopShow(true); camAnim++; cancelAnimationFrame(raf); closeOverlays();
-    const swap = () => { lessonSet(false); if (window.MyFurniture && window.MyFurniture._sandbox) window.MyFurniture._sandbox(false); A.session.set(s.keep.ses); if (s.keep.inst.length && F().selectMany) F().selectMany(s.keep.inst); };
+    const swap = () => { lessonSet(false); if (window.MyFurniture && window.MyFurniture._sandbox) window.MyFurniture._sandbox(false); const SWL = window.SkretchWalls; if (SWL) { SWL.clear(); SWL.roomMode = !!s.keep.room; } A.session.set(s.keep.ses); if (SWL && s.keep.walls.length) SWL.select(s.keep.walls); if (s.keep.inst.length && F().selectMany) F().selectMany(s.keep.inst); };
     const pr = P() && P().practice; if (pr && pr.on) pr.leave(swap); else { swap(); A.EXT.sandbox = null; }
     S = null; const T = $('tour'); T.classList.remove('show', 'fin'); T.innerHTML = ''; root.classList.remove('acad-on', 'acad-menu', 'acad-rail');
     $('snack').classList.remove('show'); $('toast').classList.remove('show');

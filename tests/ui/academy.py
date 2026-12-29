@@ -108,7 +108,7 @@ async def do_next(pg, hand, n):
     else: await hand.stroke(n['pts']); await pg.wait_for_timeout(240)
 
 
-async def play(pg, hand, lid, cover=None, on_step=None, limit=45):
+async def play(pg, hand, lid, cover=None, on_step=None, limit=26):
     """joga uma lição; devolve (acabou, passos presos, problemas do cartão)"""
     stuck, cov = [], []; last = -1; n_in = 0
     for _ in range(900):
@@ -130,7 +130,7 @@ async def play(pg, hand, lid, cover=None, on_step=None, limit=45):
                 c = await pg.evaluate(COVER, n)
                 if c:
                     await pg.wait_for_timeout(300); n = await pg.evaluate('SkretchAcademy._next()') or n; c = await pg.evaluate(COVER, n)
-                    if c: cov.append(f"passo {last + 1}: {c}")
+                    if c and not any(x.startswith(f'passo {last + 1}:') for x in cov): cov.append(f"passo {last + 1}: {c}")
             st2 = await pg.evaluate(STATE)
             if st2 and st2['i'] == last and not st2['ok']: await do_next(pg, hand, n)
             n_in += 1
