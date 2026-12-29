@@ -1,6 +1,6 @@
 /* Skretch Down — casca da interface (v0.4.0 «Casa nova»):
    doca de 5 grupos + faixa da ferramenta, disposições (doca / coluna / tablet), cubo e 3D/Planta, topo com o projeto,
-   snackbar com «Anular», pesquisa, ecrã vazio e tutorial de 3 passos. Não mexe em gestos nem no modelo. */
+   snackbar com «Anular», pesquisa, ecrã vazio e entradas da Academia. Não mexe em gestos nem no modelo. */
 {
 const A = window.SkretchApp;
 if (!A) throw new Error('SkretchApp em falta');
@@ -260,7 +260,7 @@ const MENU = {
   mProjects: openProjects, mNewP: PJ('newProject'), mVersions: PJ('versions'), mSaveV: PJ('saveVersion'),
   mRename: () => { closeAllSheets(); const pj = P(), c = pj && pj.current(); if (!c) { A.toast('Desenha alguma coisa primeiro.'); return; } pj.menu(c.id); },
   mExpPng: PJ('exportAs', 'png'), mExpSk: PJ('exportAs', 'skretch'), mExp3d: PJ('exportSheet'),
-  mImport: PJ('pickFile'), mTour: () => { closeAllSheets(); tour.start(); },
+  mImport: PJ('pickFile'), mTour: academy,
   mSettings: () => { closeAllSheets(); const F = window.SkretchFeatures; if (F && F.openSettings) F.openSettings(); }
 };
 Object.keys(MENU).forEach(k => { const b = $(k); if (b) b.onclick = MENU[k]; });
@@ -334,7 +334,7 @@ function actions() {
     {t: 'Guardar versão', s: 'O estado atual, com nome', ic: 'history', k: 'guardar versao marco nome historico', run: PJ('saveVersion')},
     {t: 'Apagar todas as guias', s: 'Linhas tracejadas da fita', ic: 'trash', k: 'guias apagar limpar', run: () => $('mGuides').click()},
     {t: 'Definições', s: 'Aparência, caneta, paredes', ic: 'gear', k: 'definicoes configuracoes opcoes preferencias', run: () => F.openSettings && F.openSettings()},
-    {t: 'Repetir o tutorial', s: 'Ajuda', ic: 'spark', k: 'tutorial ajuda aprender', run: () => tour.start()},
+    {t: 'Academia', s: 'Lições do básico ao avançado', ic: 'learn', k: 'academia tutorial ajuda aprender licoes repetir o tutorial', run: academy},
     {t: root.dataset.theme === 'dark' ? 'Tema claro' : 'Tema escuro', s: 'Aparência', ic: root.dataset.theme === 'dark' ? 'sun' : 'moon', k: 'tema escuro claro noite modo', run: () => setSetting('theme', root.dataset.theme === 'dark' ? 'light' : 'dark')},
     {t: root.dataset.ui === 'minimal' ? 'Interface Normal' : 'Interface Minimal', s: 'Aparência', ic: 'grid', k: 'interface minimal normal doca coluna', run: () => setSetting('ui', root.dataset.ui === 'minimal' ? 'normal' : 'minimal')}
   ];
@@ -393,7 +393,10 @@ function renderFind() {
     sec('Ferramentas', ['wall', 'rect', 'push', 'tape', 'library', 'floor'].map(t => ({t: NAMES[t], s: TOOL_SUB[t], ic: TOOL_ICO[t], run: () => A.setTool(t)})));
     sec('Ações', actions().filter(a => ['Ver tudo', 'Vista de planta', 'Os teus projetos', 'Definições'].includes(a.t)));
   } else {
-    sec('Objetos', objectHits(q));
+    // «como fazer uma janela»: as lições vêm primeiro quando é uma pergunta, senão no fim
+    const les = window.SkretchAcademy ? window.SkretchAcademy.search($('findIn').value) : [], ask = /^(como|aprender|tutorial|licao|ajuda)\b/.test(q);
+    if (ask) sec('Aprender', les);
+    sec('Objetos', ask ? [] : objectHits(q));
     const tools = Object.keys(NAMES).filter(t => t !== 'place').map(t => ({t: NAMES[t], s: TOOL_SUB[t] + ' · ferramenta', ic: TOOL_ICO[t], run: () => A.setTool(t), sc: score(q, NAMES[t], SYN[t])}));
     const acts = actions().map(a => Object.assign({sc: score(q, a.t, a.k)}, a));
     sec('Ferramentas e ações', [...tools, ...acts].filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 7));
@@ -401,6 +404,7 @@ function renderFind() {
     const sets = F && F.fields ? F.fields.filter(f => { if (f.sec) { cur = f.sec; f._sec = cur; return false; } f._sec = cur; return f.label; })
       .map(f => ({t: f.label, s: 'Definições › ' + f._sec, ic: f.ic || 'gear', sc: score(q, f.label, f.note || ''), run: () => F.openSettings(f.k)})).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 4) : [];
     sec('Definições', sets);
+    if (!ask) sec('Aprender', les);
     if (!fRes.length) html = '<div class="fEmpty"><b>Nada com «' + esc($('findIn').value.trim()) + '»</b>Experimenta «parede», «janela» ou «planta».</div>';
   }
   box.innerHTML = html;
@@ -448,12 +452,13 @@ addEventListener('pointermove', e => { if (e.pointerType === 'pen' && root.class
 // arrastar ou usar dois dedos por cima dos cartões também (quem arrasta quer navegar, não escolher)
 const downs = new Map();
 addEventListener('pointerdown', e => {
-  if (root.classList.contains('isEmpty') && (downs.size || !e.target.closest('.emActs, header, #bottom, .sheet, #snack'))) hideEmpty();
+  if (root.classList.contains('isEmpty') && (downs.size || !e.target.closest('.emActs, header, #bottom, .sheet, #snack, #academy, #tour, #acHelp'))) hideEmpty();
   downs.set(e.pointerId, [e.clientX, e.clientY]);
 }, true);
 addEventListener('pointermove', e => { const d = downs.get(e.pointerId); if (d && root.classList.contains('isEmpty') && Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 12) hideEmpty(); }, true);
 ['pointerup', 'pointercancel'].forEach(t => addEventListener(t, e => downs.delete(e.pointerId), true));
 $('emDraw').onclick = () => { if (!root.classList.contains('isEmpty')) return; hideEmpty(); A.setTool('wall'); if (!lsGet('skretch.tour', null)) tour.start(); };
+$('emLearn').onclick = academy;
 $('emOpen').onclick = () => { if (!root.classList.contains('isEmpty')) return; const pj = P(); if (pj) pj.pickFile(); else $('mFile').click(); };
 // plantas prontas: vêm do módulo de projetos (platform/plans.js), cada uma vira um projeto novo com nome
 function tplArt() {
@@ -469,68 +474,9 @@ document.querySelectorAll('[data-tpl]').forEach(b => b.onclick = async () => {
   catch (e) { console.warn(e); A.toast('Não consegui fazer esta planta'); emptyDismissed = false; updEmpty(); }
 });
 
-/* ================================================================ tutorial de 3 passos (interativo) */
-const tour = (() => {
-  const T = $('tour');
-  const STEPS = [
-    {tab: 'DESENHAR', title: 'Desenha a primeira parede', text: 'Toca num canto com a S Pen e depois no seguinte. A linha <b>prende-se aos eixos sozinha</b>.',
-      enter() { A.setTool('wall'); }, done: c => !!(A.st && A.st.pts && A.st.pts.length >= 2) || c.faces > c.f0},
-    {tab: 'MEDIR', title: 'Escreve a medida exata', text: 'Com a parede a seguir a caneta, toca na caixa de medidas e escreve <kbd>4,20</kbd>. A vírgula é a decimal.', vcb: true,
-      enter(c) { c.p0 = A.st && A.st.pts ? A.st.pts.length : 0; if (!A.st) A.setTool('wall'); }, done: c => (A.st && A.st.pts ? A.st.pts.length : 0) > c.p0 || c.faces > c.f1},
-    {tab: 'NAVEGAR', title: 'Roda e aproxima a vista', text: 'Com <b>dois dedos</b> roda, desloca e aproxima. Um toque duplo vê tudo. A caneta continua a desenhar.',
-      enter(c) { c.cam = A.camera.position.clone(); }, done: c => c.cam && A.camera.position.distanceTo(c.cam) > 0.08 * Math.max(1, A.camera.position.distanceTo(A.target))}
-  ];
-  let i = -1, ctx = {}, raf = 0, readyAt = 0;
-  function faces() { return (A.model.f || []).length; }
-  function render() {
-    const s = STEPS[i];
-    $('tourStep').textContent = (i + 1) + ' / 3 · ' + s.tab;
-    $('tourTitle').textContent = s.title; $('tourText').innerHTML = s.text;
-    T.querySelectorAll('.tbars i').forEach((b, k) => b.style.setProperty('--p', k < i ? 1 : k === i ? 0.35 : 0));
-    T.querySelectorAll('.tourTabs span').forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', k < i); });
-    $('tourNext').classList.remove('ready'); $('tourNext').firstChild.textContent = i === STEPS.length - 1 ? 'Concluir' : 'Seguinte';
-    root.classList.toggle('tour-vcb', !!s.vcb);
-    requestAnimationFrame(() => root.style.setProperty('--tour-h', Math.round(T.querySelector('.tourCard').offsetHeight + 24) + 'px'));
-  }
-  function go(k) {
-    i = k; if (i >= STEPS.length) { finish(true); return; }
-    ctx.f0 = ctx.f1 = faces(); STEPS[i].enter(ctx); readyAt = 0; render();
-  }
-  function loop() {
-    if (i < 0) return;
-    const s = STEPS[i];
-    if (!readyAt && s.done(Object.assign(ctx, {faces: faces()}))) {
-      readyAt = performance.now(); $('tourNext').classList.add('ready');
-      T.querySelectorAll('.tbars i')[i].style.setProperty('--p', 1);
-      try { A.buzz && A.buzz('success'); } catch (e) {}
-    }
-    if (readyAt && performance.now() - readyAt > 900 && i < STEPS.length - 1) go(i + 1);
-    // alvo tracejado: onde tocar a seguir (só no passo de desenhar)
-    const g = $('tourGoal'); let w = null, lab = '';
-    if (i === 0 && !readyAt) { const st = A.st; if (!st) { w = [0, 0, 0]; lab = 'começa aqui'; } else if (st.pts && st.pts.length === 1) { const p = st.pts[0]; lab = 'toca aqui a seguir';
-      const sr = A.stage.getBoundingClientRect(), inside = q => { const o = A.scr(q); return o.ok && o.x > sr.left + 40 && o.x < sr.right - 60 && o.y > sr.top + 80 && o.y < sr.bottom - 300; };
-      w = [[4.2, 0, 0], [-4.2, 0, 0], [0, 0, -4.2], [0, 0, 4.2]].map(d => [p[0] + d[0], p[1], p[2] + d[2]]).find(inside) || null; } }
-    const sp = w && A.scr(w);
-    if (sp && sp.ok) { g.classList.add('on'); g.style.transform = 'translate(' + Math.round(sp.x) + 'px,' + Math.round(sp.y) + 'px)'; g.querySelector('span').textContent = lab; }
-    else g.classList.remove('on');
-    raf = requestAnimationFrame(loop);
-  }
-  function start() {
-    hideEmpty(); $('instBar').style.display = 'none';
-    root.classList.add('touring'); T.classList.add('show'); ctx = {};
-    if (isEmptyModel()) { const V = A.THREE.Vector3; A.fitBox(new A.THREE.Box3(new V(-1.5, 0, -3), new V(5.5, 0.5, 2.5))); }
-    go(0); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
-  }
-  function finish(done) {
-    cancelAnimationFrame(raf); i = -1; T.classList.remove('show'); $('tourGoal').classList.remove('on'); root.classList.remove('touring', 'tour-vcb');
-    if (done !== null) lsSet('skretch.tour', done ? 'done' : 'skipped');
-    if (done) A.toast('Pronto! Agora é contigo');
-  }
-  $('tourNext').onclick = () => go(i + 1);
-  $('tourSkip').onclick = () => finish(false);
-  $('tourLater').onclick = () => finish(null);
-  return {start, finish};
-})();
+/* ================================================================ tutorial: a primeira lição da Academia (ui/academy.js), num treino à parte */
+const tour = {start() { const go = () => window.SkretchAcademy.first(); if (window.SkretchAcademy) go(); else addEventListener('skretch:academy', go, {once: true}); }};
+function academy() { closeAllSheets(); if (window.SkretchAcademy) window.SkretchAcademy.open({top: true}); }
 
 /* etiqueta junto à caneta: ponto da cor do eixo e um pulso quando encaixa */
 const chipEl = $('chip'); let chipSnap = '';
@@ -542,7 +488,8 @@ new MutationObserver(() => {
   chipSnap = k;
 }).observe(chipEl, {childList: true, characterData: true, subtree: true});
 
-window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout};
+window.SkretchShell = {tour: () => tour.start(), search: openFind, snack: showSnack, layout,
+  refresh() { emptyDismissed = false; updName(); updSave(); updEmpty(); measureLater(); }};
 
 /* ================================================================ arranque */
 layout(); updState(); updCube(); updName(); updSave();

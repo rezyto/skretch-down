@@ -96,10 +96,17 @@
   }
   async function put(e, quiet) {
     const st = await getStore();
-    await st.moveisPut(e);
+    await st.moveisPut(e); if (st !== store) return e;   // (saiu-se do treino da Academia entretanto)
     const i = all.findIndex(x => x.id === e.id); if (i >= 0) all[i] = e; else all.unshift(e);
     if (!quiet) emit(); else if (window.SkretchLibraryUI) window.SkretchLibraryUI.refresh();
     return e;
+  }
+  // v0.5 Academia: durante uma lição os móveis guardam-se só em memória; no fim voltam os verdadeiros
+  let real = null;
+  function sandbox(on) {
+    if (on && !real) { real = {store, all, ready}; store = memStore(); all = []; ready = true; }
+    else if (!on && real) { ({store, all, ready} = real); real = null; if (!store) load(); }
+    emit();
   }
   function inHouse(id) { const m = A.model || {}; let n = 0; (m.inst || []).forEach(it => { const d = m.defs && m.defs[it.def]; if (d && d.my === id) n++; }); return n; }
   function sorted() {
@@ -894,6 +901,6 @@
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     thumb: (def, size) => thumbOf(def, size),
     get ready() { return ready; },
-    _embed: embed, _selectConnected: selectConnected, _makeSheet: makeSheet
+    _sandbox: sandbox, _embed: embed, _selectConnected: selectConnected, _makeSheet: makeSheet
   };
 })();

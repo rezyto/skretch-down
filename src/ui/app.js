@@ -33,6 +33,7 @@ function save() {
   // v0.4 projetos: o projects.js grava no IndexedDB (com debounce). O localStorage passa a espelho de compatibilidade
   // (um recuo do OTA para a 0.3.x continua a ver o desenho mais recente); com o IndexedDB ativo, falhar o espelho não é «Não guardado».
   const j = snapJ();
+  if (EXT.sandbox) { EXT.sandbox(j); return; } // v0.5 Academia: nada do treino chega ao localStorage nem ao projeto aberto
   for (let i = 0; i < EXT.onSave.length; i++) { try { EXT.onSave[i](j); } catch (e) { console.warn(e); } }
   if (EXT.store) { hotSnap(); return; } // o projects.js escreve o espelho (com o número de revisão)
   try { localStorage.setItem(KEY, j); if (ss && ss.classList.contains('err')) { ss.classList.remove('err'); ss.textContent = 'Guardado'; } }
@@ -1415,7 +1416,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setT
 new MutationObserver(applyTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme', 'data-ui']});
 
 /* ================= arranque ================= */
-function hotSnap() { try { window.claude?.hot?.snapshot(() => ({model, cam: {p: A3(camera.position), t: A3(target)}, tool})); } catch (e) {} }
+function hotSnap() { if (EXT.sandbox) return; try { window.claude?.hot?.snapshot(() => ({model, cam: {p: A3(camera.position), t: A3(target)}, tool})); } catch (e) {} }
 function start(d) {
   d = d || {};
   let m = d.model;
@@ -1466,7 +1467,18 @@ function shot(w, h, o) {
   for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * row, (h - y) * row), y * row); // o WebGL lê de baixo para cima
   ctx.putImageData(img, 0, 0); return c;
 }
+// v0.5 Academia: trocar de uma vez tudo o que é da sessão (modelo, histórico, câmara, ferramenta, seleção), sem gravar nem copiar
+const session = {
+  get: () => ({model, undoStack, redoStack, lastOp, tool, planMode, f: [...sel.f], e: [...sel.e], cam: [A3(camera.position), A3(target)]}),
+  set(s) {
+    cancelTool(); model = s.model; undoStack = s.undoStack; redoStack = s.redoStack; setTool(s.tool); lastOp = s.lastOp; vlabel();
+    planMode = !!s.planMode; $('planBadge').style.display = planMode ? 'flex' : 'none'; anim = inertia = null;
+    camera.position.set(...s.cam[0]); target.set(...s.cam[1]); clearSel(); rebuild();
+    s.f.forEach(i => sel.f.add(i)); s.e.forEach(i => sel.e.add(i)); drawSel(); updUndo(); req();
+  }
+};
 window.SkretchApp = {
+  session,
   EXT, K, THREE, scene, camera, target, COLORS, AX, setView, applyTheme, get planMode() { return planMode; },
   get model() { return model; }, set model(m) { model = m; },
   get st() { return st; }, set st(v) { st = v; },
