@@ -39,7 +39,8 @@
     const sa = (A * cos - B) / sin, sb = sa * cos + A * sin;
     if ((sa < 0) !== (sb < 0) && Math.max(Math.abs(sa), Math.abs(sb)) > 1.5 * mx && cos < 0) return step();
     if (sin < 0) return Math.hypot(sa, A) > 4 * mx ? {k: 'bevel', sa: 0, sb: 0, n: true} : {k: 'miter', sa, sb};
-    if (sa > a.len || sb > b.len) return flat;
+    // ângulo muito agudo: não se apara (uma parede fina não tapa o que se tirava à grossa); os corpos sobrepõem-se e o arranjo resolve. va/vb = onde o lado deixa de se ver
+    if (sa > a.len || sb > b.len || (cos > 0.5 && Math.max(sa, sb) > 3 * mx)) return Object.assign(flat, {va: Math.max(0, Math.min(sa, a.len)), vb: Math.max(0, Math.min(sb, b.len))});
     return {k: 'miter', sa, sb};
   }
   function layout(segs) {
@@ -64,12 +65,12 @@
           E.L = E.R = -Math.min(ext, 1) || 0;
         } else {
           const cL = corner(me, mine[(k + 1) % n]), cR = corner(mine[(k - 1 + n) % n], me);
-          E.L = cL.sa; E.R = cR.sb; E.cL = cL; E.cR = cR; E.N = n > 2 || !!cL.n || !!cR.n;
+          E.L = cL.sa; E.R = cR.sb; E.vL = cL.va || 0; E.vR = cR.vb || 0; E.cL = cL; E.cR = cR; E.N = n > 2 || !!cL.n || !!cR.n;
           if (cL.k === 'bevel') { const o = mine[(k + 1) % n], p = pt(me, 0, me.oL), q = pt(o, 0, o.oR); E.xL = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
           if (cR.k === 'bevel') { const o = mine[(k - 1 + n) % n], p = pt(me, 0, me.oR), q = pt(o, 0, o.oL); E.xR = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
         }
-        E.clear = Math.max(E.L, E.R);
-        if (star.length > 1) { const j = star.indexOf(me), l = star.length; E.clear = Math.max(E.clear, corner(me, star[(j + 1) % l]).sa, corner(star[(j - 1 + l) % l], me).sb); }
+        E.clear = Math.max(E.L, E.R, E.vL || 0, E.vR || 0);
+        if (star.length > 1) { const j = star.indexOf(me), l = star.length; const p = corner(me, star[(j + 1) % l]), q = corner(star[(j - 1 + l) % l], me); E.clear = Math.max(E.clear, p.sa, p.va || 0, q.sb, q.vb || 0); }
         segs[me.i].end[me.e] = E;
       }
     });
@@ -86,7 +87,7 @@
       put(a.pL, 'end'); if (a.xL) put(a.xL, 'end'); if (a.N) put(a.node, 'end'); if (a.xR) put(a.xR, 'end');
       s.poly = P; s.tags = T;
       s.lo = Math.max(a.clear, 0); s.hi = s.len - Math.max(b.clear, 0);
-      s.lenL = s.len - a.L - b.R; s.lenR = s.len - a.R - b.L;
+      const vis = (o, k) => o[k] || o['v' + k] || 0; s.lenL = Math.max(0, s.len - vis(a, 'L') - vis(b, 'R')); s.lenR = Math.max(0, s.len - vis(a, 'R') - vis(b, 'L'));
     });
   }
 
@@ -769,7 +770,7 @@
     const c = [cx / (3 * A), cy / (3 * A)], inn = p => K.inRegion(p, P, H), lim = 0.35 * Math.min(x1 - x0, y1 - y0);
     if (inn(c) && dist(c) > lim * 0.7) return [r6(c[0]), r6(0 - c[1])];
     let b = K.interiorPoint(P, H) || c, bd = inn(b) ? dist(b) : -1, w = x1 - x0, h = y1 - y0, ox = x0, oy = y0;
-    for (let k = 0; k < 3; k++) { const N = 7; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const p = [ox + w * (i + 0.5) / N, oy + h * (j + 0.5) / N]; if (!inn(p)) continue; const d = dist(p); if (d > bd) { bd = d; b = p; } } w /= 4; h /= 4; ox = b[0] - w / 2; oy = b[1] - h / 2; }
+    for (let k = 0; k < 2; k++) { const N = 7; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const p = [ox + w * (i + 0.5) / N, oy + h * (j + 0.5) / N]; if (!inn(p)) continue; const d = dist(p); if (d > bd) { bd = d; b = p; } } w /= 4; h /= 4; ox = b[0] - w / 2; oy = b[1] - h / 2; }
     return [r6(b[0]), r6(0 - b[1])];
   }
 
