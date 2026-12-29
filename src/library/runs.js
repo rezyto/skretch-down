@@ -703,18 +703,36 @@
   const V = {sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: a => Math.hypot(a[0], a[1], a[2])};
   function newell(m, L) { let x = 0, y = 0, z = 0; for (let i = 0; i < L.length; i++) { const a = m.v[L[i]], b = m.v[L[(i + 1) % L.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; }
   function inPoly(p, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+  // parede inteligente (K.sw): uma parede direita vem partida em troços (f.w) onde outra lhe toca do lado de lá; para os móveis à medida
+  // conta a parede inteira. Devolve as faces do mesmo lado, seguidas e no mesmo plano
+  function sideRun(m, fi, n) {
+    const f = m.f[fi], out = [fi]; if (!f.w || (f.ws !== 'L' && f.ws !== 'R')) return out;
+    const d = V.dot(n, m.v[f.o[0]]), C = [], keys = g => { const s = []; [g.o, ...(g.h || [])].forEach(L => L.forEach((a, i) => { const b = L[(i + 1) % L.length]; s.push(a < b ? a * 1048576 + b : b * 1048576 + a); })); return s; };
+    m.f.forEach((g, i) => { if (i === fi || !g.w || (g.ws !== 'L' && g.ws !== 'R') || Math.abs(V.dot(n, m.v[g.o[0]]) - d) > 1e-5 || V.dot(newell(m, g.o), n) < 1 - 1e-7) return; C.push({i, k: keys(g)}); });
+    const seen = new Set(keys(f)); let go = C.length > 0;
+    while (go) { go = false; for (let j = 0; j < C.length; j++) { if (!C[j].k.some(k => seen.has(k))) continue; C[j].k.forEach(k => seen.add(k)); out.push(C[j].i); C.splice(j--, 1); go = true; } }
+    return out;
+  }
+  // contorno e buracos da união de faces vizinhas no mesmo plano (as arestas comuns anulam-se)
+  function joinFaces(m, R, u) {
+    const nx = new Map(); R.forEach(i => { const f = m.f[i]; [f.o, ...(f.h || [])].forEach(L => L.forEach((a, k) => { const b = L[(k + 1) % L.length], r = nx.get(b), j = r ? r.indexOf(a) : -1; if (j >= 0) { r.splice(j, 1); return; } if (nx.has(a)) nx.get(a).push(b); else nx.set(a, [b]); })); });
+    const loops = []; for (const a of nx.keys()) while (nx.get(a).length) { const L = []; let x = a, g = 0; do { L.push(x); const l = nx.get(x); if (!l || !l.length || g++ > 1e4) return m.f[R[0]]; x = l.pop(); } while (x !== a); loops.push(L); }
+    const ar = L => { let s = 0; L.forEach((a, i) => { const p = m.v[a], q = m.v[L[(i + 1) % L.length]], x = p[0] * u[0] + p[2] * u[2], y = q[0] * u[0] + q[2] * u[2]; s += x * q[1] - y * p[1]; }); return Math.abs(s); };
+    loops.sort((a, b) => ar(b) - ar(a)); return loops.length ? {o: loops[0], h: loops.slice(1)} : m.f[R[0]];
+  }
   // referencial da face de parede: u para a direita (de frente para a parede), v para cima
   function frameOf(m, fi) {
     const f = m.f[fi]; if (!f) return null;
     const n = newell(m, f.o); if (Math.abs(n[1]) > 0.02) return null;
     const h = Math.hypot(n[0], n[2]), nn = [n[0] / h, 0, n[2] / h], u = [nn[2], 0, -nn[0]];
-    const P = f.o.map(i => m.v[i]);
+    const R = sideRun(m, fi, n), J = R.length > 1 ? joinFaces(m, R, u) : f;
+    const P = J.o.map(i => m.v[i]);
     const U = p => p[0] * u[0] + p[2] * u[2];
     const umin = Math.min(...P.map(U)), umax = Math.max(...P.map(U)), ymin = Math.min(...P.map(p => p[1])), ymax = Math.max(...P.map(p => p[1]));
     const d = V.dot(nn, P[0]);
     const pt = (uu, y) => [nn[0] * d + u[0] * uu, y, nn[2] * d + u[2] * uu];
-    return {fi, n: nn, u, d, umin, umax, ymin, ymax, L: umax - umin, h: ymax - ymin, pt,
-      outer: P.map(p => [U(p) - umin, p[1] - ymin]), holes: (f.h || []).map(H => H.map(i => [U(m.v[i]) - umin, m.v[i][1] - ymin]))};
+    return {fi, run: R, n: nn, u, d, umin, umax, ymin, ymax, L: umax - umin, h: ymax - ymin, pt,
+      outer: P.map(p => [U(p) - umin, p[1] - ymin]), holes: (J.h || []).map(H => H.map(i => [U(m.v[i]) - umin, m.v[i][1] - ymin]))};
   }
   function isWall(fr) { return fr && fr.h > 0.9 && fr.L > 0.4; }
   function anchorOf(m, fi) {
@@ -758,7 +776,7 @@
   }
   // paredes candidatas (faces verticais). inside: a face olha para outra parede (dá para uma divisão, não para a rua)
   function walls(m) {
-    const fr = []; m.f.forEach((f, fi) => { const q = frameOf(m, fi); if (isWall(q)) fr.push(q); });
+    const fr = [], dup = new Set(); m.f.forEach((f, fi) => { if (dup.has(fi)) return; const q = frameOf(m, fi); if (!isWall(q)) return; q.run.forEach(i => dup.add(i)); fr.push(q); });
     const all = []; m.f.forEach((f, fi) => { const q = frameOf(m, fi); if (q && q.h > 0.3) all.push(q); });
     const sees = q => {
       const p = q.pt(q.umin + q.L / 2, q.ymin + Math.min(1.0, q.h / 2));

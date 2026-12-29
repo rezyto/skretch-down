@@ -108,7 +108,7 @@ class Bot:
         await self.btn('#padGrid [data-key="Enter"]', 300)
     async def walls(self): return await self.ev('__n.walls()')
     async def rooms(self): return await self.ev('__n.rooms()')
-    async def free(self, what): bad = await self.ev('__n.covered()'); assert not bad, what + ': ' + '; '.join(bad[:4])
+    async def free(self, what): await self.wait(320); bad = await self.ev('__n.covered()'); assert not bad, what + ': ' + '; '.join(bad[:4])
     async def undo_n(self): return await self.ev("(()=>{let n=0; const A=SkretchApp; while(!document.getElementById('undo').disabled&&n<60){A.undo(); n++} return n})()")
 
 

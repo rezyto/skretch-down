@@ -1,10 +1,10 @@
 /* Skretch Down — modelos para projetos novos (Vazio, Divisão com medidas, Estúdio, T1, T2, Moradia).
-   As plantas são listas de coordenadas (medidas interiores, em metros) que viram paredes com K.walls,
-   tal como a ferramenta Parede. Paredes exteriores de 25 cm para fora do contorno; divisórias de 11 cm.
-   Os vãos de porta ficam abertos (troços que param antes). Carregar depois de kernel.js e walls.js. */
+   As plantas são listas de coordenadas (medidas interiores, em metros) que viram paredes inteligentes
+   (K.sw.addPath), tal como a ferramenta Parede. Paredes exteriores de 25 cm para fora do contorno; divisórias de 11 cm.
+   Os vãos de porta ficam abertos (troços que param antes). Carregar depois de kernel/smartwalls.js. */
 (function (root) {
   'use strict';
-  const K = (typeof module !== 'undefined' && module.exports) ? require('../kernel/walls.js') : root.Kernel;
+  const K = (typeof module !== 'undefined' && module.exports) ? require('../kernel/smartwalls.js') : root.Kernel;
   const EXT_T = 0.25, INT_T = 0.11, FLOOR = '#d9c7a7';
 
   // áreas úteis: Estúdio ≈ 30 m², T1 = 48 m², T2 = 72 m², Moradia T3 em L = 115 m² (quartos ≥ 10,5 m², RGEU)
@@ -51,7 +51,7 @@
     if (!(h >= 0.3 && h <= 30)) return {ok: false, reason: 'O pé-direito tem de estar entre 0,30 e 30 m.'};
     if (!(t >= 0.02 && t <= 1)) return {ok: false, reason: 'A parede tem de ter entre 0,02 e 1 m.'};
     const ox = w / 2, oz = d / 2;
-    const r = K.walls(m, [at(0, 0, ox, oz), at(w, 0, ox, oz), at(w, d, ox, oz), at(0, d, ox, oz)], {thickness: t, height: h, align: 'outside', closed: true});
+    const r = K.sw.addPath(m, [at(0, 0, ox, oz), at(w, 0, ox, oz), at(w, d, ox, oz), at(0, d, ox, oz)], {t: t, h, al: 'outside'}, true);
     if (!r.ok) return r;
     paintFloor(m);
     return {ok: true, model: m};
@@ -60,7 +60,7 @@
   // contorno qualquer (medidas interiores), paredes exteriores para fora
   function outline(P, h, t) {
     const m = K.create(), ox = P.w / 2, oz = P.d / 2;
-    const r = K.walls(m, P.outline.map(([x, z]) => at(x, z, ox, oz)), {thickness: t, height: h, align: 'outside', closed: true});
+    const r = K.sw.addPath(m, P.outline.map(([x, z]) => at(x, z, ox, oz)), {t: t, h, al: 'outside'}, true);
     if (!r.ok) return r;
     return {ok: true, model: m};
   }
@@ -70,7 +70,7 @@
     const base = P.outline ? outline(P, h, EXT_T) : room(P.w, P.d, h, EXT_T); if (!base.ok) return base;
     const m = base.model, ox = P.w / 2, oz = P.d / 2;
     for (const pl of P.parts) {
-      const r = K.walls(m, pl.map(([x, z]) => at(x, z, ox, oz)), {thickness: INT_T, height: h, align: 'center', closed: false});
+      const r = K.sw.addPath(m, pl.map(([x, z]) => at(x, z, ox, oz)), {t: INT_T, h, al: 'center'}, false);
       if (!r.ok) return {ok: false, reason: P.name + ': ' + r.reason};
     }
     paintFloor(m);

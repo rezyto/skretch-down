@@ -601,7 +601,7 @@ function drawCard() {
     else html = head(WL.length + ' paredes', 'Toca noutras para juntar ou tirar') + `<div class="wc-g">${B('t', 'thick', 'Espessura') + B('h', 'height', 'Altura') + B('color', 'palette', 'Cor') + B('all', 'grid', 'Todas') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
     if (multi && one) html = head('1 parede', 'Toca nas outras que queres juntar') + `<div class="wc-g">${B('t', 'thick', 'Espessura') + B('h', 'height', 'Altura') + B('color', 'palette', 'Cor') + B('all', 'grid', 'Todas') + B('del', 'trash', 'Apagar', 'dgr')}</div>`;
   }
-  card.innerHTML = html; card.className = cls + (html ? ' show' : ''); drawHandles(); faceMenu(); lastPos = '';
+  card.innerHTML = html; card.className = cls + (html ? ' show' : ''); drawHandles(); faceMenu(); lastPos = ''; A.req();
 }
 function hideCard(v) { hidden = v; drawCard(); }
 card.addEventListener('click', e => {
@@ -650,6 +650,7 @@ function drawHandles() {
   ['L', 'R'].forEach(k => { const e = h('button', 'wlab wl-' + k, `<span>${fm(i['len' + k])} m${sideName(sd, k) ? `<small>${sideName(sd, k).replace('por ', '')}</small>` : ''}</span>`); e.type = 'button'; e.dataset.h = 'len' + k; e.setAttribute('aria-label', 'Comprimento ' + fm(i['len' + k]) + ' metros. Tocar para mudar'); e.onclick = () => { if (A.st) return; lenPad(id, k); }; ov.append(e); hs.push({k: 'len' + k, e}); });
 }
 /* posições no ecrã: pontas para fora, seta ao meio, altura por cima, cotas de cada lado; tudo com pelo menos 44 px entre centros */
+const LAB_W = 92;
 function geomOf(q, sr) {
   const top = A.planMode ? q.y + q.h : q.y, a = at(p3(q.a, top), sr), b = at(p3(q.b, top), sr); if (!a.ok || !b.ok) return null;
   const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, e = [(b.x - a.x) / l, (b.y - a.y) / l], m = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2], out = l < 118 ? (118 - l) / 2 + 24 : 26;
@@ -657,11 +658,14 @@ function geomOf(q, sr) {
   const nn = at(p3([m[0] + q.n[0], m[1] + q.n[1]], top), sr); let v = [nn.x - bs.x, nn.y - bs.y], vl = Math.hypot(...v); v = vl < 1 ? [-e[1], e[0]] : [v[0] / vl, v[1] / vl];
   let xs = [], ys = []; [q.a, q.b].forEach(p => [-1, 1].forEach(s => [q.y, q.y + q.h].forEach(y => { const k = q.c + s * q.t / 2, z = at([p[0] + q.n[0] * k, y, p[1] + q.n[1] * k], sr); xs.push(z.x); ys.push(z.y); })));
   const cam = A.camera.position, near = (cam.x - m[0]) * q.n[0] + (cam.z - m[1]) * q.n[1] >= 0 ? 'L' : 'R', P = {a: [a.x - e[0] * out, a.y - e[1] * out], b: [b.x + e[0] * out, b.y + e[1] * out], push: [mid.x, mid.y], h: A.planMode ? null : [tp.x, Math.min(tp.y - 34, mid.y - 50)]};
-  if (A.planMode) { const o = 46; P.lenL = [bs.x + v[0] * o, bs.y + v[1] * o]; P.lenR = [bs.x - v[0] * o, bs.y - v[1] * o]; }
+  if (A.planMode) {   // cotas dos dois lados; junto à margem do ecrã deslizam ao longo da parede para não tapar a seta
+    const o = 30 + Math.abs(v[0]) * LAB_W / 2 + Math.abs(v[1]) * 18, W2 = sr.width - LAB_W / 2 - 4, e2 = e[1] > 0 || (e[1] === 0 && e[0] > 0) ? 1 : -1;
+    [['lenL', 1], ['lenR', -1]].forEach(([k, s]) => { const x = bs.x + v[0] * o * s, y = bs.y + v[1] * o * s, cx = Math.max(LAB_W / 2 + 4, Math.min(W2, x)); P[k] = Math.abs(cx - x) > 4 ? [cx, y - e2 * e[1] * 50] : [x, y]; });
+  }
   else { const s = near === 'L' ? 1 : -1; P['len' + near] = [bs.x + v[0] * s * 34, Math.max(bs.y + v[1] * s * 34, mid.y + 48)]; }
   return {P, ang: Math.atan2(v[1], v[0]) * 180 / Math.PI + 90, axis: Math.atan2(e[1], e[0]) * 180 / Math.PI, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]};
 }
-const LAB_W = 92; let lastPos = '';
+let lastPos = '';
 function placeAll() {
   const sr = stageR(); if (dims.list.length) dims.place(sr); placeRooms(sr); placeFree(sr); faceMenu();
   if (F().selected && ids.size && F().selected().length) { ids.clear(); face = null; multi = false; sync(); drawCard(); }

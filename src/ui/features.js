@@ -921,7 +921,7 @@ A.registerTool({
   down(x, y) {
     const h = A.hitFace(x, y); if (!h) return; const lib = L(); if (!lib) return;
     const mat = lib.materials.find(mm => mm.id === curMat); if (!mat) return;
-    const base = A.snapJ(); const f = A.model.f[h.fi]; f.mat = mat.id; f.c = mat.color;
+    const base = A.snapJ(); (K.sw ? K.sw.faceRun(A.model, h.fi) : [h.fi]).forEach(fi => { const f = A.model.f[fi]; f.mat = mat.id; f.c = mat.color; });
     A.lastOp = null; A.commit(base); A.rebuild(); A.toast(mat.name);
   }
 });
