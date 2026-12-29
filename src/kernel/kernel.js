@@ -27,6 +27,9 @@
   const WID = /^[A-Za-z0-9_]{1,16}$/, num = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
   /* m.w (paredes inteligentes) vem de ficheiros de fora: fica só o que tem a forma certa; faces de paredes que não existem perdem a etiqueta */
   function migrateWalls(m) {
+    if (m.w && m.w.old) {   // w.old passa pela mesma peneira que um grafo normal
+      const o = m.w.old, z = {f: [{w: 'x'}], w: {n: o && o.n, s: o && o.s}}; delete m.w.old; migrateWalls(z); if (z.w) m.w.old = {n: z.w.n, s: z.w.s};
+    }
     const w = m.w, obj = x => x && typeof x === 'object' && !Array.isArray(x);
     if (w !== undefined) {
       let good = obj(w) && obj(w.n) && obj(w.s);
@@ -42,8 +45,8 @@
       else {
         if (!obj(w.rooms)) w.rooms = {};
         for (const k in w.rooms) { const r = w.rooms[k]; if (!WID.test(k) || !obj(r) || !Array.isArray(r.c) || r.c.length !== 2 || !num(r.c[0], -1e5, 1e5) || !num(r.c[1], -1e5, 1e5)) delete w.rooms[k]; else if (r.name != null && typeof r.name !== 'string') delete r.name; }
-        // o desenho passou por uma versão antiga da app, que tira as etiquetas das faces: as paredes voltam a ser faces (K.sw.adopt reconhece-as); ficam os nomes das divisões
-        if (Object.keys(w.s).length && !m.f.some(f => f.w)) { w.n = {}; w.s = {}; }
+        // o desenho passou por uma versão antiga da app, que tira as etiquetas das faces: as paredes voltam a ser faces, e o grafo fica em w.old para K.sw.adopt as religar
+        if (Object.keys(w.s).length && !m.f.some(f => f.w)) { w.old = {n: w.n, s: w.s}; w.n = {}; w.s = {}; }
       }
     }
     const S = m.w ? m.w.s : {}, R = m.w ? m.w.rooms : {}, own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
