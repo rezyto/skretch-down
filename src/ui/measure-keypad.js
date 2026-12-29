@@ -38,9 +38,11 @@
         k === 'del' ? '<button type="button" class="k op" data-k="del" aria-label="Apagar"><svg class="i" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>'
         : k === 'next' ? '<button type="button" class="k ok" data-k="next" id="kpNext">Seguinte</button>'
         : `<button type="button" class="k${/[-+×]/.test(k) ? ' op' : ''}" data-k="${k}">${k === '-' ? '−' : k}</button>`).join('')}</div>`;
-    root.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) { e.preventDefault(); press(b); } });
+    root.addEventListener('pointerdown', e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) { e.preventDefault(); press(b); if (!root.isConnected) swallow(); } });
     root.addEventListener('click', e => e.stopPropagation());
   }
+  // o «OK» fecha o teclado logo ao pousar: o click desse mesmo toque ia parar ao botão da doca que estava por baixo
+  function swallow() { const f = e => { e.stopPropagation(); e.preventDefault(); off(); }, off = () => removeEventListener('click', f, true); addEventListener('click', f, true); setTimeout(off, 500); }
   function press(b) {
     if (b.dataset.u) { setUnit(b.dataset.u, true); return; }
     key(b.dataset.k);
