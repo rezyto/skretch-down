@@ -39,7 +39,7 @@ K.sw.split(m, segId, dist) → {ok, segs, node} · K.sw.duplicate(m, segId, d, o
 K.sw.segOfFace(m, fi) → segId|null
 K.sw.info(m, segId) → {id, a:[x,z], b:[x,z], na, nb, len, lenL, lenR, dir:[x,0,z], nL:[x,0,z], y, h, t, al, c, lo, hi, altered, line:[segIds], joinA, joinB,
                        openings:[{inst, d, end, w, h, sill, kind:'porta'|'janela'}], corners3:[8 pontos: aL,aR,bL,bR em baixo e em cima]} | null
-K.sw.rooms(m)   → [{id, poly:[[x,z]…], holes, y, area, perimeter, center:[x,z], segs, name}]   // áreas interiores (sem espessura), da maior para a menor
+K.sw.rooms(m)   → [{id, poly:[[x,z]…], holes, y, area, perimeter, center:[x,z], segs, name}]   // áreas interiores (sem espessura), da maior para a menor. Também edges:[{a,b,virtual?}] e virtual:bool
 K.sw.nameRoom(m, roomId, nome) · K.sw.list(m) → [segIds] · K.sw.lineOf(m, segId) → [segIds da mesma parede direita]
 K.sw.faceRun(m, fi) → [faces do mesmo lado, seguidas e no mesmo plano]   // pintar ou destacar a parede toda
 K.sw.seams(m) → Set(menor*1048576+maior)   // arestas que são só costura entre troços: não desenhar
@@ -50,6 +50,9 @@ Falhas com dados: `{needsConfirm:true, segs}` (parede alterada à mão), `{min}`
 Regras:
 - **Alterada à mão** (puxar uma face, desenhar por cima, apagar uma face): não se marca nada; `info().altered` compara as faces com a assinatura `g`.
   Uma edição que não mude esse troço mantém as alterações; uma que as perdesse devolve `needsConfirm` e só segue com `{force:true}`.
+- Passagens abertas: a ponta solta de uma parede com outra à frente, na mesma linha, desimpedida e a ≤ 1,30 m, separa divisões em `rooms()` com um traço
+  `virtual:true` pelo eixo da parede (sem geometria: o chão continua um só; não conta se deixar um recanto < 0,6 m²). Essas partes têm entrada própria em `m.w.rooms` (`{v: id da divisão física, c, y, name?}`).
+- Plantas novas (`plans.js`): divisórias contínuas com portas e janelas da Biblioteca e divisões com nome; com paredes abaixo de 2,20 m ficam passagens.
 - Vãos: numa parede direita mantêm a distância à ponta mais próxima da parede toda (ao centro continuam ao centro). Se só deslizar uma divisória que lhe
   toca, o vão não sai do sítio (passa para o troço que ficou à volta dele). Não cabendo, `ok:false` com o mínimo.
 - Móveis com as costas (ou um lado) a menos de 2 cm da parede acompanham-na, e o que está em cima deles também (`moved` = ids). `carry:false` desliga.

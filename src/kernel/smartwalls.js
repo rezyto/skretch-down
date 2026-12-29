@@ -565,7 +565,7 @@
 
     /* divisões e chão */
     const O = A1.rooms, N = A2.rooms, oKey = new Map(O.map(r => [r.key, r])), nKey = new Set(N.map(r => r.key));
-    const rid = r => { for (const id in g1.rooms) if (g1.rooms[id].k === r.key || (g1.rooms[id].c && inRoom(r, g1.rooms[id].c) && Math.abs((g1.rooms[id].y || 0) - r.y) < 1e-6)) return id; return null; };
+    const rid = r => { for (const id in g1.rooms) if (!g1.rooms[id].v) if (g1.rooms[id].k === r.key || (g1.rooms[id].c && inRoom(r, g1.rooms[id].c) && Math.abs((g1.rooms[id].y || 0) - r.y) < 1e-6)) return id; return null; };
     const oldR = O.map(r => ({r, id: rid(r)})), changedOld = oldR.filter(x => !nKey.has(x.r.key));
     const frBy = new Map(); m.f.forEach(f => { if (f.fr) (frBy.get(f.fr) || frBy.set(f.fr, []).get(f.fr)).push(f); });
     const remove = new Set(opt.take || []), newFloors = [], rooms = {};
@@ -591,7 +591,7 @@
     changedOld.forEach(x => { x.fl = oldFloor(x); x.fl.forEach(f => remove.add(f)); });
     const untag = new Set(); m.f.forEach(f => { if (f.fr && !remove.has(f) && (!own(rooms, f.fr) || !isFloorAt(m, f, rooms[f.fr].y || 0))) untag.add(f); });
     fresh.forEach((r, i) => {
-      const mt = mate.get(i), ghost = mt ? null : Object.keys(g1.rooms).find(k => !usedId.has(k) && !oldR.some(x => x.id === k) && g1.rooms[k].name && inRoom(r, g1.rooms[k].c));
+      const mt = mate.get(i), ghost = mt ? null : Object.keys(g1.rooms).find(k => !usedId.has(k) && !oldR.some(x => x.id === k) && g1.rooms[k].name && !g1.rooms[k].v && inRoom(r, g1.rooms[k].c));
       if (ghost) usedId.add(ghost);
       const id = mt && mt.first && mt.x.id ? mt.x.id : ghost || newId(g, 'r'), old = (mt && mt.first || ghost) && g1.rooms[id], info = {k: r.key, c: r.c, y: r.y};
       if (old && old.name) info.name = old.name;
@@ -601,7 +601,7 @@
       if (!mt && userFloor(m, r, remove)) return;                               // já há um chão desenhado aqui
       newFloors.push(...floorOf(m, r, id, mt ? mt.x : null));
     });
-    g.rooms = rooms;
+    g.rooms = rooms; carryNames(g1, g, A1, A2, org);
 
     /* montagem */
     const V = m.v.slice(), F = [], nE = [], used = new Uint8Array(V.length), left = new Set(), dead = new Set();
@@ -1161,18 +1161,104 @@
       };
     }, null);
   }
+  /* Passagens abertas: a ponta solta de uma parede com outra parede à frente, na mesma linha e a ≤ 1,30 m, fecha a divisão com um traço
+     virtual (só para contar divisões e áreas: nem parede nem chão mudam). Devolve [[p, q]] em (X, Y) */
+  const PASS = 1.3, MINROOM = 0.6;
+  function passages(A, y) {
+    const S = []; A.of.forEach(({s}) => { if (Math.abs(s.y - y) < 1e-6) S.push(s); });
+    const deg = new Map(), out = []; S.forEach(s => { for (const n of [s.a, s.b]) deg.set(n, (deg.get(n) || 0) + 1); });
+    S.forEach(s => s.end.forEach((E, e) => {
+      if (deg.get(e ? s.b : s.a) !== 1) return;
+      const dx = e ? s.dx : -s.dx, dy = e ? s.dy : -s.dy, a = E.pL, b = E.pR; let best = null;
+      // pelo meio da espessura; se a parede da frente só apanha metade (acaba ali), por um dos lados
+      for (const k of [0.5, 0.05, 0.95]) {
+        const p = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; let hit = null;
+        for (const o of S) { if (o === s) continue; const P = o.poly; for (let i = 0; i < P.length; i++) {
+          const c = P[i], d = P[(i + 1) % P.length], ex = d[0] - c[0], ey = d[1] - c[1], l = Math.hypot(ex, ey), den = dx * ey - dy * ex; if (l < 1e-6 || Math.abs(den) < 1e-9) continue;
+          const cx = c[0] - p[0], cy = c[1] - p[1], u = (cx * ey - cy * ex) / den, w = (cx * dy - cy * dx) / den;
+          if (u > -1e-6 && w >= -1e-9 && w <= 1 + 1e-9 && (!hit || u < hit.u)) hit = {u, sq: Math.abs(den) / l};
+        } }
+        if (hit && hit.u > 1e-3 && hit.u <= PASS + 1e-6 && hit.sq > 0.5) { best = {p, q: [p[0] + dx * hit.u, p[1] + dy * hit.u], u: hit.u, dx, dy}; break; }
+        if (k === 0.5 && hit && hit.u <= 1e-3) break;
+      }
+      if (best && !out.some(o => Math.hypot(o.p[0] - best.q[0], o.p[1] - best.q[1]) < 0.3 && Math.hypot(o.q[0] - best.p[0], o.q[1] - best.p[1]) < 0.3)) out.push(best);
+    }));
+    return out;
+  }
+  // divisões como a pessoa as vê: as fechadas por paredes, partidas pelas passagens. [{r: divisão física, P, H, edges, area, c, sides, y}]
+  function logical(A) {
+    if (A.logic) return A.logic; const byY = new Map(), out = [];
+    A.rooms.forEach(r => {
+      let G = byY.get(r.y); if (!G) { G = passages(A, r.y); byY.set(r.y, G); }
+      const XY = p => [p[0], -p[2]], O = r.o.map(XY), H = r.h.map(L => L.map(XY)); let use = G.filter(g => K.inRegion([(g.p[0] + g.q[0]) / 2, (g.p[1] + g.q[1]) / 2], O, H)), cells = null;
+      while (use.length) {
+        const R = arrange([{pts: O}, ...H.map(L => ({pts: L.slice().reverse()}))], use.map(g => [[g.p[0] - g.dx * 0.01, g.p[1] - g.dy * 0.01], [g.q[0] + g.dx * 0.01, g.q[1] + g.dy * 0.01]])), nx = Array.from({length: R.ncell}, () => new Map()), vir = new Set(), pos = v => R.P[v];
+        R.E.forEach(e => { if (e.l === e.r) return; if (!e.src.length) vir.add(ekey(e.a, e.b)); for (const [c, x, z] of [[e.l, e.a, e.b], [e.r, e.b, e.a]]) { const l = nx[c].get(x); if (l) l.push(z); else nx[c].set(x, [z]); } });
+        cells = [];
+        for (let c = 1; c < R.ncell; c++) { const w = R.cov[c]; if (!w || !w[0] || w.some((q, i) => i && q)) continue; nest(trace(nx[c], pos) || [], pos).forEach(q => cells.push({o: q.o, h: q.h, pos, vir})); }
+        cells.forEach(q => { q.area = area(q.o.map(pos)) - q.h.reduce((s, L) => s + Math.abs(area(L.map(pos))), 0); });
+        const tiny = cells.find(q => q.area < MINROOM && cells.length > 1); if (!tiny) break;
+        // um recanto não é uma divisão: sai o traço mais comprido que lhe toca
+        const T = tiny.o.map(pos), on = g => T.some((p, i) => K.segParam([(g.p[0] + g.q[0]) / 2, (g.p[1] + g.q[1]) / 2, 0], [p[0], p[1], 0], [T[(i + 1) % T.length][0], T[(i + 1) % T.length][1], 0]).d < 1e-4), t = use.filter(on).sort((p, q) => q.u - p.u)[0]; if (!t) break;
+        use = use.filter(g => g !== t); cells = null;
+      }
+      if (!cells || cells.length < 2) { r.c = r.c || centre(r); out.push({r, split: false, P: O, H, y: r.y, area: area(O) - H.reduce((s, L) => s + Math.abs(area(L)), 0), c: r.c, sides: r.sides, edges: O.map((p, i) => ({a: p, b: O[(i + 1) % O.length]}))}); return; }
+      const near = (p, s) => { const q = rect(s, 2e-3); return inPoly(p, q); }, cand = [...new Set([...r.sides].map(k => k.split('|')[0]))].map(id => A.of.get(id).s);
+      cells.forEach(q => {
+        const n = q.o.length, isV = i => q.vir.has(ekey(q.o[i], q.o[(i + 1) % n])), at3 = p => [p[0], 0, p[1]];
+        const L = q.o.map((v, i) => ({p: q.pos(v), v: isV(i), pv: isV((i - 1 + n) % n)})), K2 = L.filter((z, i) => z.v !== z.pv || !collinear(at3(L[(i - 1 + n) % n].p), at3(z.p), at3(L[(i + 1) % n].p)));
+        const P = K2.map(z => z.p), HH = q.h.map(l => l.map(q.pos)), z = {o: P.map(p => [p[0], r.y, -p[1]]), h: HH.map(l => l.map(p => [p[0], r.y, -p[1]]))}, sides = new Set();
+        [P, ...HH].forEach((l, j) => l.forEach((p, i) => { if (!j && K2[i].v) return; const b = l[(i + 1) % l.length], mid = [(p[0] + b[0]) / 2, (p[1] + b[1]) / 2]; cand.forEach(s => { if (near(mid, s)) r.sides.forEach(k => { if (k.startsWith(s.id + '|')) sides.add(k); }); }); }));
+        out.push({r, split: true, P, H: HH, y: r.y, area: q.area, c: centre(z), sides, edges: P.map((p, i) => K2[i].v ? {a: p, b: P[(i + 1) % P.length], virtual: true} : {a: p, b: P[(i + 1) % P.length]})});
+      });
+    });
+    out.sort((a, b) => b.area - a.area || a.c[0] - b.c[0] || a.c[1] - b.c[1]);
+    return (A.logic = out);
+  }
+  const inL = (l, c) => K.inRegion([c[0], -c[1]], l.P, l.H);
+  /* identidade: uma divisão fechada usa a sua entrada em w.rooms; as partes de uma divisão partida por passagens têm entradas próprias
+     {v: id da divisão física, c, y, name?}. Devolve um id por divisão de logical(A); as que não têm entrada ficam com «rX_n» */
+  function idsOf(w, A) {
+    const L = logical(A), out = new Array(L.length).fill(null), used = new Set(), phys = new Map(), R = w.rooms;
+    for (const k in R) if (!R[k].v && R[k].k) phys.set(R[k].k, k);
+    L.forEach((l, i) => { const p = phys.get(l.r.key); if (!l.split) { out[i] = p || null; return; } for (const k in R) if (R[k].v && !used.has(k) && Math.abs((R[k].y || 0) - l.y) < 1e-6 && inL(l, R[k].c)) { out[i] = k; used.add(k); return; } });
+    L.forEach((l, i) => { if (out[i] || !l.split) return; const p = phys.get(l.r.key) || 'r'; let n = 1; while (own(R, p + '_' + n) || used.has(p + '_' + n)) n++; out[i] = p + '_' + n; used.add(out[i]); });
+    return out;
+  }
+  const nameAt = (w, l, id) => (own(w.rooms, id) && w.rooms[id].name) || (l.split && Object.keys(w.rooms).filter(k => !w.rooms[k].v && w.rooms[k].k === l.r.key && w.rooms[k].name && inL(l, w.rooms[k].c)).map(k => w.rooms[k].name)[0]) || '';
+  // depois de uma edição: os nomes seguem as divisões (paredes em comum e centro), estejam elas fechadas por paredes ou por passagens
+  function carryNames(g1, g, A1, A2, org) {
+    if (!Object.keys(g1.rooms).some(k => g1.rooms[k].name || g1.rooms[k].v)) return;
+    const L1 = logical(A1), L2 = logical(A2), I1 = idsOf(g1, A1), old = L1.map((l, i) => ({l, id: I1[i], name: nameAt(g1, l, I1[i])}));
+    for (const k in g1.rooms) if (g1.rooms[k].name && !old.some(o => o.name === g1.rooms[k].name)) old.push({l: null, id: g1.rooms[k].v ? k : null, c: g1.rooms[k].c, y: g1.rooms[k].y || 0, name: g1.rooms[k].name});
+    const pairs = [], done = new Set(), got = new Map();
+    L2.forEach((n, i) => { const src = new Set(n.sides); n.sides.forEach(k => { const [id, sd] = k.split('|'), o = org.get(id); if (o) src.add(o.id + '|' + (o.flip && sd !== 'end' ? (sd === 'L' ? 'R' : 'L') : sd)); });
+      old.forEach((o, j) => { if (Math.abs((o.l ? o.l.y : o.y) - n.y) > 1e-6) return; let s = 0; if (o.l) { o.l.sides.forEach(k => { if (src.has(k)) s++; }); if (inL(o.l, n.c)) s += 3; if (inL(n, o.l.c)) s += 3; if (o.l.r.key === n.r.key && o.l.key === n.key && Math.abs(o.l.area - n.area) < 1e-6) s += 1; } else if (inL(n, o.c)) s = 2; if (s) pairs.push([s, i, j]); }); });
+    pairs.sort((p, q) => q[0] - p[0] || p[1] - q[1] || p[2] - q[2]).forEach(([, i, j]) => { if (got.has(i) || done.has(j)) return; got.set(i, old[j]); done.add(j); });
+    const R = {}, phys = new Map(); for (const k in g.rooms) { const r = Object.assign({}, g.rooms[k]); if (r.v) continue; delete r.name; R[k] = r; phys.set(r.k, k); }
+    L2.forEach((n, i) => {
+      const o = got.get(i), p = phys.get(n.r.key), name = o && o.name; if (!n.split) { if (p && name) R[p].name = name; return; }
+      if (!o) return; let id = o.id && !own(R, o.id) && !own(g.n, o.id) && (g1.rooms[o.id] || {}).v ? o.id : null; if (!id) { if (!name) return; id = newId(g, 'r'); } R[id] = {v: p || 'r', c: n.c, y: n.y}; if (name) R[id].name = name;
+    });
+    g.rooms = R;
+  }
   function rooms(m) {
     return safe(() => {
-      const w = m.w; if (!w) return [];
-      return build(w).rooms.map(r => {
-        r.c = r.c || centre(r); let id = null; for (const k in w.rooms) if (w.rooms[k].k === r.key) id = k;
-        const H = r.h.map(L => L.map(q => [q[0], -q[2]])), per = L => L.reduce((s, a, i) => { const b = L[(i + 1) % L.length]; return s + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
-        return {id, poly: r.o.map(q => [q[0], q[2]]), holes: r.h.map(L => L.map(q => [q[0], q[2]])), y: r.y, area: area(r.P) - H.reduce((s, L) => s + Math.abs(area(L)), 0), perimeter: per(r.P) + H.reduce((s, L) => s + per(L), 0),
-          center: r.c.slice(), segs: [...new Set([...r.sides].map(k => k.split('|')[0]))], name: (id && w.rooms[id].name) || ''};
-      }).sort((a, b) => b.area - a.area);
+      const w = m.w; if (!w) return []; const A = build(w), ids = idsOf(w, A), xz2 = q => [r6(q[0]), r6(0 - q[1])], per = L => L.reduce((s, a, i) => { const b = L[(i + 1) % L.length]; return s + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
+      return logical(A).map((l, i) => ({id: ids[i], poly: l.P.map(xz2), holes: l.H.map(L => L.map(xz2)), edges: l.edges.map(e => e.virtual ? {a: xz2(e.a), b: xz2(e.b), virtual: true} : {a: xz2(e.a), b: xz2(e.b)}), virtual: l.edges.some(e => e.virtual), y: l.y, area: l.area,
+        perimeter: per(l.P) + l.H.reduce((s, L) => s + per(L), 0), center: l.c.slice(), segs: [...new Set([...l.sides].map(k => k.split('|')[0]))], name: nameAt(w, l, ids[i])}));
     }, []);
   }
-  function nameRoom(m, id, name) { if (!m || !m.w || !own(m.w.rooms, id)) return {ok: false, reason: 'Divisão não encontrada.'}; const r = Object.assign({}, m.w.rooms[id]); name = String(name == null ? '' : name).trim().slice(0, 40); if (name) r.name = name; else delete r.name; const w = Object.assign({}, m.w, {rooms: Object.assign({}, m.w.rooms, {[id]: r})}), A = allCache.get(m.w); if (A) allCache.set(w, A); m.w = w; return {ok: true}; }
+  function nameRoom(m, id, name) {
+    const no = {ok: false, reason: 'Divisão não encontrada.'}; if (!m || !m.w || typeof id !== 'string') return no;
+    return safe(() => {
+      const A = build(m.w), i = idsOf(m.w, A).indexOf(id); if (i < 0) return no; const l = logical(A)[i], R = Object.assign({}, m.w.rooms); name = String(name == null ? '' : name).trim().slice(0, 40);
+      if (l.split) for (const k in R) if (!R[k].v && R[k].k === l.r.key && R[k].name) {   // nome dado antes de haver passagem: fica só nesta parte ou passa para a que o tem
+        const j = logical(A).findIndex(z => z.split && z.r === l.r && inL(z, R[k].c)); if (j >= 0 && j !== i) { const q = idsOf(m.w, A)[j]; R[q] = Object.assign({v: k, c: logical(A)[j].c, y: l.y}, R[q], {name: (R[q] || {}).name || R[k].name}); } R[k] = Object.assign({}, R[k]); delete R[k].name; }
+      const r = Object.assign({}, R[id] || {v: Object.keys(m.w.rooms).find(k => m.w.rooms[k].k === l.r.key) || 'r', c: l.c, y: l.y}); if (name) r.name = name; else delete r.name; R[id] = r;
+      const w = Object.assign({}, m.w, {rooms: R}); allCache.set(w, A); m.w = w; return {ok: true};
+    }, no);
+  }
   const list = m => m && m.w ? Object.keys(m.w.s) : [];
   // faces do mesmo lado da parede direita, seguidas e no mesmo plano (a parede vista como uma só, apesar de partida em troços)
   function faceRun(m, fi) {
@@ -1323,7 +1409,7 @@
     const s = {}, n = {}; ids.forEach(i => { s[i] = g.s[i]; const r = A.of.get(i); s[i].g = r.c.res.sig[r.i]; n[s[i].a] = o.n[s[i].a]; n[s[i].b] = o.n[s[i].b]; });
     const w = {n, s, rooms: Object.assign({}, m.w.rooms), q: g.q}, R = build(w).rooms;
     R.forEach(r => { r.c = r.c || centre(r); let id = Object.keys(w.rooms).find(k => w.rooms[k].k === r.key); if (!id) { id = newId(w, 'r'); w.rooms[id] = {k: r.key, c: r.c, y: r.y}; } const h = [0, 0, 0];[r.o, ...r.h].forEach(L => loopSig(L, p => p, h)); (H.get(sigStr(h)) || []).forEach(f => take.set(f, {fr: id})); });
-    for (const k in w.rooms) if (!R.some(r => r.key === w.rooms[k].k) && !w.rooms[k].name) delete w.rooms[k];
+    for (const k in w.rooms) if (!w.rooms[k].v && !R.some(r => r.key === w.rooms[k].k) && !w.rooms[k].name) delete w.rooms[k];
     m.f = m.f.map(f => take.has(f) ? Object.assign({}, f, take.get(f)) : f); m.w = w;
     return ids.size;
   }
