@@ -689,10 +689,10 @@ function lineDown(inf) {
 }
 function lineUp() {
   const s = st, drag = (s.maxd || 0) > DRAG_PX, far = s.cur && dist(s.cur.p, s.last) > 1e-6, how = s.press; s.press = null;
-  if (how === 'far') { if (far) { lineTo(s.cur.p, s.cur); if (st) st.tapT = now(); } return; }
+  if (how === 'far') { if (far) { lineTo(s.cur.p, s.cur); if (st) st.tapT = evT; } return; }
   if (drag) { if (!far) { if (how === 'start') finishLine(); return; } lineTo(s.cur.p, s.cur); if (st) finishLine(null, true); return; }
-  if (how === 'end' && s.tapT && now() - s.tapT < DBL_MS) { finishLine(); return; }
-  s.tapT = now(); if (how === 'end') hint('A linha continua daqui. Toca 2× para acabar');
+  if (how === 'end' && s.tapT && evT - s.tapT < DBL_MS) { finishLine(); return; }
+  s.tapT = evT; if (how === 'end') hint('A linha continua daqui. Toca 2× para acabar');
 }
 function lineTo(p, inf) {
   if (dist(p, st.last) < 1e-6) { finishLine(); return; }
@@ -1284,7 +1284,9 @@ function flushTwoTap() {
 function startMulti(n, t, moved) {
   if (!multi || now() - multi.t > 300) multi = {t, n, moved: !!moved, max: n}; else { multi.n = n; multi.max = Math.max(multi.max, n); multi.moved = multi.moved || !!moved; }
 }
+let evT = 0;   // hora do toque (a do evento, não a do processamento: num aparelho lento o toque duplo continua a contar)
 cv.addEventListener('pointerdown', e => {
+  evT = e.timeStamp || now();
   inertia = null; endAnim(); cvRect = stRect = null;
   try { cv.setPointerCapture(e.pointerId); } catch (er) {}
   const type = e.pointerType;
@@ -1396,6 +1398,7 @@ cv.addEventListener('pointermove', e => {
 });
 function emptyAt(x, y) { return !hitFace(x, y) && !pickEdge(x, y, 14); }
 function endPtr(e) {
+  evT = e.timeStamp || now();
   const p = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
   if (e.pointerId === penDown) { penDown = null; penNear = now(); }
   if (!p) return;
@@ -1634,7 +1637,7 @@ window.SkretchApp = {
   get model() { return model; }, set model(m) { model = m; },
   get st() { return st; }, set st(v) { st = v; },
   get tool() { return tool; }, get lastOp() { return lastOp; }, set lastOp(v) { lastOp = v; },
-  get sel() { return sel; }, get lock() { return lock; }, get aimed() { return aimed; }, closePad, parseNums, applyValue,
+  get sel() { return sel; }, get lock() { return lock; }, get aimed() { return aimed; }, get evT() { return evT; }, closePad, parseNums, applyValue,
   on, emit, popUndo, setXray, planView, setPlan, fingersDraw, faceFlash,
   setLock, snapJ, commit, rebuild, cloneGeom, preview, flushPreview, setSnapPt, buzz, save, undo, redo, setTool, cancelTool, hint, vlabel, toast, chip, setLoupe,
   infer, inferAt, anchorOf, hitFace, setRay, rayGround, rayPlane, scr, pxPerM, stepAt, roundTo, visible,

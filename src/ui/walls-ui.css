@@ -1,14 +1,24 @@
 /* Skretch Down v0.5 — paredes: faixa da ferramenta, pegas, cotas, menu da parede, nomes das divisões, teclado */
-#toolStrip{display:none;position:relative;align-items:stretch;gap:2px;height:58px;padding:3px;border-radius:19px;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--glass-line);box-shadow:var(--e-sh-2);max-width:100%}
-#toolStrip.show{display:flex;animation:sd-rise 220ms var(--e-spring)}
+/* uma só linha por cima da faixa: opções da ferramenta (deslizam) + eixos + Concluir + medida */
+#opts{display:flex;align-items:center;gap:6px;min-width:0}
+#toolStrip{display:none;align-items:stretch;gap:0;height:52px;padding:3px;border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--glass-line);box-shadow:var(--e-sh-2);flex:none}
+#toolStrip.show{display:flex}
+:root[data-lay=dock][data-tool=wall] #opts,:root[data-lay=dock][data-tool=move] #opts{flex:1 1 auto;overflow-x:auto;scrollbar-width:none;border-radius:18px;overscroll-behavior-x:contain;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 22px),transparent);padding-right:14px}
+#opts::-webkit-scrollbar{display:none}
+:root[data-lay=dock][data-tool=wall] #vcbRow,:root[data-lay=dock][data-tool=move] #vcbRow{width:100%}
+:root[data-lay=dock][data-tool=wall] #value label,:root[data-lay=dock][data-tool=move] #value label{display:none}
+:root[data-lay=dock][data-tool=wall] #value,:root[data-lay=dock][data-tool=move] #value{padding-left:6px;flex:none}
+:root[data-lay=dock][data-tool=wall] #vcbIn,:root[data-lay=dock][data-tool=move] #vcbIn{width:82px}
+:root[data-lay=dock][data-tool=wall] #opts #locks{flex:none}
+:root[data-lay=dock][data-tool=wall] #doneBtn{padding:0 13px 0 10px;flex:none}
 html.isEmpty #toolStrip,html.touring #toolStrip,html.rb-on #toolStrip{display:none}
-.ts-b{flex:1 1 70px;min-width:62px;height:50px;border:0;border-radius:15px;background:none;padding:0 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font:600 13.5px/1 var(--e-mono);letter-spacing:-.03em;color:var(--e-ink);white-space:nowrap}
+html.quiet #hint{opacity:0;transform:translateY(-4px)}
+.ts-b{flex:none;min-width:58px;height:44px;border:0;border-radius:14px;background:none;padding:0 5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 13px/1 var(--e-mono);letter-spacing:-.04em;color:var(--e-ink);white-space:nowrap}
 .ts-b b{font-weight:600}.ts-b span{font:500 var(--fs-t)/1 var(--e-ui);letter-spacing:0;color:var(--e-ink-3)}
-.ts-b svg.i{width:20px;height:20px;margin:-3px 0 -1px}
+.ts-b svg.i{width:19px;height:19px;margin:-2px 0 -1px}
 .ts-b:active{background:var(--e-paper-2)}
 .ts-b.on{background:var(--e-acc-soft);color:var(--e-acc-2)}.ts-b.on span{color:var(--e-acc-2);font-weight:600}
-#toolStrip[data-tool=move] .ts-b{flex:0 0 96px}
-.ts-pop{position:absolute;bottom:calc(100% + 8px);left:0;z-index:9;width:max-content;max-width:calc(100vw - 16px);padding:10px;border-radius:20px;background:var(--e-card);border:1px solid var(--e-line);box-shadow:var(--e-sh-3);animation:sd-pop 160ms var(--e-spring)}
+.ts-pop{position:fixed;left:0;z-index:9;width:max-content;max-width:calc(100vw - 16px);padding:10px;border-radius:20px;background:var(--e-card);border:1px solid var(--e-line);box-shadow:var(--e-sh-3);animation:sd-pop 160ms var(--e-spring)}
 .ts-pop h4{margin:2px 6px 8px;font:600 12px var(--e-ui);color:var(--e-ink-3)}
 .ts-row{display:flex;gap:4px}
 .ts-pop button{height:46px;min-width:56px;padding:0 12px;border:0;border-radius:14px;background:var(--e-paper-2);font:600 14px var(--e-ui);color:var(--e-ink)}

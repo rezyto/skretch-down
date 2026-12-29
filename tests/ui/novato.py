@@ -5,7 +5,7 @@ Uso: python3 tests/ui/novato.py [repetições=1] [filtro] [--shots pasta]
 Caneta e dedo com tremor de ±4 px, pausas, ecrã 412×915 (dpr 2), vista de cima e 3D. Cada cenário confirma o MODELO (K.sw.info /
 K.sw.rooms), nunca só o ecrã, e conta os toques. Antes de carregar num controlo verifica com elementFromPoint que nada o tapa.
 """
-import asyncio, os, random, sys, time, traceback
+import asyncio, math, os, random, sys, time, traceback
 from playwright.async_api import async_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +31,7 @@ window.__n = {
   covered() { const bad = [], sel = '#dock button, #strip .page button, #toolStrip.show button, #vcbRow button, #vcbIn, #rail button, header button, .wh, .wlab, .wcard.show button';
     document.querySelectorAll(sel).forEach(e => { const r = e.getBoundingClientRect(); if (!r.width || getComputedStyle(e).visibility === 'hidden' || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return;
       const pg = e.closest('#strip'); if (pg) { const s = pg.getBoundingClientRect(); if (r.left < s.left - 2 || r.right > s.right + 2) return; } if (e.disabled) return;
+      const op = e.closest('#opts'); if (op) { const s = op.getBoundingClientRect(), c = r.left + r.width / 2; if (c < s.left || c > s.right - 14) return; }   // a linha das opções desliza
       const mini = e.closest('.mini'); if (mini) { const s = mini.getBoundingClientRect(); if (r.left < s.left || r.right > s.right) return; }
       const x = r.left + r.width / 2, y = r.top + r.height / 2, nm = (e.id || e.dataset.act || e.dataset.h || e.dataset.tool || e.dataset.ts || e.textContent.trim() || e.className); if (x < 0 || x > innerWidth || y < 0 || y > innerHeight) { bad.push('fora: ' + nm); return; }
       const t = document.elementFromPoint(x, y); if (!t || !(e.contains(t) || t.contains(e))) bad.push(nm + ' ← ' + (t && (t.dataset.h || t.id || t.className.baseVal || t.className || t.tagName)));
@@ -75,7 +76,7 @@ class Bot:
         if up: await self.up(x1, y1); self.taps += 1; await self.wait(self.r.randint(180, 420))
         return x1, y1
     async def still(self):   # espera que a vista pare
-        q = None
+        q = None; await self.ev('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(r,400))))')
         for _ in range(40):
             c = await self.ev('__casa.camera.position.toArray().join()')
             if c == q: return
@@ -89,13 +90,14 @@ class Bot:
             q = await self.ev('s=>__n.top(s)', sel)
             if isinstance(q, list): break
             await self.wait(60)
+        if not isinstance(q, list) and await self.ev("s=>!!document.querySelector(s)?.closest('#opts, .mini')", sel): await self.ev("s=>document.querySelector(s).scrollIntoView({inline:'center',block:'nearest'})", sel); self.taps += 1; await self.wait(200); q = await self.ev('s=>__n.top(s)', sel)   # desliza a linha
         assert isinstance(q, list), q
         x, y = q[0] + self.r.uniform(-3, 3), q[1] + self.r.uniform(-3, 3)
         k = self.kind
         if k == 'pen': await self.hover(x, y, 4, 8)
         await self.down(x, y); await self.wait(50); await self.up(x, y); self.taps += 1; await self.wait(wait)
     async def tool(self, t):
-        g = {'wall': 'draw', 'line': 'draw', 'rect': 'draw', 'tape': 'draw', 'push': 'edit', 'move': 'edit', 'erase': 'edit'}.get(t)
+        g = {'wall': 'draw', 'line': 'draw', 'rect': 'draw', 'tape': 'draw', 'push': 'edit', 'move': 'edit', 'erase': 'edit', 'floor': 'finish'}.get(t)
         if g and not isinstance(await self.ev('s=>__n.top(s)', f'#strip [data-tool="{t}"]'), list): await self.btn(f'#dock [data-group="{g}"]', 420)
         if await self.ev('__casa.tool') != t: await self.btn(f'#tools [data-tool="{t}"]', 120)
         await self.wait(120); await self.still()
@@ -143,7 +145,9 @@ async def s_separadas(B):
     st = await B.ev('SkretchApp.st'); assert st is None, 'ficou uma corrente pendente'
 async def s_duplo(B):
     await B.tool('wall'); await B.tap(g((-2, 1))); await B.tap(g((2, 1))); x, y = await B.P(g((2, 1)))
-    for _ in range(2): await B.down(x, y); await B.wait(40); await B.up(x, y); await B.wait(90)
+    await B.wait(500); L = []   # sem esperar pela resposta: num computador lento o próprio robô demorava mais do que um toque duplo
+    for _ in range(2): L.append(asyncio.ensure_future(B.down(x, y))); await asyncio.sleep(.03); L.append(asyncio.ensure_future(B.up(x, y))); await asyncio.sleep(.06)
+    await asyncio.gather(*L)
     await B.wait(500)
     assert await B.ev('SkretchApp.st===null'), 'toque duplo não acabou'; W = await B.walls(); assert len(W) == 1, W
     await B.drag(g((-1, -2)), g((1, -2))); assert len(await B.walls()) == 2
@@ -250,6 +254,25 @@ async def s_mira_eixo(B):
     await B.tool('select'); await B.tool('line'); await B.tap(g((0, -2))); await B.btn('#locks [data-lock="0"]'); x, y = await B.P(g((-1.5, -2))); await B.dwell(x, y); await B.btn('#vcbIn', 200); await B.vcb('-1', False); v = await B.ev('__casa.model.v'); assert any(near(p[0], 1) and near(p[2], -2) for p in v), v
 async def s_mira_direto(B):   # toca no início e vai logo à caixa: direção por omissão, à vista
     await B.tool('wall'); await B.tap(g((0, 0))); await B.btn('#vcbIn', 250); vis = await B.ev('SkretchApp.st.cur'); assert vis, 'sem fantasma'; await B.vcb('3', False); W = await B.walls(); assert len(W) == 1 and near(W[0]['len'], 3) and wall_at(W, (0, 0), (3, 0)), W
+
+async def s_pegas(B):   # qualquer ângulo e zoom, de cima e em 3D: todas as pegas se conseguem agarrar pelo centro
+    bad = []; n = 0
+    for view in ('plan', 'iso'):
+        for deg in range(0, 181, 15):
+            a = math.radians(deg); L = 4 if deg % 30 else 2.2; await B.ev('()=>{const A=SkretchApp; A.model=Kernel.create(); A.rebuild();}'); await B.ev("""([L,a,view])=>{const A=SkretchApp; const x=Math.cos(a)*L/2,z=Math.sin(a)*L/2; Kernel.sw.add(A.model,[-x,-z],[x,z],{t:.15,h:2.7,al:"center",y:0}); A.rebuild(); if(A.tool!=="select")A.setTool("select"); A.setPlan(view==="plan",true); SkretchWalls.select(SkretchWalls.segs().map(q=>q.id)); }""", [L, a, view])
+            for d in (3.5, 6, 11, 24, 60):
+                r = await B.ev("""([d,view,deg])=>new Promise(ok=>{const A=SkretchApp,v=view==="plan"?[0,1,0.0008]:[.55,.48,.68]; A.target.set(d<5?.6:0,view==="plan"?0:1.2,0); A.camera.position.set(A.target.x+v[0]*d,A.target.y+v[1]*d,A.target.z+v[2]*d); A.req(); requestAnimationFrame(()=>requestAnimationFrame(()=>{ const out=[]; let n=0; document.querySelectorAll(".wh:not(.off),.wlab:not(.off)").forEach(e=>{n++; const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); if(!t||!e.contains(t)) out.push(view+" "+deg+"° d="+d+" "+e.dataset.h+" ← "+(t&&(t.dataset.h||t.id||t.className.baseVal||t.className||t.tagName)));}); if(n<(view==="plan"?5:5)) out.push(view+" "+deg+"° d="+d+" só "+n+" controlos"); ok([out,n]); }))})""", [d, view, deg]); bad += r[0]; n += r[1]
+    assert not bad, f'{len(bad)} de {n}: ' + '; '.join(bad[:6])
+async def s_espaco(B):   # a desenhar paredes, pelo menos 65 % da altura fica livre; e qualquer ferramenta está a 2 toques
+    for w, h in ((412, 915), (384, 854)):
+        await B.pg.set_viewport_size({'width': w, 'height': h}); await B.wait(300)
+        if h == 915: await B.tool('wall'); await B.drag(g((-2, 1)), g((2, 1)))
+        await B.tap(g((-1, -1))); await B.tap(g((1, -1))); await B.wait(2100); await B.free(f'a desenhar {w}×{h}')
+        f = await B.ev("(()=>{const top=document.getElementById('top').getBoundingClientRect().bottom, hi=document.getElementById('hint'), hv=getComputedStyle(hi).opacity>0.05?hi.getBoundingClientRect().bottom:0, b=Math.min(document.getElementById('vcbRow').getBoundingClientRect().top, document.getElementById('strip').getBoundingClientRect().top); return (b-Math.max(top,hv))/innerHeight})()")
+        assert f >= .65, f'{w}×{h}: só {f:.0%} livre'
+        for t in ('push', 'erase', 'floor', 'tape', 'library', 'select', 'wall'):
+            n0 = B.taps; await B.tool(t); assert B.taps - n0 <= 2, t; assert await B.ev('__casa.tool') == t, t
+            if t == 'library': await B.ev("document.querySelectorAll('.sheet.show').forEach(e=>e.classList.remove('show'))"); await B.wait(200)
 
 SC = {k[2:]: v for k, v in list(globals().items()) if k.startswith('s_')}
 
