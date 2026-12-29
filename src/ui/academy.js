@@ -350,7 +350,7 @@
   addEventListener('skretch:settings', () => { if (!userSet) return; try { localStorage.setItem('skretch.settings', JSON.stringify(Object.assign({}, window.SkretchSettings, userSet))); } catch (e) {} });
 
   function emptySession(json) { return {model: K.migrate(JSON.parse(json)), undoStack: [], redoStack: [], lastOp: null, tool: 'select', planMode: false, f: [], e: [], cam: [[9, 8, 11], [0, 0, 0]]}; }
-  function seedOf(l) { const m = K.create(); if (l.seed) l.seed(K, m, D.help(K, window)); return JSON.stringify(m); }
+  function seedOf(l) { const m = K.create(); if (l.seed) l.seed(K, m, D.help(K, window)); if (K.sw && !m.w) m.w = {n: {}, s: {}, rooms: {}}; /* um bloco desenhado não é para ser reconhecido como parede antiga */ return JSON.stringify(m); }
   let starting = false;
   async function start(id, o) {
     o = o || {}; const l = byId(id); if (!l || starting) return false; starting = true;

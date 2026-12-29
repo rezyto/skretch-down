@@ -210,7 +210,7 @@
     done: 'Retângulo e Puxar fazem quase tudo: blocos, degraus, muros e rebaixos.',
     view: {box: [[0, 0, -2], [3, 0.9, 0]], dir: 'baixo'},
     steps: [
-      {say: 'Desenha um retângulo no chão: arrasta de canto a canto.', do: [{tool: 'rect'}, {drag: [[0, 0, 0], [3, 0, -2]]}],
+      {say: 'Desenha um retângulo no chão: arrasta de canto a canto.', do: [{tool: 'rect'}, {drag: [[0, 0, 0], [2.75, 0, -1.75]]}],
         check: c => c.faces(horiz).some(f => area(f.P) > 1) || (c.faces().length ? 'Ficou muito pequeno: arrasta até ao canto oposto.' : false), good: 'Uma face no chão.', hint: 'Carrega num canto, arrasta na diagonal e larga.'},
       {say: 'Dá-lhe a medida certa: escreve `3;2`.', do: [{type: '3;2', ok: c => c.faces(horiz).some(f => eq(area(f.P), 6))}],
         check: c => c.faces(horiz).some(f => (eq(span(f.P, 0), 3) && eq(span(f.P, 2), 2)) || (eq(span(f.P, 0), 2) && eq(span(f.P, 2), 3))) || 'Largura, ponto e vírgula, fundo: 3;2.', good: 'Exatamente 3 × 2 m.', hint: 'Logo depois de desenhar, a caixa das medidas corrige o que acabaste de fazer.'},

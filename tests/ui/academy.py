@@ -218,7 +218,7 @@ async def t_isolation(b):
 
 async def t_buttons(b, ids):
     """Mostra-me em todos os passos, Repetir, Saltar e gestos errados"""
-    ctx, pg, hand = await fresh(b); bad = []; passed = []; n = 0
+    ctx, pg, hand = await fresh(b); bad = []; passed = []; n = 0; seen = set()
     for lid in ids:
         await pg.evaluate("id=>SkretchAcademy.start(id,{from:'academia'})", lid); last = -1; t = 0
         for _ in range(1500):
@@ -226,6 +226,9 @@ async def t_buttons(b, ids):
             if not st or st['fin']: break
             if st['i'] != last:
                 last = st['i']; n += 1; t = 0; await settle(pg)
+                # passos dentro do mesmo ecrã: Repetir volta (de propósito) ao início da sequência; aqui só se vê o Mostra-me
+                if (lid, last) in seen or await pg.evaluate("([l,i])=>i>0&&!!SkretchAcademy.lessons.find(x=>x.id===l).steps[i-1].stay", [lid, last]): seen.add((lid, last)); await click(pg, '#acShow'); continue
+                seen.add((lid, last))
                 # gestos errados: um toque num canto vazio com a ferramenta que estiver e uma ferramenta trocada não podem passar o passo
                 j0 = await pg.evaluate("SkretchApp.snapJ()"); w = await pg.evaluate("(()=>{const b=SkretchApp.stage.getBoundingClientRect(); for(const [x,y] of [[b.left+24,b.top+b.height*.62],[b.right-24,b.top+b.height*.66],[b.left+30,b.top+b.height*.5]]) if(document.elementFromPoint(x,y)===SkretchApp.cv) return [x,y]; return null})()")
                 if w: await hand.stroke([w]); await pg.wait_for_timeout(330)
