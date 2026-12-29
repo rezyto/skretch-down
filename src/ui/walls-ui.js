@@ -502,7 +502,7 @@ function sync() {   // o realce usa a seleção normal (A.sel), com todas as fac
   if (face && (!A.sel.f.has(face.fi) || A.sel.f.size !== 1 || !A.model.f[face.fi] || A.model.f[face.fi].w !== face.id)) face = null;
   const k = [...ids].join() + '|' + (face ? face.fi : '') + '|' + multi; if (k !== selKey) { selKey = k; A.emit('select', {walls: [...ids], face: face ? face.fi : null}); }
 }
-EXT.onRebuild.push(() => { sync(); if (!drag) drawCard(); freeKey = ''; });
+EXT.onRebuild.push(() => { sync(); if (!drag) drawCard(); freeKey = null; });
 function selectWalls(list, o) {
   o = o || {}; if (F().clearSel && F().selected().length) F().clearSel(); ids.clear(); list.forEach(i => ids.add(i)); face = null; multi = !!o.multi; panel = 'main'; if (!o.keep) hitT = hitP = null;
   A.setHL([]); A.sel.f.clear(); A.sel.e.clear(); sync(); A.drawSel(); drawCard(); A.req();
@@ -512,7 +512,7 @@ function clearW() { if (!ids.size && !face) return; ids.clear(); face = null; mu
 function enterFace(id, fi) { ids.clear(); multi = false; face = {id, fi}; A.sel.f.clear(); A.sel.e.clear(); A.sel.f.add(fi); sync(); A.drawSel(); drawCard(); A.hint('Só esta face, para desenhar à vontade. Toca nela outra vez para voltar à parede'); A.req(); }
 /* parede debaixo do ponto: face da parede, ou uma aresta que é dela */
 function wallAt(x, y, finger) {
-  if (!W()) return null; const hf = A.hitFace(x, y), pe = A.pickEdge(x, y, finger ? 14 : 10); let id = hf ? segOfFace(hf.fi) : null;
+  if (!W()) return null; const hf = A.hitFace(x, y), pe = A.pickEdge(x, y, finger ? 14 : 10); let id = hf ? segOfFace(hf.fi) : null; if (hf && !id) return null;   // a face tocada é desenho livre, mesmo encostada à parede
   if (pe && (!hf || pe.d < 8)) { const [a, b] = A.model.e[pe.ei], wv = wallVerts(); if (!(wv.has(a) && wv.has(b))) return null; if (!id) { const f = A.model.f.find(f => f.w && K.loopsOf(f).some(L => L.includes(a) && L.includes(b))); id = f ? f.w : null; } }
   return id ? {id, hf, fi: hf && segOfFace(hf.fi) === id ? hf.fi : null} : null;
 }
@@ -878,7 +878,7 @@ function vertDown(e, x) {
   try { el.setPointerCapture(id); } catch (z) {} drag = {vert: true, moved: false}; el.classList.add('act');
   const move = z => { if (z.pointerId !== id) return; if (!mv && Math.hypot(z.clientX - e.clientX, z.clientY - e.clientY) < 7) return; if (!mv) { mv = true; drag.moved = true; A.st = {kind: 'vert', base, baseObj: JSON.parse(base)}; }
     const cx = z.clientX, cy = z.clientY; A.preview(() => { if (!mv) return; A.model = obj; const inf = A.infer(cx + ox, cy + oy, {anchor: P0, finger: fin}); if (!inf) return; delta = sub(inf.p, P0); A.model = A.cloneGeom(obj); K.moveVerts(A.model, x.v, delta); x.p = add(P0, delta); A.rebuild({geom: true}); selF.forEach(i => A.sel.f.add(i)); selE.forEach(i => A.sel.e.add(i)); A.drawSel(); A.clearFx(); A.showInf(inf, P0); A.fxLine(P0, inf.p, ACC, true); A.chip(cx, fin ? cy - 96 : cy, [fm(len(delta)) + ' m', A.chipText(inf)].filter(Boolean).join(' · ')); }); };
-  const end = z => { if (z.pointerId !== id) return; if (mv) A.flushPreview(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); el.classList.remove('act'); drag = null; freeKey = ''; if (!mv) { A.hint(x.edge ? 'Arrasta para mover esta linha' : 'Arrasta para mover este canto'); return; }
+  const end = z => { if (z.pointerId !== id) return; if (mv) A.flushPreview(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end); el.classList.remove('act'); drag = null; freeKey = null; if (!mv) { A.hint(x.edge ? 'Arrasta para mover esta linha' : 'Arrasta para mover este canto'); return; }
     mv = false; A.st = null; A.clearFx(); A.chip(0, 0, ''); A.model = JSON.parse(base); if (z.type === 'pointercancel' || !delta || len(delta) < 1e-6) { A.rebuild(); return; }
     const nf = A.model.f.length, ne = A.model.e.length; K.moveVerts(A.model, x.v, delta); A.lastOp = {type: 'move', base, verts: x.v, u: norm(delta)}; A.commit(base); A.rebuild(); if (A.model.f.length === nf && A.model.e.length === ne) { selF.forEach(i => A.sel.f.add(i)); selE.forEach(i => A.sel.e.add(i)); A.drawSel(); } A.hint((x.edge ? 'Linha movida ' : 'Canto movido ') + fm(len(delta)) + ' m'); };
   el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);

@@ -760,6 +760,12 @@ function closeEdges(base, P) {
 function rectPlaneFor(inf) {
   const p = inf.p;
   const fh = inf.fi != null ? {fi: inf.fi, n: inf.n} : inf.underFace;
+  // v0.5: começar num canto ou aresta de uma parede/caixa: o retângulo deita-se no chão ou no topo que passa por esse ponto
+  if (fh && Math.abs(fh.n[1]) < 0.2 && ['end', 'mid', 'edge', 'int'].includes(inf.type)) {
+    if (Math.abs(p[1]) < 1e-6) return {n: [0, 1, 0], fi: null};
+    const i = model.f.findIndex(f => { const pl = K.planeOf(model, f); return pl.n[1] > 0.99 && Math.abs(pl.d - p[1]) < 1e-5 && K.loopsOf(f).some(L => L.some((a, k) => K.segParam(p, model.v[a], model.v[L[(k + 1) % L.length]]).d < 1e-5)); });
+    if (i >= 0) return {n: K.faceNormal(model, model.f[i]), fi: i};
+  }
   if (fh) { const f = model.f[fh.fi]; if (f) { const pl = K.planeOf(model, f); if (Math.abs(dot(pl.n, p) - pl.d) < 1e-4) return {n: pl.n, fi: fh.fi}; } }
   return {n: [0, 1, 0], fi: null};
 }
@@ -1181,7 +1187,7 @@ function applyValue(txt) {
   if (!st && lastOp && EXT.tools[lastOp.type] && EXT.tools[lastOp.type].revalue) { undoStack.pop(); EXT.tools[lastOp.type].revalue(nums, lastOp); return; }
   if (st) {
     if (st.kind === 'rect') { rectCommit(a * (Math.sign(st.du) || 1), b * (Math.sign(st.dv) || 1), true); return; }
-    if (st.kind === 'push') { pushCommit(a * (Math.sign(st.d || st.raw || 1))); return; }
+    if (st.kind === 'push') { pushCommit(a * (Math.sign(st.raw || st.d || 1))); return; }
     if (st.kind === 'line') {
       const u = st.cur && dist(st.cur.p, st.last) > 1e-9 ? norm(sub(st.cur.p, st.last)) : (lock ? lock.u : [1, 0, 0]);
       lineTo(add(st.last, mul(u, a)), null); return;
