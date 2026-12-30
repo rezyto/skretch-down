@@ -712,6 +712,7 @@ function geomOf(q, sr, S, taken, sizes) {
 }
 let lastPos = '';
 function placeAll() {
+  root.classList.toggle('wall-sel', ids.size > 0);   // o «?» da ajuda sai da frente das pegas
   const sr = stageR(); if (dims.list.length) dims.place(sr); placeRooms(sr); placeFree(sr); faceMenu();
   if (F().selected && ids.size && F().selected().length) { ids.clear(); face = null; multi = false; sync(); drawCard(); }
   let box = null; const c = ids.size ? card : fm2, WL = ids.size ? walls(ids) : [], one = WL.length === 1 && hs.length > 0, un = z => { box = box ? [Math.min(box[0], z[0]), Math.min(box[1], z[1]), Math.max(box[2], z[2]), Math.max(box[3], z[3])] : z.slice(); };

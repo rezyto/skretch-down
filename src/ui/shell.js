@@ -167,7 +167,8 @@ new MutationObserver(updState).observe(padEl, {attributes: true, attributeFilter
 
 /* dica: aparece quando muda e esbate-se depois de uns segundos sem desenhar */
 let hintT = 0;
-function wakeHint() { $('hint').classList.remove('idle'); clearTimeout(hintT); hintT = setTimeout(() => { if (!A.st) $('hint').classList.add('idle'); }, 6500); }
+function wakeHint() { $('hint').classList.remove('idle'); clearTimeout(hintT); // a desenhar paredes o espaço é do desenho: a dica fica só o tempo de a ler
+  const quick = A.tool === 'wall' && !!A.st; hintT = setTimeout(() => { if (!A.st || A.tool === 'wall') $('hint').classList.add('idle'); }, quick ? 2600 : 6500); }
 new MutationObserver(wakeHint).observe($('hintTx'), {childList: true, characterData: true, subtree: true});
 
 /* alturas da pilha de baixo → --under (cartões sobre o modelo) e posição da snackbar */

@@ -864,6 +864,7 @@ function pushHover(x, y) {
   let best = null;
   (st.baseV || JSON.parse(st.base).v).forEach(p => { const sp = scr(p); if (!sp.ok) return; const dd = Math.hypot(sp.x - x, sp.y - y); if (dd < 18 && (!best || dd < best.dd)) best = {p, dd}; });
   st.raw = d;
+  if (best) { const bd = dot(sub(best.p, st.p0), st.n); if (Math.abs(d) * ppm > 12 && bd * d < 0) best = null; }
   if (best) { d = dot(sub(best.p, st.p0), st.n); tag = 'até ao ponto'; setSnapPt(best.p, 0x2f9e44); buzz({type: 'end', p: best.p}); }
   else {
     const t = (st.thr || []).find(t => Math.abs(t.d - d) * ppm < 14);
@@ -1119,7 +1120,7 @@ function toolUp(x, y) {
   // v0.5: a Linha e a Parede decidem ao largar (toque ou arrasto)
   if (EXT.tools[st.kind] && EXT.tools[st.kind].release) { EXT.tools[st.kind].release(x, y); return; }
   if (st.kind === 'line') { lineUp(); return; }
-  if (!st.moved) return;
+  if (!st.moved && !(st.kind === 'push' && Math.abs(st.d) > 1e-6 && Math.hypot(x - st.x0, y - st.y0) > 5)) return;
   if (EXT.tools[st.kind] && EXT.tools[st.kind].up) { EXT.tools[st.kind].up(x, y); return; }
   if (st.kind === 'rect') { if (Math.abs(st.du) > 1e-4 && Math.abs(st.dv) > 1e-4) rectCommit(st.du, st.dv); }
   else if (st.kind === 'push') { if (Math.abs(st.d) > 1e-6) pushCommit(st.d); else st.moved = false; }
