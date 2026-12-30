@@ -11,7 +11,7 @@
   const dep = isNode ? {
     F: require('./furn2.js'), M: require('./furn-materials.js'), MIG: require('./furn2-migrate.js'),
     D: {'sofa-modular': require('./furn2-defs/sofa.js'), roupeiro: require('./furn2-defs/roupeiro.js'), mesa: require('./furn2-defs/mesa.js'),
-      comoda: require('./furn2-defs/comoda.js'), cama: require('./furn2-defs/cama.js'), estante: require('./furn2-defs/estante.js')}
+      comoda: require('./furn2-defs/comoda.js'), cama: require('./furn2-defs/cama.js'), estante: require('./furn2-defs/estante.js'), ...require('./furn2-defs/interior.js'), ...require('./furn2-defs/exterior.js')}, S: require('./furn2-shapes.js')
   } : null;
   const C = factory(dep);
   if (isNode) module.exports = C;
@@ -29,12 +29,13 @@
 
   // itens do catálogo v1 com equivalente v2 (para «Editar móvel» e «Personalizar antes de colocar»)
   function forLib(libId, v1params) {
+    const own = !dep && g.Library && g.Library.get(libId); if (own && own.toTpl) return own.toTpl(v1params || {});   // v060: peças de rua (já nascem v2)
     const mig = MIG(); if (!mig) return null;
     const r = mig.fromV1({gen: libId, params: v1params || {}});
     if (!r || !tpl(r.tpl)) return null;
     return r;
   }
-  function libSupported(libId) { const mig = MIG(); return !!(mig && mig.supported.includes(libId)); }
+  function libSupported(libId) { const mig = MIG(), own = !dep && g.Library && g.Library.get(libId); return !!(own && own.toTpl && !own.cutOf) || !!(mig && mig.supported.includes(libId)); }
 
   // «teto» nas predefinições/variantes → altura das paredes, dentro dos limites do parâmetro
   function resolveTeto(t, params, teto) {
@@ -68,7 +69,7 @@
   function payload(t, res, extra) {
     extra = extra || {};
     const slots = {}; for (const k in res.slots) slots[k] = slotSpec(res.slots[k]);
-    const geo = {v: res.geo.v.map(p => p.slice()), e: res.geo.e.map(e => e.slice()), f: []};
+    const r5 = res.geo.f.length > 300 ? x => Math.round(x * 1e5) / 1e5 : x => x, geo = {v: res.geo.v.map(p => p.map(r5)), e: res.geo.e.map(e => e.slice()), f: []};
     const parts = [];
     for (const p of res.parts) {
       const sp = slots[p.slot] || {mat: 'lacado'};
@@ -77,15 +78,19 @@
       parts.push([p.key, p.f0, p.f1, p.role || '', p.slot || '', grainOf(p)]);
     }
     const out = {name: extra.name || t.name, cat: t.cat, geo, v: 2, tpl: tplRef(t), params: clone(res.params), slots, parts};
+    if (t.lamp) out.lamp = lampOf(t, res.params);
     if (extra.ov && Object.keys(extra.ov).length) out.ov = clone(extra.ov);
     if (extra.alt && extra.alt.length) out.alt = clone(extra.alt);
     return out;
   }
+
+  // luz do objeto (v060): {pos: [x, y, z], cor, lm, alcance}, ou null se estiver desligada nos parâmetros
+  function lampOf(t, params) { const s = F().scopeOf(t, params), L = t.lamp; if (L.if != null && !F().evalIn(L.if, s)) return null; return {pos: L.pos.map(x => F().evalIn(x, s)), cor: L.cor, lm: F().evalIn(L.lm, s), alcance: F().evalIn(L.alcance, s)}; }
 
   // a definição já é v2 e o modelo existe?
   function isV2(def) { return !!(def && def.v === 2 && tpl(def.tpl)); }
   // ranhuras guardadas numa definição → sobreposições para o motor
   function slotsFromDef(def) { return clone(def && def.slots) || {}; }
 
-  return {IDS, tpl, tplRef, forLib, libSupported, resolveTeto, build, payload, isV2, slotsFromDef, grainOf, slotSpec};
+  return {IDS, tpl, tplRef, forLib, libSupported, resolveTeto, build, payload, isV2, slotsFromDef, grainOf, slotSpec, lampOf};
 });

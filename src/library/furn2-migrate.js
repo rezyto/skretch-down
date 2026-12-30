@@ -48,6 +48,17 @@
       return {tpl: 'estante', params: {W: w, D: p.depth, H: p.height, nR: Math.max(2, n), nC: w > 1.0 ? 2 : 1, costas: p.back !== 'Não', livros: p.books !== 'Não', baixo: 'aberto', base: 'rodape', esp: 0.018},
         slots: {corpo: nearMat(p.color), costas: nearMat(p.color)}}; }
   });
+  // v060: peças que passaram a ter modelo v2 (furn2-defs/interior.js); mesmas medidas da caixa
+  const BR = '#f7f7f4', loica = c => ({mat: 'lacado-brilho', tint: c || BR});
+  Object.assign(MAP, {
+    'cadeira-jantar': p => ({tpl: 'cadeira', params: {W: p.width, D: p.depth, H: p.height, hs: 0.46, pes: 'retos', costas: 'ripas', almofada: true}, slots: {estrutura: nearMat(p.color), encosto: nearMat(p.color), assento: {mat: 'linho', tint: p.color2 || '#5d6168'}}}),
+    'sanita': p => ({tpl: 'sanita', params: {W: p.width, D: p.depth, H: p.height, tipo: 'cisterna'}, slots: {loica: loica(p.color), tampo: loica(p.color)}}),
+    'lavatorio': p => ({tpl: 'movel-wc', params: {W: p.width, D: p.depth, H: p.height, frente: lc(p.fronts) === 'gavetas' ? 'gavetas' : 'portas', susp: false}, slots: {corpo: nearMat(p.color), frentes: nearMat(p.color)}}),
+    'banheira': p => ({tpl: 'banheira', params: {W: p.width, D: p.depth, H: p.height, tipo: 'encosto'}, slots: {cuba: loica(p.color), painel: loica(p.color)}}),
+    'base-duche': p => ({tpl: 'duche', params: {W: p.width, D: p.depth, H: p.height, vidro: lc(p.screen) === 'canto' ? 'canto' : lc(p.screen).startsWith('sem') ? 'sem' : 'frontal'}, slots: {base: {mat: 'lacado', tint: p.color || BR}}}),
+    'secretaria': p => ({tpl: 'secretaria', params: {W: p.width, D: p.depth, H: p.height, bloco: /esquerda/i.test(p.drawers || '') ? 'esquerda' : /sem/i.test(p.drawers || '') ? 'sem' : 'direita'}, slots: {tampo: nearMat(p.color, 'melamina'), pes: nearMat(p.color2), bloco: nearMat(p.color2), frentes: nearMat(p.color2)}}),
+    'movel-tv': p => { const n = (p.width || 1.8) > 2.2 ? 4 : 3, f = lc(p.fronts) === 'gavetas' ? 'gaveta' : 'porta'; return {tpl: 'movel-tv', params: {W: p.width, D: p.depth, H: p.height, nm: n, mod: n === 4 ? [f, 'nicho', 'nicho', f] : [f, 'nicho', f], base: p.legs === 'Não' ? 'rodape' : 'pes', hb: p.legs === 'Não' ? 0.05 : 0.12}, slots: {corpo: nearMat(p.color), frentes: nearMat(p.color), nicho: nearMat(p.color2)}}; }
+  });
   function sofa(p, n) {
     const arm = 0.2, lw = Math.max(0.55, Math.min(0.95, ((p.width || 2) - 2 * arm) / n));
     return {tpl: 'sofa-modular', params: {nL: n, lw, D: p.depth, H: p.height, chaise: 'sem', braco: 'largo', pes: lc(p.legs) === 'metal' ? 'metal' : lc(p.legs) === 'sem pernas' ? 'sem' : 'madeira', almof: 0},
