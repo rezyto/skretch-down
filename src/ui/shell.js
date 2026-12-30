@@ -8,9 +8,9 @@ if (!A) throw new Error('SkretchApp em falta');
 window.SkretchUI = Object.assign(window.SkretchUI || {}, {handlesProjectName: true});
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
-const NAMES = {select: 'Selecionar', wall: 'Parede', line: 'Linha', rect: 'Retângulo', push: 'Puxar', move: 'Mover', rotate: 'Rodar', offset: 'Contorno',
+const NAMES = {select: 'Selecionar', site: 'Rua', wall: 'Parede', line: 'Linha', rect: 'Retângulo', push: 'Puxar', move: 'Mover', rotate: 'Rodar', offset: 'Contorno',
   tape: 'Medir', library: 'Mobília', floor: 'Chão', skirt: 'Rodapé', paint: 'Pintar', erase: 'Apagar', place: 'Colocar'};
-const MEASURE = new Set(['line', 'rect', 'push', 'move', 'offset', 'tape', 'wall']);
+const MEASURE = new Set(['line', 'rect', 'push', 'move', 'offset', 'tape', 'wall', 'site']);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const ico = n => '<svg class="i" aria-hidden="true"><use href="#i-' + n + '"/></svg>';
@@ -47,7 +47,7 @@ let segView = 'iso';
 document.querySelectorAll('[data-seg-view]').forEach(b => b.onclick = () => { segView = b.dataset.segView; A.setView(segView); });
 
 /* ================================================================ doca + faixa */
-const GROUPS = {select: ['select'], draw: ['wall', 'line', 'rect', 'tape'], objects: ['library'], edit: ['push', 'move', 'rotate', 'offset', 'erase'], finish: ['floor', 'skirt', 'paint']};
+const GROUPS = {select: ['select'], draw: ['wall', 'line', 'rect', 'tape'], objects: ['library'], edit: ['push', 'move', 'rotate', 'offset', 'erase'], finish: ['floor', 'skirt', 'paint'], site: ['site']};
 const PAGES = ['draw', 'edit', 'finish'];
 const groupOf = t => Object.keys(GROUPS).find(g => GROUPS[g].includes(t)) || null;
 const lastIn = lsGet('skretch.lastTools', {draw: 'wall', edit: 'push', finish: 'floor'});
@@ -81,14 +81,14 @@ function placeInd() {
   const t = A.tool, sb = strip.querySelector('button.on');
   strip.classList.toggle('has', !!sb);
   if (sb) { sind.style.width = sb.offsetWidth + 'px'; sind.style.transform = 'translateX(' + sb.offsetLeft + 'px)'; }
-  const g = groupOf(t), db = g && g !== 'objects' ? dock.querySelector(g === 'select' ? '[data-tool=select]' : '[data-group="' + g + '"]') : null;
+  const g = groupOf(t), db = g && g !== 'objects' ? dock.querySelector(g === 'select' || g === 'site' ? '[data-tool=' + g + ']' : '[data-group="' + g + '"]') : null;
   dock.querySelectorAll('.dk').forEach(b => b.classList.toggle('cur', b === db || (g === 'objects' && b.dataset.tool === 'library')));
   dock.classList.toggle('has', !!db);
   if (db) dind.style.transform = 'translateX(' + Math.round(db.offsetLeft + db.offsetWidth / 2 - 26) + 'px)';
 }
 
 /* ---------------- coluna (Minimal / deitado): submenus por grupo ---------------- */
-const CGROUPS = [['select'], ['wall', 'line', 'rect', 'tape'], ['push', 'move', 'rotate', 'offset'], ['library'], ['floor', 'skirt', 'paint'], ['erase']];
+const CGROUPS = [['select'], ['wall', 'line', 'rect', 'tape'], ['push', 'move', 'rotate', 'offset'], ['library'], ['site'], ['floor', 'skirt', 'paint'], ['erase']];
 const cgroupOf = t => CGROUPS.findIndex(g => g.includes(t));
 const rep = CGROUPS.map(g => g[0]);
 const fly = $('flyout');
@@ -199,7 +199,7 @@ new MutationObserver(layout).observe(root, {attributes: true, attributeFilter: [
 // O estado vem do armazenamento real (SkretchProjects.status / onChange): «A guardar…», «Guardado · agora», «Não guardado».
 // Sem IndexedDB (modo antigo) o app.js grava no localStorage e marca .err no mesmo <small> se falhar.
 const P = () => { const p = window.SkretchProjects; return p && p.available ? p : null; };
-function isEmptyModel() { const m = A.model; return !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length)); }
+function isEmptyModel() { const m = A.model; return !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length) && !m.site); }
 function relTime(ms) {
   const s = (Date.now() - ms) / 1000;
   if (s < 50) return 'agora';
@@ -311,9 +311,9 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u030
 const SYN = {wall: 'parede muro divisao casa', line: 'linha risco traco desenhar lapis', rect: 'retangulo quadrado caixa chao laje', tape: 'medir fita metrica guia cota distancia regua',
   push: 'puxar push pull extrudir volume altura empurrar', move: 'mover deslocar arrastar', rotate: 'rodar girar virar rotacao', offset: 'contorno offset paralelo afastar espessura',
   erase: 'apagar borracha eliminar remover', floor: 'chao soalho pavimento material azulejo madeira', skirt: 'rodape', paint: 'pintar cor tinta balde', library: 'objetos biblioteca moveis mobilia sofa cama mesa porta janela',
-  select: 'selecionar escolher cursor'};
-const TOOL_SUB = {wall: 'Desenhar', line: 'Desenhar', rect: 'Desenhar', tape: 'Desenhar', push: 'Editar', move: 'Editar', rotate: 'Editar', offset: 'Editar', erase: 'Editar', floor: 'Acabar', skirt: 'Acabar', paint: 'Acabar', library: 'Objetos', select: 'Selecionar'};
-const TOOL_ICO = {wall: 'wall', line: 'line', rect: 'rect', tape: 'tape', push: 'push', move: 'move', rotate: 'rotate', offset: 'offset', erase: 'erase', floor: 'floor', skirt: 'skirt', paint: 'paint', library: 'objects', select: 'select'};
+  select: 'selecionar escolher cursor', site: 'rua jardim terreno muro vedacao portao piscina relva calcada deck sebe lancil exterior'};
+const TOOL_SUB = {wall: 'Desenhar', line: 'Desenhar', rect: 'Desenhar', tape: 'Desenhar', push: 'Editar', move: 'Editar', rotate: 'Editar', offset: 'Editar', erase: 'Editar', floor: 'Acabar', skirt: 'Acabar', paint: 'Acabar', library: 'Objetos', select: 'Selecionar', site: 'Lá fora'};
+const TOOL_ICO = {site: 'site', wall: 'wall', line: 'line', rect: 'rect', tape: 'tape', push: 'push', move: 'move', rotate: 'rotate', offset: 'offset', erase: 'erase', floor: 'floor', skirt: 'skirt', paint: 'paint', library: 'objects', select: 'select'};
 function actions() {
   const F = window.SkretchFeatures || {}, sel = F.selected ? F.selected() : [];
   const a = [

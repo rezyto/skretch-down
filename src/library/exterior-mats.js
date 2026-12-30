@@ -85,9 +85,26 @@
   function twoSided(s) { const Q = T(), ex = t => t.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (m, k) => (Q.ShaderChunk[k] ? ex(Q.ShaderChunk[k]) : m)); s.fragmentShader = ex(s.fragmentShader).replace(/gl_FrontFacing/g, 'true'); }
   function veg() { if (cache.has('veg')) return cache.get('veg'); const Q = T(), m = new Q.MeshLambertMaterial({map: atlas(), vertexColors: true, side: Q.DoubleSide, alphaTest: 0.42}); m.onBeforeCompile = twoSided; m.name = 'folhagem'; m.userData.veg = true; cache.set('veg', m); return m; }
   function vegGeo(id, p) { const V = root.ExtVeg, g0 = V.build(id, p), Q = T(); if (g0.bg) return g0.bg; const b = new Q.BufferGeometry(); b.setAttribute('position', new Q.Float32BufferAttribute(g0.pos, 3)); b.setAttribute('normal', new Q.Float32BufferAttribute(g0.nor, 3)); b.setAttribute('uv', new Q.Float32BufferAttribute(g0.uv, 2)); b.setAttribute('color', new Q.Float32BufferAttribute(g0.col, 3)); b.setIndex(g0.idx); b.computeBoundingBox(); b.computeBoundingSphere(); b.userData.key = g0.key; return (g0.bg = b); }
+  // planta de uma definição do projeto? {id, params} (o gen e os parâmetros chegam; a malha não se guarda)
+  function vegSpec(def) { const V = root.ExtVeg; return V && def && def.gen && !def.v && V.has(def.gen) ? {id: def.gen, params: V.full(def.gen, def.params)} : null; }
+  /* desenho por instâncias: uma malha por planta diferente, seja qual for o número de cópias. sync recebe [{id, v: {id, params}, T}] */
+  function vegDraw(scene) {
+    const G = new Map(), at = new Map(), Q = () => T(); let M = null, C = null;
+    const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return ((h >>> 0) % 1000) / 1000; };
+    function put(o, i, it) { M = M || new (Q().Matrix4)(); C = C || new (Q().Color)(); M.fromArray(it.T); o.mesh.setMatrixAt(i, M); const k = 0.93 + hash(it.id) * 0.13, w = hash(it.id + 'x') * 0.05; C.setRGB(k + w, k + 0.02, k - w); o.mesh.setColorAt(i, C); }
+    return {
+      sync(list) {
+        const by = new Map(); at.clear(); list.forEach(it => { const g = vegGeo(it.v.id, it.v.params), k = g.userData.key; let b = by.get(k); if (!b) by.set(k, b = {g, L: []}); b.L.push(it); });
+        G.forEach((o, k) => { if (!by.has(k) || by.get(k).L.length > o.cap || o.g !== by.get(k).g) { scene.remove(o.mesh); if (o.mesh.dispose) o.mesh.dispose(); G.delete(k); } });
+        by.forEach((b, k) => { let o = G.get(k); if (!o) { const cap = Math.ceil(b.L.length * 1.4) + 2, mesh = new (Q().InstancedMesh)(b.g, veg(), cap); mesh.frustumCulled = false; mesh.userData.veg = true; mesh.userData.matId = null; mesh.raycast = () => {}; G.set(k, o = {mesh, cap, g: b.g}); scene.add(mesh); } o.mesh.count = b.L.length; b.L.forEach((it, i) => { put(o, i, it); at.set(it.id, [o, i]); }); o.mesh.instanceMatrix.needsUpdate = true; if (o.mesh.instanceColor) o.mesh.instanceColor.needsUpdate = true; });
+      },
+      setT(id, t) { const q = at.get(id); if (!q) return; M = M || new (Q().Matrix4)(); M.fromArray(t); q[0].mesh.setMatrixAt(q[1], M); q[0].mesh.instanceMatrix.needsUpdate = true; },
+      stats() { let n = 0, t = 0; G.forEach(o => { n += o.mesh.count; t += o.mesh.count * o.g.index.count / 3; }); return {draws: G.size, plants: n, tris: t}; }
+    };
+  }
   // malha de uma peça do terreno (K.site.pieces → make())
   function partMesh(p) { const Q = T(), b = new Q.BufferGeometry(); b.setAttribute('position', new Q.Float32BufferAttribute(p.pos, 3)); b.setAttribute('normal', new Q.Float32BufferAttribute(p.nor, 3)); b.setAttribute('uv', new Q.Float32BufferAttribute(p.uv, 2)); const m = new Q.Mesh(b, material(p.mat, p.tint)); const id = matId(p.mat); if (id) m.userData.matId = id; if (p.tint) m.userData.tint = p.tint; m.userData.siteMat = p.mat; return m; }
   // mosaico de amostra para os cartões (dataURL)
   function swatch(id, px) { const k = 's' + id + px; if (cache.has(k)) return cache.get(k); const t = tex(id); if (!t) return ''; const c = cnv(px || 132), x = c.getContext('2d'), n = t.image.width, m = Math.min(1, ({relva: 0.6, ondas: 0.8, deck: 0.5, lajeta: 0.75, asfalto: 0.5}[id] || 0.45)); x.imageSmoothingQuality = 'high'; x.drawImage(t.image, 0, 0, n * m, n * m, 0, 0, c.width, c.height); const u = c.toDataURL('image/jpeg', 0.8); cache.set(k, u); return u; }
-  root.ExtMats = {material, tex, atlas, veg, vegGeo, partMesh, swatch, matId, has: id => !!DRAW[id]};
+  root.ExtMats = {material, tex, atlas, veg, vegGeo, vegSpec, vegDraw, partMesh, swatch, matId, has: id => !!DRAW[id]};
 })(typeof window !== 'undefined' ? window : this);

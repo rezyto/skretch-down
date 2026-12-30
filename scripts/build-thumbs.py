@@ -18,7 +18,7 @@ OUT = os.path.join(SRC, 'library', 'thumbs')
 CHROME = '/usr/bin/google-chrome'
 
 JS = r"""
-async ({size, only}) => {
+async ({size, only, ext}) => {
   const T = THREE, K = window.Kernel, L = window.Library;
   const S = size * 2;  // superamostragem 2× e redução no fim (arestas limpas)
   const cvs = document.createElement('canvas'); cvs.width = cvs.height = S;
@@ -52,7 +52,8 @@ async ({size, only}) => {
   }
   const out = {};
   for (const it of L.items) {
-    if (only && !only.includes(it.id)) continue;
+    if (only && !only.includes(it.id)) continue; if (ext != null && ext !== !!it.grp) continue;
+    r.toneMappingExposure = it.grp ? .74 : 1;
     const params = {}; (it.params||[]).forEach(p => params[p.key] = p.default);
     // candeeiros de teto: só um bocadinho de cabo (o teto não aparece)
     (it.params||[]).forEach(p => { if (p.key==='ceil') params.ceil = Math.max(p.min ?? 0, (params.drop||0) + (params.height||0.2) + 0.25); });
@@ -64,10 +65,15 @@ async ({size, only}) => {
     sc.add(key); sc.add(key.target);
     const fill = new T.DirectionalLight(0xe9f0ff, 0.35); fill.position.set(5, 2.5, 1); sc.add(fill);
     const rim = new T.DirectionalLight(0xffffff, 0.25); rim.position.set(-2, 3, -5); sc.add(rim);
-    const g = tris(b.geo); g.computeBoundingBox(); const bb = g.boundingBox.clone();
-    const mesh = new T.Mesh(g, new T.MeshStandardMaterial({vertexColors: true, roughness: .72, metalness: 0, side: T.DoubleSide, flatShading: true}));
+    // v060: plantas com as folhas todas e peças de rua com os materiais v2 (o resto continua com a cor plana)
+    let g, mat = null, eg0 = null;
+    if (b.veg) { const g0 = ExtMats.vegGeo(b.veg.id, b.veg.params); g = g0.clone(); const cc = g.attributes.color, k = new T.Color(); for (let i = 0; i < cc.count; i++) { k.setRGB(cc.getX(i), cc.getY(i), cc.getZ(i)).convertSRGBToLinear(); cc.setXYZ(i, k.r, k.g, k.b); } mat = ExtMats.veg().clone(); mat.onBeforeCompile = ExtMats.veg().onBeforeCompile; eg0 = new T.BufferGeometry(); eg0.setAttribute('position', new T.Float32BufferAttribute([], 3)); }
+    else if (b.v2) { const q = FurnMatFactory.forDef(b.v2, 'studio'); g = q.g; mat = q.mats.map(m => { const s = m.userData.spec; return FurnMatFactory.material(s, 'studio', {sync: true}); }); mat.forEach(m => { m.side = T.DoubleSide; }); eg0 = FurnMatFactory.edges(g); }
+    else g = tris(b.geo);
+    g.computeBoundingBox(); const bb = g.boundingBox.clone();
+    const mesh = new T.Mesh(g, mat || new T.MeshStandardMaterial({vertexColors: true, roughness: .72, metalness: 0, side: T.DoubleSide, flatShading: true}));
     mesh.castShadow = true; mesh.receiveShadow = true;
-    const eg = edges(b.geo);
+    const eg = eg0 || edges(b.geo);
     const lines = new T.LineSegments(eg, new T.LineBasicMaterial({color: 0x23262b, transparent: true, opacity: .22}));
     const grp = new T.Group(); grp.add(mesh, lines);
     const cx=(bb.min.x+bb.max.x)/2, cz=(bb.min.z+bb.max.z)/2, y0=bb.min.y;
@@ -92,8 +98,8 @@ async ({size, only}) => {
     const mx=(x0+x1)/2, my=(y0s+y1)/2 + half*0.02;
     Object.assign(cam, {left: mx-half, right: mx+half, top: my+half, bottom: my-half}); cam.updateProjectionMatrix();
     r.setClearColor(0x000000, 0); r.clear(); r.render(sc, cam);
-    out[it.id] = {png: cvs.toDataURL('image/png'), w: s.x, d: s.z, h: s.y};
-    g.dispose(); eg.dispose(); mesh.material.dispose();
+    out[it.id] = {png: cvs.toDataURL('image/png'), w: s.x, d: s.z, h: s.y, veg: !!b.veg};
+    g.dispose(); eg.dispose(); if (!mat) mesh.material.dispose();
   }
   return out;
 }
@@ -102,10 +108,11 @@ async ({size, only}) => {
 HTML = """<!doctype html><meta charset=utf-8><body style="margin:0;background:#fff">
 <script src="file://{src}/vendor/three.min.js"></script>
 <script src="file://{src}/kernel/kernel.js"></script>
-<script src="file://{src}/library/library.js"></script>"""
+<script src="file://{src}/library/library.js"></script>""" + ''.join('<script src="file://{src}/library/%s.js"></script>' % x for x in (
+    'exterior-veg', 'exterior-mats', 'exterior', 'furn2', 'furn2-shapes', 'furn-materials', 'furn2-defs/sofa', 'furn2-defs/interior', 'furn2-defs/exterior', 'furn2-migrate', 'furn2-catalog', 'furn-matfactory'))
 
 
-async def render(size, only):
+async def render(size, only, ext=None):
     from playwright.async_api import async_playwright
     with tempfile.TemporaryDirectory() as td:
         page_path = os.path.join(td, 'thumbs.html')
@@ -117,10 +124,36 @@ async def render(size, only):
             pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto('file://' + page_path)
             await pg.wait_for_function('window.Library && window.Kernel && window.THREE')
-            res = await pg.evaluate(JS, {'size': size, 'only': only})
+            res = await pg.evaluate(JS, {'size': size, 'only': only, 'ext': ext})
             await b.close()
             if errs: print('erros:', errs)
             return res
+
+
+GARDEN = r"""
+async (style) => {
+  const A = SkretchApp, K = A.K, L = Library, m = K.create(); A.openModel(m); const M = A.model;
+  K.sw.addPath(M, [[-5, 4], [5, 4], [5, -4], [-5, -4]], {t: .25, h: 2.9, al: 'center'}, true);
+  const op = (gen, p, n) => { const id = L.defFor(K, M, gen, {}), d = M.defs[id], a = Math.atan2(n[0], n[1]), z = 0.0005 - d.box[0][2]; const i = K.place(M, id, [Math.cos(a), 0, -Math.sin(a), 0, 0, 1, 0, 0, Math.sin(a), 0, Math.cos(a), 0, p[0] + n[0] * z, 0, p[1] + n[1] * z, 1]); K.openingForInst(M, i); };
+  op('porta-entrada', [1.5, 4.125], [0, 1]); op('janela-batente-2', [-2.5, 4.125], [0, 1]); op('porta-janela', [5.125, -1], [1, 0]);
+  K.addLines(M, [[-5.4, 2.92, 4.4], [5.4, 2.92, 4.4], [5.4, 2.92, -4.4], [-5.4, 2.92, -4.4]], true, {hint: [0, 1, 0], color: '#e9e6df'}); const f = M.f.length - 1; K.pushPull(M, f, 0.26);
+  ExtGarden.plan(M, style, {seed: 3}); A.rebuild(); await new Promise(r => setTimeout(r, 1600)); A.rebuild(); A.setView('iso');
+  const B = K.site.bounds(M), c = A.shot(720, 507, {iso: true, pad: .7}); return c.toDataURL('image/png');
+}
+"""
+
+
+async def gardens(q):
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=CHROME, args=['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+        pg = await b.new_page(viewport={'width': 720, 'height': 507}); total = 0
+        pg.on('pageerror', lambda e: print('erro:', e))
+        await pg.goto('file://' + os.path.join(SRC, 'index.html')); await pg.wait_for_function('window.ExtGarden && window.SkretchSite')
+        for s in ('mediterraneo', 'moderno', 'familia', 'simples'):
+            im = Image.open(io.BytesIO(base64.b64decode((await pg.evaluate(GARDEN, s)).split(',')[1]))).convert('RGB').resize((360, 253), Image.LANCZOS)
+            path = os.path.join(OUT, 'jardim-' + s + '.webp'); im.save(path, 'WEBP', quality=min(q, 50), method=6); total += os.path.getsize(path)
+        await b.close(); print(f'jardins: {total/1024:.0f} KB')
 
 
 def main():
@@ -130,17 +163,23 @@ def main():
     ap.add_argument('--aq', type=int, default=40, help='qualidade do canal alfa')
     ap.add_argument('--only', default='')
     ap.add_argument('--contact', default='/tmp/thumbs-contact.png')
+    ap.add_argument('--ext', action='store_true', help='só rua e jardim (exterior.js): mais pequenas, para caberem no pacote')
+    ap.add_argument('--gardens', action='store_true', help='as 4 imagens do «Jardim pronto» (abre a app e desenha cada estilo)')
     a = ap.parse_args()
+    if a.gardens: return asyncio.run(gardens(a.q))
     only = [x for x in a.only.split(',') if x] or None
-    res = asyncio.run(render(a.size, only))
+    res = asyncio.run(render(a.size, only, True if a.ext else None))
     os.makedirs(OUT, exist_ok=True)
     total, tiles = 0, []
     for k, v in res.items():
         if 'err' in v: print('FALHOU', k, v['err']); continue
         im = Image.open(io.BytesIO(base64.b64decode(v['png'].split(',')[1]))).convert('RGBA')
-        im = im.resize((a.size, a.size), Image.LANCZOS)
+        q = a.q
+        if a.ext and v.get('veg'): a_size, q = int(a.size * 0.8), a.q - 6   # as folhas comprimem mal e veem-se pequenas
+        else: a_size = a.size
+        im = im.resize((a_size, a_size), Image.LANCZOS)
         path = os.path.join(OUT, k + '.webp')
-        im.save(path, 'WEBP', quality=a.q, method=6, alpha_quality=a.aq)
+        im.save(path, 'WEBP', quality=q, method=6, alpha_quality=a.aq)
         total += os.path.getsize(path); tiles.append((k, im))
     print(f'{len(tiles)} miniaturas, {total/1024:.0f} KB no total ({total/1024/max(1,len(tiles)):.1f} KB cada)')
     # folha de contacto: metade em fundo claro, metade em fundo escuro (como nos cartões)

@@ -125,6 +125,7 @@
       o.gates = o.gates.filter(g => g.s < segN(o) && g.d + g.w <= segLen(o, g.s) + 1e-3); return o;
     });
     out.pools = (Array.isArray(s.pools) ? s.pools : []).filter(p => okP(p) && id(p)).map(p => ({id: p.id, shape: POOLS[p.shape] ? p.shape : 'livre', poly: p.poly, d0: num(p.d0, 0.3, 4) ? p.d0 : 1.1, d1: num(p.d1, 0.3, 4) ? p.d1 : 1.6, prof: PROFS[p.prof] ? p.prof : 'plana', steps: STEPS[p.steps] ? p.steps : 'sem', dir: num(p.dir, 0, 3) ? Math.floor(p.dir) : 0, cop: num(p.cop, 0, 1.5) ? p.cop : 0.3, copMat: COPS[p.copMat] ? p.copMat : 'pedra', lin: LINS[p.lin] ? p.lin : 'azulejo'}));
+    if (obj(s.auto)) { const ids = L => (Array.isArray(L) ? L.filter(x => typeof x === 'string' && x.length < 48).slice(0, 2000) : []), a = {ids: ids(s.auto.ids), inst: ids(s.auto.inst)}; if (typeof s.auto.style === 'string' && s.auto.style.length < 24) a.style = s.auto.style; if (a.ids.length || a.inst.length) out.auto = a; }
     const canon = v => (Array.isArray(v) ? v.map(canon) : obj(v) ? Object.keys(v).sort().reduce((a, k) => { a[k] = canon(v[k]); return a; }, {}) : v);
     if (JSON.stringify(canon(out)) !== JSON.stringify(canon(s))) m.site = out;   // tudo certo: fica byte a byte como estava
     prune(m); return m;
@@ -433,11 +434,13 @@
     s.pools.forEach(p => out.push({id: p.id, kind: 'pool', key: JSON.stringify(p), make: () => [Object.assign({id: p.id}, poolMesh(p))]}));
     return out;
   }
+  // altura do chão num ponto (só conta superfícies levantadas, como um deck a 15 cm)
+  function heightAt(m, p) { const id = groundAt(m, p), f = id && id !== 'house' && find(m, id); return f && f.o.y ? f.o.y : 0; }
   // dono do chão num ponto [x, z]: id da superfície, «plot», «house» ou null
   function groundAt(m, p) { const s = m.site; if (!s) return null; if (inHouse(regions(m).house, p)) return 'house'; for (const q of s.pools) if (inPoly(p, poolOuter(q))) return q.id; for (let i = s.surfaces.length - 1; i >= 0; i--) if (inPoly(p, s.surfaces[i].poly)) return s.surfaces[i].id; return s.plot && inPoly(p, s.plot.poly) ? 'plot' : null; }
 
   K.site = {MATS, RUNS, GATES, POOLS, PROFS, STEPS, LINS, COPS, TOP, WATER, clean, find, setPlot, addSurface, set, remove, order, move, movePts, duplicate, moveVertex, moveSide, setSide, addVertex, removeVertex, addRun, extendRun, addGate, setGate, runInfo, nearRun, seg, segN, segLen,
-    addPool, poolPoly, poolInfo, poolOuter, poolCells, footprint, regions, areas, plotInfo, bounds, pieces, groundMesh, runMesh, poolMesh, groundAt, inHouse, empty,
+    addPool, poolPoly, poolInfo, poolOuter, poolCells, footprint, regions, areas, plotInfo, bounds, pieces, heightAt, groundMesh, runMesh, poolMesh, groundAt, inHouse, empty,
     poly: {area, areaS, inPoly, tess, offset, smooth, rectP, rectOf, box, check, tidy, simple}, MB, ptsOf};
   if (node) module.exports = K;
 })(typeof self !== 'undefined' ? self : this);

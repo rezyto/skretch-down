@@ -42,5 +42,8 @@
   });
   L.items.push(...items);
   const at = L.cats.findIndex(c => c.id === 'janelas'); L.cats.splice(at < 0 ? L.cats.length : at, 0, {id: 'jardim', name: 'Jardim e plantas'}, {id: 'exterior', name: 'Exterior'}, {id: 'rua', name: 'Rua e carros'});
+  // definição pronta a pôr no modelo (reaproveita uma igual): serve o Colocar, o «Jardim pronto» e as lições
+  L.defFor = (K, m, id, params) => { const it = typeof id === 'string' ? L.get(id) : id, b = it.build(params || {}), pr = b.v2 ? b.v2.params : b.veg ? b.veg.params : params || {}, pj = JSON.stringify(pr), sj = JSON.stringify(b.v2 ? b.v2.slots : null); for (const k in m.defs || {}) { const d = m.defs[k]; if (d && d.gen === it.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.slots || null) === sj && !d.ov) return k; }
+    return K.defFromGeo(m, b.v2 ? Object.assign({}, b.v2, {name: it.name, cat: it.cat, gen: it.id, cut: b.cut}) : {name: it.name, cat: it.cat, geo: b.geo, params: pr, gen: it.id, cut: b.cut}); };
   L.extGroups = GROUPS; if (node) module.exports = {GROUPS, items};
 })(typeof self !== 'undefined' ? self : this);

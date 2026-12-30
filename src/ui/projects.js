@@ -118,7 +118,7 @@
       w: V.length ? Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100 : 0, d: V.length ? Math.round((Math.max(...zs) - Math.min(...zs)) * 100) / 100 : 0};
   }
 
-  const isEmptyModel = m => !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length));
+  const isEmptyModel = m => !m || (!(m.f && m.f.length) && !(m.e && m.e.length) && !(m.inst && m.inst.length) && !m.site);
 
   /* ================= estado ================= */
   let store = null, ready = false, cur = null, projects = [];
@@ -1034,13 +1034,19 @@
     let n = 0;
     A.scene.traverse(o => {
       if (!o.isMesh || !visible(o) || !o.geometry || !o.geometry.attributes.position || !o.geometry.attributes.position.count) return;
-      const m = o.material; if (!m || Array.isArray(m) || m.transparent || m.side === T.BackSide || m.depthTest === false) return;
-      let sm = mats.get(m);
-      if (!sm) { sm = new T.MeshStandardMaterial({color: m.color ? m.color.clone() : 0xffffff, vertexColors: !!m.vertexColors, map: m.map || null, roughness: 0.85, metalness: 0, side: m.side === T.DoubleSide ? T.DoubleSide : T.FrontSide}); mats.set(m, sm); }
-      const c = new T.Mesh(o.geometry, sm); c.name = o.userData && o.userData.inst ? 'objeto-' + o.userData.inst : 'modelo-' + (++n);
+      if (o.userData.noExport) return; if (Array.isArray(o.material)) { splitGroups(o, add); return; }
+      if (o.isInstancedMesh) { const M = new T.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const c = new T.Mesh(o.geometry, matOf(o.material)); c.name = 'planta-' + (++n); c.matrixAutoUpdate = false; c.matrix.multiplyMatrices(o.matrixWorld, M); c.matrix.decompose(c.position, c.quaternion, c.scale); out.add(c); } return; }
+      add(o);
+    });
+    // v060: móveis com vários materiais saem com uma malha por material (antes ficavam de fora)
+    function splitGroups(o, fn) { const g = o.geometry, A3 = g.attributes; g.groups.forEach(q => { const h = new T.BufferGeometry(); for (const k in A3) { const a = A3[k]; h.setAttribute(k, new T.BufferAttribute(a.array.slice(q.start * a.itemSize, (q.start + q.count) * a.itemSize), a.itemSize)); } fn({material: o.material[q.materialIndex], geometry: h, matrixWorld: o.matrixWorld, userData: o.userData}); }); }
+    function matOf(m) { let sm = mats.get(m); if (!sm) { sm = new T.MeshStandardMaterial({color: m.color ? m.color.clone() : 0xffffff, vertexColors: !!m.vertexColors, map: m.map || null, alphaTest: m.alphaTest || 0, transparent: !!m.transparent, opacity: m.opacity, roughness: 0.85, metalness: 0, side: m.side === T.DoubleSide ? T.DoubleSide : T.FrontSide}); mats.set(m, sm); } return sm; }
+    function add(o) {
+      const m = o.material; if (!m || (m.transparent && !o.userData.siteId && !o.userData.inst) || m.side === T.BackSide || m.depthTest === false) return;
+      const c = new T.Mesh(o.geometry, matOf(m)); c.name = o.userData && o.userData.inst ? 'objeto-' + o.userData.inst : 'modelo-' + (++n);
       c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.matrix.decompose(c.position, c.quaternion, c.scale);
       out.add(c);
-    });
+    }
     return out;
   }
   async function exportGLB() {

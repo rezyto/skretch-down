@@ -305,6 +305,7 @@ function modelBox() {
   const box = new THREE.Box3();
   model.v.forEach(p => box.expandByPoint(T3(p)));
   (model.g || []).forEach(g => { if (!g.d) box.expandByPoint(T3(g.p)); });
+  { const b = K.site && K.site.bounds(model); if (b) { box.expandByPoint(new THREE.Vector3(b.x0, 0, b.z0)); box.expandByPoint(new THREE.Vector3(b.x1, b.h, b.z1)); } }   // v060: terreno, muros e piscinas
   if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 2, 10));
   return box;
 }
@@ -1272,7 +1273,7 @@ function navReset() {
   else nav = null;
 }
 // fotografia antes de um dedo começar uma operação: permite cancelar e deixar tudo igual
-function takeFingerSnap() { fingerSnap = {json: snapJ(), chain: st && (st.kind === 'wall' || st.kind === 'line') ? Object.assign({}, st, {pts: st.pts && st.pts.slice()}) : null, undo: undoStack.slice(), redo: redoStack.slice(), lastOp, selF: [...sel.f], selE: [...sel.e]}; }
+function takeFingerSnap() { fingerSnap = {json: snapJ(), chain: st && (st.kind === 'wall' || st.kind === 'line' || st.kind === 'site') ? Object.assign({}, st, {pts: st.pts && st.pts.slice()}) : null, undo: undoStack.slice(), redo: redoStack.slice(), lastOp, selF: [...sel.f], selE: [...sel.e]}; }
 function cancelFingerOp() {
   const s = fingerSnap; fingerSnap = null; setLoupe(null);
   cancelTool();
