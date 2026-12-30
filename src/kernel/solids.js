@@ -95,7 +95,12 @@
   function offsetFit(L, d) { let k = 1; for (let i = 0; i < 9; i++) { const r = offset(L, Array.isArray(d) ? d.map(x => x * k) : d * k); if (r) return {poly: r, k}; k *= 0.6; } return {poly: L.map(p => p.slice()), k: 0}; }
 
   /* união de A menos união de B: [{o, h}] em planta (o anti-horário, h horário) */
+  // memória das últimas regiões: enquanto se arrasta uma parede, a maior parte da casa não muda
+  const memo = new Map();
   function region(A, B) {
+    if (!A.length) return []; const k = JSON.stringify([A, B || 0]); let r = memo.get(k); if (!r) { r = region0(A, B); if (memo.size > 80) memo.delete(memo.keys().next().value); memo.set(k, r); } return r;
+  }
+  function region0(A, B) {
     const {arrange, trace, nest} = K.sw._, all = [...A, ...(B || [])].map(L => ({pts: area(L) < 0 ? L.slice().reverse() : L})); if (!A.length) return [];
     const R = arrange(all), nA = A.length, full = R.cov.map(w => { if (!w) return false; let a = false; for (let i = 0; i < nA; i++) if (w[i]) a = true; if (a) for (let i = nA; i < all.length; i++) if (w[i]) return false; return a; });
     const next = new Map(); R.E.forEach(e => { if (full[e.l] === full[e.r]) return; const [a, b] = full[e.l] ? [e.a, e.b] : [e.b, e.a], l = next.get(a); if (l) l.push(b); else next.set(a, [b]); });

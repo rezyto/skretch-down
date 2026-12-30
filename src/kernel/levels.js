@@ -130,7 +130,8 @@
       const r = K.stairs.build(p); open(m); putInst(m, putDef(m, {name: 'Escada ' + (K.stairs.TYPES.find(t => t[0] === r.plan.o.type) || ['', ''])[1].replace(/^./, c => c.toLowerCase()), gen: 'casa-escada'}, r.def, Object.assign(p, {sig})), Tm, it.id); st.changed = true;
     });
   }
-  function safePlan(p) { try { return K.stairs.plan(p); } catch (e) { return null; } }
+  const plans = new Map();
+  function safePlan(p) { const k = JSON.stringify(p); if (plans.has(k)) return plans.get(k); let r = null; try { r = K.stairs.plan(p); } catch (e) {} if (plans.size > 80) plans.delete(plans.keys().next().value); plans.set(k, r); return r; }
   /* vãos na laje de um piso, em planta do mundo: [{o, h, arrive, from (escada) | void}] */
   function holesOf(m, i) {
     const L = list(m), out = []; if (i < 1 || !L[i]) return out;
