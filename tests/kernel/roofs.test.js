@@ -1,0 +1,33 @@
+// Telhados (src/kernel/roofs.js): esqueleto reto em contornos quaisquer, águas à inclinação certa, sólidos fechados. node tests/kernel/roofs.test.js
+const {t, done} = require('./lib.js'), {K, rnd, ortho, star, tight} = require('./casa-lib.js'), P = require('../../src/platform/plans.js');
+const R = K.roofs, {area, inPoly} = K.solids, tryy = fn => { try { return fn() || ''; } catch (e) { return e.message; } };
+const Lsh = [[0, 0], [8, 0], [8, 4], [4, 4], [4, 9], [0, 9]], Tsh = [[0, 0], [12, 0], [12, 4], [8, 4], [8, 9], [4, 9], [4, 4], [0, 4]], Ush = [[0, 0], [12, 0], [12, 8], [8, 8], [8, 4], [4, 4], [4, 8], [0, 8]], rect = [[0, 0], [10, 0], [10, 6], [0, 6]];
+
+// esqueleto: as águas cobrem o contorno sem se sobreporem e cada ponto está à distância certa do seu lado
+function skel(L, w) {
+  const s = R.skeleton([L], [L.map((_, i) => w ? w[i] : 1)], {}); let A = 0; const F = s.faces.filter(f => f.w > 0);
+  F.forEach(f => { const e = s.edges[f.src], q = f.o.map(i => s.verts[i]); A += area(q) - f.h.reduce((z, h) => z + Math.abs(area(h.map(i => s.verts[i]))), 0); q.forEach(v => { if (!v.every(isFinite)) throw Error('NaN'); if (Math.abs(e.nx * v[0] + e.ny * v[1] - e.c - v[2]) > 1e-5) throw Error('água fora do plano'); }); });
+  if (Math.abs(A - area(L)) > 1e-4) throw Error('área ' + A + ' em vez de ' + area(L));
+  // pontos ao acaso: exatamente uma água por cima de cada um
+  const r = rnd(7), xs = L.map(p => p[0]), ys = L.map(p => p[1]); for (let i = 0; i < 25; i++) { const p = [Math.min(...xs) + r() * (Math.max(...xs) - Math.min(...xs)), Math.min(...ys) + r() * (Math.max(...ys) - Math.min(...ys))]; if (!inPoly(p, L)) continue; const n = F.filter(f => inPoly(p, f.o.map(i => s.verts[i])) && !f.h.some(h => inPoly(p, h.map(i => s.verts[i])))).length; if (n !== 1) throw Error(n + ' águas no mesmo ponto'); }
+  return s;
+}
+{ const s = skel(rect); t('retângulo: 4 águas e cumeeira a meia largura', s.faces.length === 4 && Math.abs(s.tmax - 3) < 1e-9); }
+{ const s = skel(rect, [1, 0, 1, 0]); t('retângulo com duas empenas: 2 águas', s.faces.filter(f => f.w > 0).length === 2); }
+t('L: 6 águas', skel(Lsh).faces.length === 6); t('T: 8 águas', skel(Tsh).faces.length === 8); t('U: 8 águas', skel(Ush).faces.length === 8);
+t('pátio (buraco) coberto', tryy(() => { const s = R.skeleton([[[0, 0], [10, 0], [10, 10], [0, 10]], [[3, 3], [3, 7], [7, 7], [7, 3]]], null, {}); const A = s.faces.reduce((z, f) => z + area(f.o.map(i => s.verts[i])) - f.h.reduce((q, h) => q + Math.abs(area(h.map(i => s.verts[i]))), 0), 0); if (Math.abs(A - 84) > 1e-6) throw Error('área ' + A); }) === '');
+t('água ao lado de empena na mesma direção não encrava', tryy(() => { const L = [[0, 0], [6, 0], [6, -1], [10, -1], [10, 6], [0, 6]]; R.skeleton([L], [[0, 1, 1, 1, 1, 1]], {}); const b = R.build([{o: L, h: []}], {type: 'quatro', sides: {'0:0': 'empena'}}); tight(b.def); }) === '', tryy(() => { tight(R.build([{o: [[0, 0], [6, 0], [6, -1], [10, -1], [10, 6], [0, 6]], h: []}], {type: 'quatro', sides: {'0:0': 'empena'}}).def); }));
+{ const bad = []; for (let s = 1; s <= 200; s++) { const r = rnd(s * 31 + 5), L = ortho(r), sides = {}; L.forEach((_, i) => { if (r() < 0.35) sides['0:' + i] = 'empena'; }); const e = tryy(() => { if (!(tight(R.build([{o: L, h: []}], {type: 'quatro', sides}).def) > 0)) throw Error('volume'); }); if (e) bad.push(s + ': ' + e); } t('200 escolhas de empenas ao acaso fecham', !bad.length, bad.length + ' ' + bad.slice(0, 4).join(' | ')); }
+for (const [nm, gen] of [['ortogonais', ortho], ['oblíquos', star]]) for (const gb of [0, 1]) { const bad = []; for (let s = 1; s <= 300; s++) { const L = gen(rnd(s * 7919 + 13)), g = R.gableEdges(L), e = tryy(() => { skel(L, gb ? L.map((_, i) => g.has(i) ? 0 : 1) : null); }); if (e) bad.push(s + ': ' + e); } t('300 contornos ' + nm + (gb ? ' com empenas' : '') + ': sem buracos nem sobreposição', !bad.length, bad.length + ' ' + bad.slice(0, 3).join(' | ')); }
+
+// sólidos completos (com chaminé e janela de telhado)
+for (const type of ['plano', 'uma', 'duas', 'quatro', 'mansarda']) { const bad = []; for (const gen of [ortho, star]) for (let s = 1; s <= 80; s++) { const L = gen(rnd(s * 104729 + 7)), e = tryy(() => { const b = R.build([{o: L, h: []}], {type, drop: 2.7, chimneys: [{x: L[0][0] + 1, y: L[0][1] + 1}], skylights: [{x: L[0][0] + 1.5, y: L[0][1] + 1.6}]}); if (!(tight(b.def) > 0)) throw Error('volume'); }); if (e) bad.push(s + ': ' + e); } t(type + ': 160 telhados fechados, sem NaN', !bad.length, bad.slice(0, 3).join(' | ')); }
+{ const b = R.build([{o: rect, h: []}], {type: 'quatro', pitch: 50, overhang: 0.4}), F = b.def.parts.filter(p => /agua#/.test(p[0])).map(p => K.newell(b.def, b.def.f[p[1]].o)); t('inclinação de 50 % em todas as águas', F.length === 4 && F.every(n => Math.abs(Math.hypot(n[0], n[2]) / n[1] - 0.5) < 1e-4)); t('altura da cumeeira', Math.abs(b.info.ridge - (0.2 * Math.hypot(1, 0.5) + 3 * 0.5)) < 1e-4, b.info.ridge); t('graus', Math.abs(b.info.deg - 26.565) < 0.01); }
+{ const a = R.build([{o: rect, h: []}], {type: 'duas', axis: 0}), b = R.build([{o: rect, h: []}], {type: 'duas', axis: 90}); t('rodar a cumeeira muda a altura', b.info.ridge > a.info.ridge + 0.5); t('duas empenas levantadas até às águas', a.info.gables === 2 && b.info.gables === 2, a.info.gables + '/' + b.info.gables); }
+{ const a = R.build([{o: rect, h: []}], {type: 'quatro', sides: {'0:1': 'empena'}}); t('trocar um lado para empena', a.info.planes === 3 && a.info.gables === 1, a.info.planes + '/' + a.info.gables); }
+{ const b = R.build([{o: rect, h: []}], {type: 'quatro', skylights: [{x: 5, y: 1.4}, {x: 5, y: 2.95}]}); t('janela de telhado que não cabe avisa e não estraga', b.info.notes.length === 1 && tight(b.def) > 0); t('janela de telhado abre a água', b.def.parts.filter(p => /agua#/.test(p[0])).some(p => (b.def.f[p[1]].h || []).length === 1)); }
+{ const b = R.build([{o: [[0, 0], [9, 0], [9, 4], [5, 4], [5, 4.6], [4, 4.6], [4, 4], [0, 4]], h: []}], {type: 'quatro', overhang: 1.4}); t('beiral grande em reentrâncias pequenas continua fechado', tight(b.def) > 0); }
+
+// todos os modelos da app, com todos os tipos
+for (const k of Object.keys(P.PLANS)) { const m = P.plan(k).model, L = K.levels.list(m), bad = []; for (const type of R.TYPES.map(x => x[0])) for (const l of L) { if (!K.levels.roofAreas(m, L.indexOf(l)).length) continue; const c = JSON.parse(JSON.stringify(m)), r = K.levels.setRoof(c, l.id, {type}); if (!r.ok) { bad.push(type + ': ' + r.reason); continue; } const d = c.defs[K.getInst(c, r.inst).def], e = tryy(() => { if (!(tight({v: d.geo.v, f: d.geo.f}) > 0)) throw Error('volume'); }); if (e) bad.push(type + ': ' + e); } t('modelo ' + k + ': os 5 telhados fecham', !bad.length, bad.join(' | ')); }
+done();

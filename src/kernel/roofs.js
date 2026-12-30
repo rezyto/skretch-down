@@ -87,7 +87,7 @@
         }));
       }));
       const cutAt = [o.tmax != null ? o.tmax - t : Infinity, S.length ? S[0] - t : Infinity], stopNow = Math.min(...cutAt);
-      if (!isFinite(dt) && !isFinite(stopNow)) throw new Error('não há como fechar este telhado');
+      if (!isFinite(dt) && !isFinite(stopNow)) return finish(cur.map(L => L.map(v => v.id).filter((v, i, a) => v !== a[(i + 1) % a.length])));   // rodeado de empenas: fecha a direito
       const hitStop = stopNow <= dt + 1e-7; if (hitStop) dt = stopNow;
       const t1 = t + dt, low = level; level = [];
       const nx = cur.map(L => L.map(v => ({e: v.e, p: [v.p[0] + v.vx * dt, v.p[1] + v.vy * dt], a: v.id})));
@@ -166,12 +166,13 @@
       return Object.assign(base, {H, faces: [{p: eaves[0].map(p => [p[0], p[1], H(p[0], p[1])]), h: eaves.slice(1).map(h => h.map(p => [p[0], p[1], H(p[0], p[1])])), up: [-d[0], -d[1]], src: 0, tan}], down: d});
     }
     const w = all.map((P, j) => P.map((_, i) => gab[j].has(i) ? 0 : 1)), o = s.overhang * k, steep = s.steep / 100;
-    const sk = skeleton(eaves, w, s.type === 'mansarda' ? {stops: [o + s.brk]} : {});
-    const h = s.type === 'mansarda' ? t => t <= o + s.brk ? dy + (t - o) * steep : dy + s.brk * steep + (t - o - s.brk) * tan : t => dy + (t - o) * tan;
-    const faces = sk.faces.filter(f => f.w > 0).map(f => { const e = sk.edges[f.src], q = i => [sk.verts[i][0], sk.verts[i][1], h(sk.verts[i][2])]; return {p: f.o.map(q), h: f.h.map(H => H.map(q)), up: [e.nx, e.ny], src: f.src, band: f.band, tan: s.type === 'mansarda' && !f.band ? steep : tan}; });
+    const man = s.type === 'mansarda', kick = man && o > 1e-6, sk = skeleton(eaves, w, man ? {stops: [o, o + s.brk]} : {});   // mansarda: beiral deitado, água íngreme até à quebra, água de cima
+    const h = man ? t => t <= o ? dy + (t - o) * tan : t <= o + s.brk ? dy + (t - o) * steep : dy + s.brk * steep + (t - o - s.brk) * tan : t => dy + (t - o) * tan;
+    const faces = sk.faces.filter(f => f.w > 0).map(f => { const e = sk.edges[f.src], q = i => [sk.verts[i][0], sk.verts[i][1], h(sk.verts[i][2])]; return {p: f.o.map(q), h: f.h.map(H => H.map(q)), up: [e.nx, e.ny], src: f.src, band: f.band, tan: man && f.band === (kick ? 1 : 0) ? steep : tan}; });
+    sk.top.forEach(L => { const p = L.map(i => [sk.verts[i][0], sk.verts[i][1], h(sk.verts[i][2])]); if (p.length > 2) faces.push({p, h: [], up: [0, 1], src: -1, band: 9, tan: 0}); });
     if (!faces.length) throw new Bad('Este contorno não dá para um telhado inclinado.');
     const Hf = (x, y) => { let b = null; for (const f of faces) { const a = f.p[0], z = a[2] + ((x - a[0]) * f.up[0] + (y - a[1]) * f.up[1]) * f.tan; if (inPoly([x, y], f.p) && !f.h.some(q => inPoly([x, y], q))) return z; let d = Infinity; f.p.forEach((p, i) => { const q = f.p[(i + 1) % f.p.length], X = q[0] - p[0], Y = q[1] - p[1], l = X * X + Y * Y || 1, u = Math.max(0, Math.min(1, ((x - p[0]) * X + (y - p[1]) * Y) / l)); d = Math.min(d, Math.hypot(p[0] + X * u - x, p[1] + Y * u - y)); }); if (!b || d < b.d) b = {d, z}; } return b.z; };
-    return Object.assign(base, {H: Hf, faces, sk, steps: sk.faces.filter(f => f.step)});
+    return Object.assign(base, {H: Hf, faces, sk, steps: sk.faces.filter(f => f.step).map(f => ({p: f.o.map(i => [sk.verts[i][0], sk.verts[i][1], h(sk.verts[i][2])]), h: []}))});
   }
 
   const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -225,15 +226,16 @@
       B.part(key + '/agua#' + fi, 'agua', {uv: [...u, ...vv]}); B.face(f.p.map(p => to3(p, p[2])), hs.map(h => h.map(p => to3(p, p[2]))));
       [f.p, ...f.h].forEach(P => P.forEach((a, i) => { const b = P[(i + 1) % P.length]; edge.set(ek(a, b), {a, b, f}); }));
       const pr = area(f.p) - f.h.reduce((z, h) => z + Math.abs(area(h)), 0); info.area += pr * Math.hypot(1, f.tan); info.planes++; f.p.forEach(p => { info.ridge = Math.max(info.ridge, p[2]); });
-      { const c = f.p.reduce((z, p) => [z[0] + p[0] / f.p.length, z[1] + p[1] / f.p.length], [0, 0]), q = inPoly(c, f.p) ? c : K.interiorPoint(f.p.map(p => [p[0], p[1]]), []) || c, a = f.p[0]; info.labels.push({p: [q[0], q[1], a[2] + ((q[0] - a[0]) * f.up[0] + (q[1] - a[1]) * f.up[1]) * f.tan], pct: f.tan * 100, area: pr * Math.hypot(1, f.tan)}); }
+      { const c = f.p.reduce((z, p) => [z[0] + p[0] / f.p.length, z[1] + p[1] / f.p.length], [0, 0]), q = inPoly(c, f.p) ? c : K.interiorPoint(f.p.map(p => [p[0], p[1]]), []) || c, a = f.p[0]; if (f.tan <= s.pitch / 100 + 1e-9 && pr > 3) info.labels.push({p: [q[0], q[1], a[2] + ((q[0] - a[0]) * f.up[0] + (q[1] - a[1]) * f.up[1]) * f.tan], pct: f.tan * 100, area: pr * Math.hypot(1, f.tan)}); }
     });
     B.part(key + '/forro', 'forro'); faces.forEach(f => { const hs = [...f.h, ...cuts.filter(c => c.f === f).map(c => c.top.slice().reverse())]; B.face(f.p.slice().reverse().map(p => to3(p, p[2] - dy)), hs.map(h => h.slice().reverse().map(p => to3(p, p[2] - dy)))); });
+    (R.steps || []).forEach((f, i) => { B.part(key + '/ressalto#' + i, 'parede'); B.face(f.p.map(p => to3(p, p[2]))); B.part(key + '/ressalto-tras#' + i, 'forro'); B.face(f.p.slice().reverse().map(p => to3(p, p[2] - dy))); f.p.forEach((a, k) => { const b = f.p[(k + 1) % f.p.length]; edge.set(ek(a, b), {a, b, f: null}); }); });
     const rim = []; edge.forEach((e, k) => { if (!edge.has(ek(e.b, e.a))) rim.push(e); });
     B.part(key + '/testa', 'testa'); rim.forEach(({a, b}) => B.face([to3(a, a[2] - dy), to3(b, b[2] - dy), to3(b, b[2]), to3(a, a[2])]));
     info.eave = Math.max(info.eave, ...faces.map(f => Math.max(...f.p.map(p => -p[2])) * -1));
     // cumeeira e rincões: capa ao longo das arestas para fora
     let nr = 0; if (/^telha|^ardosia/.test(s.mat)) edge.forEach((e, k) => {
-      const o = edge.get(ek(e.b, e.a)); if (!o || k > ek(e.b, e.a)) return; const dx = e.b[0] - e.a[0], dyy = e.b[1] - e.a[1], l = Math.hypot(dx, dyy); if (l < 0.15) return;
+      const o = edge.get(ek(e.b, e.a)); if (!o || !o.f || !e.f || k > ek(e.b, e.a)) return; const dx = e.b[0] - e.a[0], dyy = e.b[1] - e.a[1], l = Math.hypot(dx, dyy); if (l < 0.15) return;
       const s1 = [dyy / l, -dx / l], hAt = (f, p) => f.p[0][2] + ((p[0] - f.p[0][0]) * f.up[0] + (p[1] - f.p[0][1]) * f.up[1]) * f.tan, w = 0.11;
       const side = (p, k2, f) => { const q = [p[0] + s1[0] * w * k2, p[1] + s1[1] * w * k2]; return to3(q, hAt(f, q) + 0.012); };
       const mid = (e.a[2] + e.b[2]) / 2, m = [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], fr = o.f, fl = e.f;   // e.f está à esquerda de a→b
@@ -259,7 +261,7 @@
     if (s.ceiling && !all.slice(1).length) { const Q = offsetFit(L, -s.wallT); if (Q.k > 0.99) B.part(key + '/teto', 'teto').prism(Q.poly, 0, 0.1); }
     // caleiras ao longo dos beirais (lados com água)
     if (s.gutter && s.overhang * R.k > 0.08) eaves.forEach((P, k) => {
-      const n = P.length, eaveY = s.type === 'uma' ? null : dy - s.overhang * R.k * (s.type === 'mansarda' ? s.steep / 100 : R.tan), low = i => s.type === 'uma' ? (() => { const a = P[i], b = P[(i + 1) % n], m = Math.min(...faces[0].p.map(p => p[2])); return Math.abs(R.H(a[0], a[1]) - m) < 1e-4 && Math.abs(R.H(b[0], b[1]) - m) < 1e-4; })() : !R.gab[k].has(i) && kinds[k][i] === 'livre';
+      const n = P.length, eaveY = s.type === 'uma' ? null : dy - s.overhang * R.k * R.tan, low = i => s.type === 'uma' ? (() => { const a = P[i], b = P[(i + 1) % n], m = Math.min(...faces[0].p.map(p => p[2])); return Math.abs(R.H(a[0], a[1]) - m) < 1e-4 && Math.abs(R.H(b[0], b[1]) - m) < 1e-4; })() : !R.gab[k].has(i) && kinds[k][i] === 'livre';
       const O = offset(P, 0.11), I = offset(P, 0.035); if (!O || !I) return;
       P.forEach((a, i) => {
         if (!low(i)) return; const j = (i + 1) % n, b = P[j], y = (eaveY == null ? R.H(a[0], a[1]) : eaveY) - 0.02, run = (Z, z0) => [low((i - 1 + n) % n) ? Z[i] : proj(Z[i], a, b, a), low(j) ? Z[j] : proj(Z[j], a, b, b)], o1 = run(O), i1 = run(I), e1 = [a, b];

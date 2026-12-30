@@ -59,7 +59,7 @@ lvBox.addEventListener('pointerdown', e => { const b = e.target.closest('[data-l
 lvBox.addEventListener('click', e => {
   const b = e.target.closest('[data-lv]'); if (!b || lvHeld) return; const v = b.dataset.lv;
   if (v === 'tudo') { view({v: 'tudo'}); if (A.planMode) A.setView('iso'); return; }
-  const l = list()[+v], same = l.id === at().id, md = mode(); if (same && md === 'corte') { view({v: 'so'}); A.toast('Só o ' + l.name + '. Toca outra vez para veres os de baixo'); } else { view({at: l.id, v: 'corte'}); if (!same || md === 'tudo') A.hint(l.name + ' · os pisos acima estão escondidos'); }
+  const l = list()[+v], same = l.id === at().id, md = mode(); if (same && md === 'corte') { view({v: 'so'}); A.toast('Só o ' + l.name + '. Toca outra vez para veres os de baixo'); } else { view({at: l.id, v: 'corte'}); if (!same || md === 'tudo') A.hint(l.name + ': o que está por cima fica escondido'); }
 });
 
 /* ---- o piso de baixo, esbatido, quando se desenha em cima ---- */
@@ -96,7 +96,7 @@ const HOUSE = [[0, 0], [7, 0], [7, 4.6], [0, 4.6]];
 function withWalls(B, L, y0, y1, c) { const W = SO.builder({p: {mat: 'reboco', tint: c || '#eceae4'}}); W.part('p', 'p').prism(L, y0, y1); W.end(); const n = B.v.length; return {v: [...B.v, ...W.v], f: [...B.f, ...W.f.map(f => Object.assign({}, f, {o: f.o.map(i => i + n)}))]}; }
 const roofPic = (t, mat) => pic('t' + t + mat, () => withWalls(RF.build([{o: HOUSE, h: []}], {type: t, mat, gutter: false, pitch: t === 'uma' ? 28 : 55, overhang: 0.4, parapet: 0.8, ceiling: false}).def, HOUSE, -2.4, 0));
 const stairPic = t => pic('e' + t, () => SR.build({type: t, rail: 'nenhum', body: t === 'caracol' ? 'central' : 'macica', H: 2.6, w: 1}).def, {ang: t === 'reta' ? -40 : 35, w: 84, h: 64});
-const railPic = t => pic('g' + t, () => SR.buildGuard({pts: [[-0.9, 0], [0.9, 0]], rail: t, h: 1.1}), {ang: 25, w: 84, h: 56});
+const railPic = t => pic('g' + t, () => SR.buildGuard({pts: [[-0.9, 0], [0.9, 0]], rail: t, h: 1.1, mRail: 'zinco'}), {ang: 25, w: 84, h: 56});
 
 /* ================================================================ painel */
 const P = h('section', 'hpanel'); P.id = 'housePanel'; P.setAttribute('role', 'dialog'); P.style.display = 'none'; document.body.append(P);
@@ -227,7 +227,7 @@ function roofPanel(level, o) {
   // sítio livre para uma janela de telhado (a meio da maior água) ou chaminé (perto da cumeeira)
   function spot(a) {
     const s = surf(); if (!s) { const q = areaNow()[0]; if (!q || a === 'win') return null; const x = q.o.map(v => v[0]), y = q.o.map(v => v[1]); return {x: Math.min(...x) + 1 + (p.spec.chimneys || []).length * 1.5, y: Math.min(...y) + 1, w: 0.6, d: 0.45}; }
-    const busy = [...(p.spec.skylights || []), ...(p.spec.chimneys || [])], F0 = s.faces.filter(f => f.band !== 0 || s.sk && full().type !== 'mansarda').slice().sort((q, w) => Math.abs(SO.area(w.p)) - Math.abs(SO.area(q.p))), W0 = s.L;
+    const busy = [...(p.spec.skylights || []), ...(p.spec.chimneys || [])], cv = norm([A.camera.position.x - A.target.x, 0, A.camera.position.z - A.target.z]), rk = f => Math.abs(SO.area(f.p)) * (1.15 + (-f.up[0] * cv[0] + f.up[1] * cv[2])), F0 = s.faces.filter(f => a !== 'win' || f.tan < 1.5).slice().sort((q, w) => rk(w) - rk(q)), W0 = s.L;
     for (const f of F0) { const T = [-f.up[1], f.up[0]], c = K.interiorPoint(f.p.map(q => [q[0], q[1]]), f.h.map(z => z.map(q => [q[0], q[1]]))), xs = f.p.map(q => (q[0]) * T[0] + q[1] * T[1]), ys = f.p.map(q => q[0] * f.up[0] + q[1] * f.up[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); void c;
       for (const v of a === 'win' ? [0.45, 0.35, 0.55] : [0.7, 0.6, 0.8]) for (const u of a === 'win' ? [0.5, 0.35, 0.65, 0.22, 0.78, 0.12, 0.88] : [0.25, 0.75, 0.4, 0.6]) { const X = x0 + (x1 - x0) * u, Y = y0 + (y1 - y0) * v, q = {x: T[0] * X + f.up[0] * Y, y: T[1] * X + f.up[1] * Y}, k = a === 'win' ? 0.95 : 0.55; if (![[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([m, n]) => SO.inPoly([q.x + T[0] * m * k * 0.7 + f.up[0] * n * k, q.y + T[1] * m * k * 0.7 + f.up[1] * n * k], f.p)) || !SO.inPoly([q.x, q.y], W0) || busy.some(b => Math.hypot(b.x - q.x, b.y - q.y) < 1.3)) continue; return a === 'win' ? {x: r3(q.x), y: r3(q.y), w: 0.78, l: 1.18} : {x: r3(q.x), y: r3(q.y), w: 0.6, d: 0.45}; } }
     return null;
@@ -270,7 +270,9 @@ function stairPanel(id) {
     railH: {label: 'Altura da guarda', unit: 'm', min: 0.8, max: 1.3, step: 0.05, get: () => SR.fill(p.spec).railH, set: v => { p.spec.railH = r3(v); refresh(); }}
   };
   function again() { if (!p.moved && !p.edit) p.auto = true; refresh(); }
-  p.get = k => SR.fill(p.spec)[k]; p.set = (k, v) => { p.spec[k] = v; if (k === 'type') { delete p.spec.n; delete p.spec.tread; if (v === 'caracol' && p.spec.body === 'macica') p.spec.body = 'central'; else if (v !== 'caracol' && p.spec.body === 'central' && !p.spec.keepBody) p.spec.body = 'macica'; again(); return; } refresh(); };
+  p.get = k => SR.fill(p.spec)[k]; p.set = (k, v) => { p.spec[k] = v; if (k === 'type') { delete p.spec.n; delete p.spec.tread; if (v === 'caracol' && p.spec.body === 'macica') p.spec.body = 'central'; else if (v !== 'caracol' && p.spec.body === 'central' && !p.spec.keepBody) p.spec.body = 'macica'; again(); follow(); return; } refresh(); };
+  // a escada mudou de sítio para fora da parte à vista: a câmara vai ter com ela
+  function follow() { if (!p.inst) return; const b = boxOf([p.inst]).getCenter(new THREE.Vector3()), q = A.scr([b.x, b.y, b.z]); if (!q.ok || q.x < 60 || q.x > innerWidth - 60 || q.y < 110 || q.y > innerHeight - pH - 50) lookStair(); }
   p.act = a => {
     if (a === 'rot') { p.moved = true; const q = p.T.slice(); q[12] = q[14] = q[13] = 0; const R = K.M4.multiply(K.M4.rotationY(Math.PI / 2), q); R[12] = p.T[12]; R[13] = p.T[13]; R[14] = p.T[14]; p.T = K.M4.clean(R); refresh(); }
     if (a === 'flip') { p.moved = true; p.spec.flip = !p.spec.flip; refresh(); } if (a === 'fix') { p.spec.w = Math.max(0.9, SR.fill(p.spec).w); delete p.spec.n; delete p.spec.tread; p.spec.railH = Math.max(1, SR.fill(p.spec).railH); if (p.spec.rail === 'nenhum') p.spec.rail = 'barras'; delete p.spec.head; again(); }
@@ -283,7 +285,7 @@ function stairPanel(id) {
     else if (p.tab === 'b') b += `<div class="hcf"><div><b>${dec(B, 1)}</b><span>cm · 2E + C</span><em class="${B >= 60 && B <= 65 ? 'ok' : 'no'}">${q ? q.comfort : ''}</em></div><div class="hbar"><i style="left:${pos}%"></i></div></div>` + two(step('n', 'Degraus', l ? n0(l.n) : '—'), step('tread', 'Cobertor', l ? dec(l.C * 100, 1) + ' cm' : '—')) + `<ul class="hru">${(q ? q.rules : []).filter(r => !/^2E/.test(r.text)).map(r => `<li class="${r.ok === false ? 'no' : r.ok ? 'ok' : 'tip'}">${ico(r.ok ? 'check' : 'info')}<span>${esc(r.text)}</span><small>${esc(r.ref)}</small></li>`).join('')}</ul><p class="hnt">${SR.NOTE}</p>`;
     else if (p.tab === 'c') b += seg('body', s.type === 'caracol' ? SR.BODIES.filter(z => z[0] !== 'laterais').map(z => z[0] === 'central' ? ['central', 'Leve'] : z) : SR.BODIES, s.body) + sw('mStep', ['carvalho', 'nogueira', 'marmore', 'betao'], s.mStep, 'Degraus') + sw('mBody', ['reboco', 'betao', 'carvalho', 'metal-preto'], s.mBody, 'Estrutura') + (s.body !== 'macica' && s.type !== 'caracol' ? tog('risers', 'Espelhos fechados', s.risers) : '');
     else b += cards('rail', RAILS.map(([k, t]) => [k, t, k === 'nenhum' ? '' : railPic(k)]), s.rail) + sw('mRail', ['metal-preto', 'inox', 'carvalho', 'tinta-branca'], s.mRail, 'Material') + seg('side', [['auto', 'Onde falta parede'], ['esq', 'Esq.'], ['dir', 'Dir.'], ['ambos', 'Ambos']], s.side);
-    const sub = l ? `${l.n} × ${dec(l.E * 100, 1)} cm · ${f2(l.w)} × ${f2(l.d)} m` : 'Do ' + L[i].name + ' para cima', note = q && q.notes[0];
+    const sub = l ? `${l.n} × ${dec(l.E * 100, 1)} cm · ${dec(l.w, 2)} × ${dec(l.d, 2)} m` : 'Do ' + L[i].name + ' para cima', note = q && q.notes[0];
     return frame('Escada', sub, b + (bad.length && p.tab !== 'b' ? `<button type="button" class="hfix" data-act="fix">${ico('info')}<span>${esc(bad[0].text)}</span><b>Corrigir</b></button>` : '') + (p.addUp && p.tab === 'a' ? `<p class="hnt">Cria também o piso de cima, com as paredes de fora.</p>` : note && p.tab === 'a' ? `<p class="hnt">${esc(note)}</p>` : ''), p.edit ? 'Guardar' : 'Colocar escada', q ? `<span class="hbd ${bad.length ? 'no' : 'ok'}">${ico(bad.length ? 'info' : 'check')}${bad.length ? plural(bad.length, 'aviso', 'avisos') : 'Regras ok'}</span>` : '');
   };
   p.msg = p.edit ? 'Escada mudada' : r => p.addUp ? 'Escada e piso novo feitos' : 'Escada feita'; p.then = r => { selectInst(r.id); };
@@ -303,7 +305,7 @@ A.registerTool({id: 'stair', hint: 'Escolhe a forma: a escada ajusta-se à altur
 
 /* ================================================================ Guarda, varanda e alpendre */
 const KINDS = [['varanda', 'Varanda'], ['alpendre', 'Alpendre'], ['guarda', 'Guarda']];
-const kindPic = k => pic('k' + k, () => k === 'varanda' ? SR.buildBalcony({w: 2.6, d: 1.2}) : k === 'alpendre' ? SR.buildPorch({w: 3.2, d: 2.2}) : SR.buildGuard({pts: [[-1.2, 0.6], [1.2, 0.6], [1.2, -0.6]], rail: 'barras'}), {ang: k === 'guarda' ? 30 : 205 - 180 + 5});
+const kindPic = k => pic('k' + k, () => k === 'varanda' ? SR.buildBalcony({w: 2.6, d: 1.2}) : k === 'alpendre' ? SR.buildPorch({w: 3.2, d: 2.2}) : SR.buildGuard({pts: [[-1.2, 0.6], [1.2, 0.6], [1.2, -0.6]], rail: 'barras', mRail: 'zinco'}), {ang: k === 'guarda' ? 30 : 205 - 180 + 5});
 function railPanel(kind, id) {
   const it = id && inst(id), L = list(), first = L.length > 1 ? 'varanda' : 'alpendre', p = openPanel('rail', {title: 'Guarda', sub: kind || first, inst: id || null, edit: !!id, casa0: st0().at ? st0() : null, spec: it ? strip(A.model.defs[it.def].params) : {}, T: it ? it.T.slice() : null, whole: true, pts: null});
   const def = () => Object.assign({}, SR.EXTRA[p.sub], p.spec), lvl = () => { const M = LV.list(p.base), i = M.findIndex(l => l.id === (st0().at || '')); if (p.sub === 'alpendre') return M.find(l => l.id === LV.BASE) || M[0]; if (p.sub === 'varanda') return M[i] && M[i].y > 0.5 ? M[i] : M[M.length - 1]; return i >= 0 ? M[i] : M[M.length - 1]; };

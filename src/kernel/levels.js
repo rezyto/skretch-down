@@ -139,7 +139,7 @@
     return out;
   }
   // forma da laje por baixo do piso i (sem os vãos)
-  function slabArea(m, i) { const L = list(m); return i < 1 ? [] : region([...outlines(m, L[i - 1].y), ...outlines(m, L[i].y)]); }
+  function slabArea(m, i) { const L = list(m); if (i < 1) return []; const up = outlines(m, L[i].y), roofed = (m.roofs || []).some(r => r.level === L[i - 1].id); return region(roofed && up.length ? up : [...outlines(m, L[i - 1].y), ...up]); }   // o que tem telhado próprio não leva laje
 
   function slabs(m, st) {
     if (!has(m)) return; const L = list(m);
@@ -169,7 +169,7 @@
         const RO = r.o.map(XY), RH = r.h.map(h => h.map(XY)), F = fl.map(f => ({f, o: f.o.map(v => XY(m.v[v])), h: (f.h || []).map(h => h.map(v => XY(m.v[v])))})), inF = (p, f) => inPoly(p, f.o) && !f.h.some(h => inPoly(p, h));
         const inRoom = p => inPoly(p, RO) && !RH.some(h => inPoly(p, h));
         const covered = now.some(P => region([P], []).some(q => { const ip = K.interiorPoint(q.o, []); return ip && probe(P).some(p => F.some(f => inF(p, f))); }));
-        const touched = moved && (was.some(P => region([P]).length && region([RO], [P]).reduce((s, a) => s + area(a.o) + a.h.reduce((z, h) => z + area(h), 0), 0) < area(RO) - 1e-6));
+        const touched = moved && (was.some(P => region([P]).length && region([RO], [P]).reduce((s, a) => s + area(a.o) + a.h.reduce((z, h) => z + area(h), 0), 0) < Math.abs(area(RO)) - 1e-6));
         if (!covered && !touched) continue;
         const onWas = p => was.some(P => P.some((a, k) => K.segParam([p[0], p[1], 0], [a[0], a[1], 0], [P[(k + 1) % P.length][0], P[(k + 1) % P.length][1], 0]).d < 1e-5)), onRoom = p => [RO, ...RH].some(P => P.some((a, k) => K.segParam([p[0], p[1], 0], [a[0], a[1], 0], [P[(k + 1) % P.length][0], P[(k + 1) % P.length][1], 0]).d < 1e-5));
         const lines = [], seen = new Set(); fl.forEach(f => eachEdge(f, (a, b) => { const k = ekey(a, b); if (seen.has(k)) return; seen.add(k); const A = XY(m.v[a]), B = XY(m.v[b]), M = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; if (onRoom(M) || onWas(M)) return; lines.push([A, B]); }));
@@ -304,7 +304,7 @@
       m.roofs = r ? m.roofs.map(z => z === r ? n : z) : [...(m.roofs || []), n]; const st = sync(m); if (st.error) throw new Error(st.error); const z = roofOf(m, n.id); return {id: n.id, inst: z.inst, notes: st.notes, info: defOf(m, z.inst).params};
     });
   }
-  function removeRoof(m, id) { return guard(m, () => { const r = roofOf(m, id); if (!r) return {ok: false, reason: 'Sem telhado.'}; open(m); drop(m, r.inst); m.roofs = m.roofs.filter(z => z !== r); if (!m.roofs.length) delete m.roofs; return {}; }); }
+  function removeRoof(m, id) { return guard(m, () => { const r = roofOf(m, id); if (!r) return {ok: false, reason: 'Sem telhado.'}; open(m); drop(m, r.inst); m.roofs = m.roofs.filter(z => z !== r); if (!m.roofs.length) delete m.roofs; const st = sync(m); if (st.error) throw new Error(st.error); return {}; }); }
   // ponto do mundo → planta do telhado, e a altura da água nesse ponto
   function roofAt(m, id, p) { const r = roofOf(m, id), L = list(m), i = r ? L.findIndex(l => l.id === r.level) : -1; if (i < 0) return null; const q = [p[0], -p[2]]; for (const A of roofAreas(m, i)) { if (!inPoly(q, A.o)) continue; const s = K.roofs.fill(specOf(r)); if (s.type === 'plano') return {x: q[0], y: q[1], h: s.t}; try { return {x: q[0], y: q[1], h: K.roofs.surface(A, s).H(q[0], q[1])}; } catch (e) { return null; } } return null; }
 
