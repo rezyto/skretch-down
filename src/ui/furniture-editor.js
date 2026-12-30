@@ -133,6 +133,7 @@
     contact.rotation.x = -Math.PI / 2; contact.renderOrder = -1; scene.add(contact);
     G = {R, scene, sun, ground, world, over, cam, contact, meshes: [], ray: new THREE.Raycaster(), dirty: true, raf: 0, w: 0, h: 0, lineMat: new THREE.LineBasicMaterial({color: 0x1B1D21, transparent: true, opacity: 0.45}),
       selMat: new THREE.LineBasicMaterial({color: ACC, transparent: true, opacity: 0.95})};
+    if (window.SkretchStudio && FMF()) { FMF().studio = window.SkretchStudio.matsFor(R, req, window.SkretchRender.soft ? .5 : 1); D.cv.addEventListener('webglcontextrestored', () => { FMF().studio.reset(); FMF().studio.tx.reset(); if (S && S.res) buildMeshes(); }, false); }
     D.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); }, false);
     return G;
   }
@@ -166,6 +167,7 @@
     G.raf = 0; if (!S || D.root.hidden) return;
     layout(); placeCam();
     if (S.doorAnim != null) { stepDoors(); }
+    if (FMF() && FMF().studio && FMF().studio.step()) req();   // uma textura por fotograma
     G.R.render(G.scene, G.cam);
     placeTags();
   }
@@ -192,8 +194,8 @@
       let mat = fmf.material(spec, 'studio');
       const on = sel && sel.has(p.key);
       let own = false;
-      if (on) { mat = mat.clone(); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = S.tab === 'materiais' ? 0.05 : 0.26; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1; }
-      else if (sel && S.ghost) { mat = mat.clone(); own = true; mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false; }
+      if (on) { mat = fmf.clone(mat); own = true; mat.emissive = new THREE.Color(ACC); mat.emissiveIntensity = S.tab === 'materiais' ? 0.05 : 0.26; mat.polygonOffset = true; mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1; }
+      else if (sel && S.ghost) { mat = fmf.clone(mat); own = true; mat.transparent = true; mat.opacity = 0.35; mat.depthWrite = false; }
       const mesh = new THREE.Mesh(g, mat); mesh.userData.part = p; mesh.userData.own = own;
       mesh.castShadow = m.kind !== 'vidro' && m.kind !== 'luz' && p.role !== 'decor'; mesh.receiveShadow = true;
       if (S.doors === 'open' && doorParts.has(p.key)) mesh.userData.door = doorOf(res, p);
@@ -1097,12 +1099,12 @@
   }
   function shot(res, w, h) {
     const grp = new THREE.Group(), fmf = FMF(), geos = [];
-    for (const p of res.parts) { const s = slotOf(res, p), m = FM().LIB[s.mat] || FM().LIB.lacado; const g = fmf.faceGeometry(res.geo, p.f0, p.f1, CAT().grainOf(p), m.tile || 1, s.grain === 'cross'); geos.push(g); grp.add(new THREE.Mesh(g, fmf.material(s, 'studio'))); }
+    for (const p of res.parts) { const s = slotOf(res, p), m = FM().LIB[s.mat] || FM().LIB.lacado; const g = fmf.faceGeometry(res.geo, p.f0, p.f1, CAT().grainOf(p), m.tile || 1, s.grain === 'cross'); geos.push(g); grp.add(new THREE.Mesh(g, fmf.material(s, 'studio', {sync: true}))); }
     G.world.visible = false; G.over.visible = false; G.contact.visible = false; G.scene.add(grp);
     const cam = new THREE.PerspectiveCamera(30, w / h, 0.02, 60), [mn, mx] = res.dims.box, c = new THREE.Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
     const rad = new THREE.Vector3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]).length() / 2, vf = 30 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * w / h), dist = rad / Math.sin(Math.min(vf, hf) / 2) * 1.02;
     const y = 28 * Math.PI / 180, p = 16 * Math.PI / 180; cam.position.set(c.x + dist * Math.sin(y) * Math.cos(p), c.y + dist * Math.sin(p), c.z + dist * Math.cos(y) * Math.cos(p)); cam.lookAt(c);
-    const rt = new THREE.WebGLRenderTarget(w * 2, h * 2, {samples: 4, type: THREE.UnsignedByteType}); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true; /* só assim o Three aplica o tone mapping e o sRGB num alvo fora do ecrã */ const buf = new Uint8Array(w * h * 16);
+    const rt = new THREE.WebGLRenderTarget(w * 2, h * 2, {samples: 4, type: THREE.UnsignedByteType}); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.texture.internalFormat = 'RGBA8'; rt.isXRRenderTarget = true; /* só assim o Three aplica o tone mapping e o sRGB num alvo fora do ecrã */ const buf = new Uint8Array(w * h * 16);
     let url = '';
     try { G.R.setRenderTarget(rt); G.R.setClearColor(0x000000, 0); G.R.clear(); G.R.render(G.scene, cam); G.R.readRenderTargetPixels(rt, 0, 0, w * 2, h * 2, buf); }
     finally { G.R.setRenderTarget(null); rt.dispose(); G.scene.remove(grp); geos.forEach(g => g.dispose()); G.world.visible = true; G.over.visible = true; G.contact.visible = true; }

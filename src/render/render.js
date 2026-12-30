@@ -163,7 +163,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function sunState() { if (effective() === 'noite') { const a = (200 + S.north) * Math.PI / 180; return {el: -14, dir: [Math.sin(a) * .8, .6, -Math.cos(a) * .8]}; } return SKY.sun({day: S.day, hour: S.h, lat: LAT, lon: LON, north: S.north}); }
   function setLight() {
     const w = W3, st = sunState(), key = [effective(), st.el.toFixed(2), st.dir.map(x => x.toFixed(3)), S.lights].join(); if (key === w.lightKey && w.env) return; w.lightKey = key;
-    const L = w.look = SKY.look(st.el), u = w.skyMat.uniforms; w.dir = st.dir; w.moon = effective() === 'noite' ? 1 : 0;
+    const L = w.look = SKY.look(st.el), u = w.skyMat.uniforms; if (w.night0 != null && Math.abs(L.night - w.night0) > .35) U.sdOn.value = 0; w.night0 = L.night; // de dia para noite: luz uniforme até o volume novo chegar w.dir = st.dir; w.moon = effective() === 'noite' ? 1 : 0;
     u.ZEN.value.fromArray(L.zen); u.HOR.value.fromArray(L.hor); u.SUN.value.fromArray(st.dir); u.SUNC.value.fromArray(L.sunCol); u.SI.value = L.sunI; u.NIGHT.value = L.night;
     const mk = (n) => new T.WebGLCubeRenderTarget(n, {type: T.HalfFloatType, generateMipmaps: false, depthBuffer: false}), cap = (rt, pure) => { u.PURE.value = pure; const cc = new T.CubeCamera(.1, 10, rt); cc.update(R, w.ss); };
     if (!w.bg) { w.bg = mk(512); w.envC = mk(128); w.pm = new T.PMREMGenerator(R); } cap(w.bg, 0); cap(w.envC, 1);
@@ -251,7 +251,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   const cam = A.camera, camKey = c => c.matrixWorld.elements.map(x => x.toFixed(5)).join() + c.projectionMatrix.elements[0].toFixed(5) + c.projectionMatrix.elements[5].toFixed(5);
   function overlays(view) { // linhas, guias, seleção e pré-visualizações de A.scene, por cima do mundo
     if (clean) return; const w = W3, sc = A.scene, H = A.helpers, draw = !PRESENT.has(A.tool) || A.planMode, bg = sc.background, off = [], hide = o => { if (o && o.visible) { o.visible = false; off.push(o); } };
-    sc.background = null; [A.meshF, A.meshB, EXT.matGroup].forEach(hide); (w.extLit || []).forEach(hide); if (!draw) { hide(H.grid); H.axLines.forEach(hide); }
+    sc.background = null; [A.meshF, A.meshB, EXT.matGroup].forEach(hide); (w.extLit || []).forEach(hide); if (!draw) { hide(H.grid); H.axLines.forEach(hide); } else if (A.planMode) hide(H.axLines[2]);
     const [ln, free] = A.lines, lm = ln && ln.material, dark = 0; void dark; if (ln) { if (draw) { w.edge.color.copy(lm.color); w.edge.opacity = A.planMode ? .85 : .5; w.edge.color.setHex(w.look.night > .5 ? 0xf2e9da : 0x1d1e20); ln.material = w.edge; } else hide(ln); }
     const fc = free && free.material.color.getHex(); if (free) free.material.color.setHex(w.look.night > .5 ? 0xffffff : 0x1d1e20);
     const G = EXT.instGroup; let sel = false; if (G && G.visible) { for (const o of G.children) if (o.userData.own) { sel = true; break; } if (!sel) hide(G); else G.children.forEach(o => { if (!o.userData.own) hide(o); }); }
@@ -329,7 +329,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function shot(w, h, o) {
     if (effective() === 'esboco' || busy) return null; const k = cam.clone(); k.clearViewOffset(); k.aspect = w / h; const s = A.modelBox().getBoundingSphere(new T.Sphere()), r = Math.max(1, s.radius);
     if (o.iso) { const d = new T.Vector3(1, .8, 1.2).normalize(), vf = k.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * k.aspect); k.position.copy(s.center).addScaledVector(d, r / Math.sin(Math.min(vf, hf) / 2) * (o.pad || .8)); k.up.set(0, 1, 0); k.lookAt(s.center); k.near = Math.max(.02, k.position.distanceTo(s.center) / 500); k.far = 2000; }
-    const small = o.iso ? .5 : 1, c = capture(Math.round(w * small), Math.round(h * small), {cam: k, samples: o.iso ? 3 : 12}); if (small === 1) return c; const b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d').drawImage(c, 0, 0, w, h); return b;
+    const small = o.iso ? .625 : 1, c = capture(Math.round(w * small), Math.round(h * small), {cam: k, samples: o.iso ? 4 : 12}); if (small === 1) return c; const b = document.createElement('canvas'); b.width = w; b.height = h; b.getContext('2d').drawImage(c, 0, 0, w, h); return b;
   }
 
   /* ---------- ligações ---------- */
@@ -343,7 +343,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     set(o) { for (const k of ['h', 'day', 'north', 'ev']) if (o && isFinite(o[k])) S[k] = +o[k]; if (o && 'lights' in o) S.lights = !!o.lights; S.north = ((S.north % 360) + 360) % 360; S.day = clamp(Math.round(S.day), 1, 365); S.h = clamp(S.h, 0, 24); if (W3) { W3.dirty = true; W3.lampsDirty = true; } chosen = chosen || S.style !== 'esboco'; persist(); A.req(); api.emit(); },
     on(f) { subs.push(f); return () => subs.splice(subs.indexOf(f), 1); }, emit() { subs.slice().forEach(f => { try { f(); } catch (e) { console.warn(e); } }); },
     capture, photo, dispose, touch() { if (W3) W3.dirty = W3.shadowDirty = true; A.req(); }, force(s) { force = s || null; if (W3) { W3.lightKey = ''; W3.dirty = true; } A.req(); }, clean(on) { clean = on ? 1 : 0; A.req(); },
-    get lamps() { return W3 ? W3.lampList : []; }, get ready() { return !!W3 && W3.on && !W3.tx.pending && !volBusy && !W3.volDirty && !!W3.vol; }, get idle() { return api.ready && W3.acc >= (api.samples || q().n || 1); },
+    get lamps() { return W3 ? W3.lampList : []; }, get ready() { return !!W3 && W3.on && !W3.dirty && !W3.tx.pending && !volBusy && !W3.volDirty && !!W3.vol; }, get idle() { return api.ready && W3.acc >= (api.samples || q().n || 1); },
     get stats() { return {eff: effective(), level, acc: W3 ? W3.acc : 0, tex: W3 && W3.tx.stats(), mats: W3 && W3.P.stats(), mem: Object.assign({}, R.info.memory), programs: R.info.programs.length, volMs: W3 && W3.volMs, navMs: api.navMs, frames: W3 && W3.frames, vol: W3 && W3.vol && W3.vol.g.n, expo: W3 && W3.expo}; }, get _w() { return W3; }
   };
   EXT.draw = draw; EXT.shot = shot;

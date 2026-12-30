@@ -16,7 +16,8 @@
   const T = root.THREE;
   const FM = () => root.FurnMat;
   const matCache = new Map(), texCache = new Map(), pend = new Map();
-  const api = {onReady: null};
+  const api = {onReady: null, studio: null,
+    clone(m) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; }}; // o clone do Three perde o remendo do shader
 
   /* ---------- acabamento ---------- */
   const FINS = ['mate', 'acet', 'brilho'];
@@ -56,6 +57,8 @@
   function key(spec, mode) { return mode + '|' + (spec.mat || '') + '|' + (spec.tint || '') + '|' + finishOf(spec); }
   function material(spec, mode, opts) {
     spec = spec || {mat: 'lacado'}; mode = mode || 'main';
+    // v0.6: o editor de móveis usa os materiais do src/render (api.studio, criado para o renderizador dele)
+    if (mode === 'studio' && api.studio) return api.studio.material(root.SkretchPBR.furn(spec), !!(opts && opts.sync));
     const k = key(spec, mode) + (opts && opts.sync ? '|s' : '');
     if (matCache.has(k)) return matCache.get(k);
     const m = libOf(spec), fin = finishOf(spec), rough = roughness(spec);

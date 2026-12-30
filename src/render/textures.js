@@ -48,7 +48,7 @@ void main(){ vec3 c; float h, r; gen(vUv, c, h, r); oA = vec4(lin(clamp(c, 0., 1
       float ring = smoothstep(0., .8, t)*(1.-smoothstep(.86, 1., t)), fib = vn(uv*vec2(14., 620.), vec2(14., 620.), 11.)*.6+vn(uv*vec2(40., 1000.), vec2(40., 1000.), 13.)*.4;
       float por = smoothstep(.72, .95, vn(uv*vec2(60., 800.), vec2(60., 800.), 17.))*(.4+.6*ring), kn = 0.;
       if (F1 > .5) { vec2 q; vec4 v = vor(uv, vec2(3., 4.), .8, 5., q); float d = length(q*vec2(1., .45)*TILE/vec2(3.,4.)*10.); kn = h1(v.zw, 4.) > .55 ? smoothstep(.17, .05, d) : 0.; }
-      float d = clamp(.1 + ring*.4 + (fib-.5)*.3 + por*.25 + (w1-.5)*.45 + kn*.8, 0., 1.); c = mix(A, B, d); h = -ring*.03-por*.08+(fib-.5)*.05; r = ROUGH+(d-.3)*.12; }`,
+      float d = clamp(.14 + ring*.2 + (fib-.5)*.3 + por*.24 + (w1-.5)*.5 + kn*.8, 0., 1.); c = mix(A, B, d); h = -ring*.03-por*.08+(fib-.5)*.05; r = ROUGH+(d-.3)*.12; }`,
     herring: `void gen(vec2 uv, out vec3 c, out float h, out float r){ float k = N.x, P = 2.*k; vec2 p = uv*P, i = floor(p), f = p-i; float m = mod(i.x-i.y, P), W0 = TILE.x/P; vec2 q; float id;
       if (m < k) { q = vec2(m+f.x, f.y); id = mod(i.x-m, P)*13.+i.y; } else { float a = P-m-1.; q = vec2(a+f.y, f.x); id = mod(i.y-a, P)*17.+i.x+400.; }
       vec2 w = wood(vec2(q.x*W0, (q.y-.5)*W0), id*1.3+2.); float e = min(min(q.y, 1.-q.y), min(q.x, k-q.x))*W0, g = smoothstep(0., .0014, e);

@@ -35,12 +35,16 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
   const MACRO = `#include <map_fragment>
 { vec2 q = vSdW.xz; float m = sin(q.x*.31+1.7*sin(q.y*.23))*sin(q.y*.37+1.3*sin(q.x*.19)); vec3 t2 = texture2D(map, vMapUv*.23+.37).rgb; float d = length(vViewPosition); diffuseColor.rgb = mix(diffuseColor.rgb, t2*diffuse, smoothstep(5., 40., d)*.55+.12)*(1.+.13*m); }`;
 
+  const ROUGH = 'float roughnessFactor = roughness;\n#ifdef USE_NORMALMAP_TANGENTSPACE\nroughnessFactor = clamp(texture2D(normalMap, vNormalMapUv).a*roughness, .03, 1.);\n#endif';
   function patch(mat, U, o) {
+    if (o.plain) { // estúdio e editor: luz normal do Three, só a rugosidade vem no canal A do relevo
+      mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', ROUGH); }; mat.customProgramCacheKey = () => 'sdp'; return;
+    }
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U, {sdGlow: o.glow ? GLOWS[o.glow] : {value: 0}});
       sh.vertexShader = sh.vertexShader.replace('#include <common>', VPARS).replace('#include <project_vertex>', VMAIN);
       let f = sh.fragmentShader.replace('#include <common>', FPARS).replace('#include <lights_fragment_maps>', LIGHT)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness;\n#ifdef USE_NORMALMAP_TANGENTSPACE\nroughnessFactor = clamp(texture2D(normalMap, vNormalMapUv).a*roughness, .03, 1.);\n#endif');
+        .replace('#include <roughnessmap_fragment>', ROUGH);
       if (o.macro) f = f.replace('#include <map_fragment>', '#ifdef USE_MAP\n' + MACRO + '\n#endif');
       if (o.glow) f = f.replace('#include <emissivemap_fragment>', o.glow === 'ecra' ? 'totalEmissiveRadiance *= sdGlow*(.55+.45*sin(vSdW.y*5.+1.)*sin(dot(vSdW.xz,vec2(3.1,2.3))));' : 'totalEmissiveRadiance *= sdGlow;');
       if (o.glass) f = f.replace('#include <opaque_fragment>', 'float sdF = clamp(max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b), 0., 1.);\ngl_FragColor = vec4(totalDiffuse*diffuseColor.a+totalSpecular, diffuseColor.a);');
@@ -59,10 +63,10 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     return s;
   }
   const mul = (hex, k, d) => { const c = new T.Color(hex), h = {}; c.getHSL(h); c.setHSL(h.h, Math.min(1, h.s * (d || 1)), Math.max(0, Math.min(1, h.l * k))); return '#' + c.getHexString(); };
-  const veneer = (hex, rough) => ({g: 'veneer', p: {a: mul(hex, 1.13), b: mul(hex, .62, 1.05), n: [1, 18]}, tile: [1.2, 1.2], rough: rough || .48, nrm: .8, color: '#ffffff', wood: 1});
-  const cloth = (hex, kind) => kind === 'boucle' ? {g: 'boucle', p: {a: '#ffffff', b: '#a8a39b', n: 26}, tile: [.12, .12], rough: 1, nrm: .9, color: hex}
-    : kind === 'veludo' ? {g: 'velvet', p: {a: '#ffffff', b: '#b9b9b9'}, tile: [.5, .5], rough: .82, nrm: .5, color: hex}
-    : kind === 'pele' ? {g: 'leather', p: {a: '#ffffff', b: '#a59c96'}, tile: [.5, .5], rough: .46, nrm: .9, color: hex}
+  const veneer = (hex, rough) => ({g: 'veneer', p: {a: mul(hex, 1.13), b: mul(hex, .62, 1.05), n: [1, 12]}, tile: [1.2, 1.2], rough: rough || .48, nrm: .8, color: '#ffffff', wood: 1});
+  const cloth = (hex, kind) => kind === 'linho' ? {g: 'linen', p: {a: '#ffffff', b: '#9b9891', n: 80}, tile: [.14, .14], rough: .96, nrm: .8, color: hex} : kind === 'boucle' ? {g: 'boucle', p: {a: '#ffffff', b: '#a8a39b', n: 26}, tile: [.12, .12], rough: 1, nrm: .9, color: hex}
+    : kind === 'veludo' ? {g: 'velvet', p: {a: '#ffffff', b: '#b9b9b9'}, tile: [.25, .25], rough: .82, nrm: .5, color: hex}
+    : kind === 'pele' ? {g: 'leather', p: {a: '#ffffff', b: '#a59c96'}, tile: [.25, .25], rough: .46, nrm: .9, color: hex}
     : {g: 'linen', p: {a: '#ffffff', b: '#9b9891', n: 110}, tile: [.2, .2], rough: .96, nrm: .8, color: hex};
   const plain = (hex, rough, metal) => ({g: null, color: hex, rough: rough == null ? .5 : rough, metal: metal || 0});
   const brushed = (hex, rough) => ({g: 'brushed', p: {a: mul(hex, 1.05), b: mul(hex, .88)}, tile: [.4, .4], rough: rough || .34, metal: 1, nrm: .3, color: '#ffffff'});
@@ -71,14 +75,14 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     const LIB = root.FurnMat && root.FurnMat.LIB, m = LIB && (LIB[spec.mat] || LIB.lacado); if (!m) return plain(spec.tint || '#dddddd', .5);
     const k = spec.mat + '|' + spec.tint + '|' + spec.fin; if (furnCache.has(k)) return furnCache.get(k);
     const col = m.tint && spec.tint ? spec.tint : m.color, FF = root.FurnMatFactory, r = FF ? FF.roughness(spec) : m.rough; let s;
-    if (m.kind === 'madeira') s = {g: 'veneer', p: {a: mul(m.color, 1.1), b: m.dark || mul(m.color, .6), n: [1, 18], knots: m.knots ? 1 : 0}, tile: [m.tile, m.tile], rough: r, nrm: .8, color: '#ffffff', wood: 1};
+    if (m.kind === 'madeira') s = {g: 'veneer', p: {a: mul(m.color, 1.1), b: m.dark || mul(m.color, .6), n: [1, 12], knots: m.knots ? 1 : 0}, tile: [m.tile, m.tile], rough: r, nrm: .8, color: '#ffffff', wood: 1};
     else if (m.kind === 'tecido') s = cloth(col, spec.mat);
-    else if (m.kind === 'metal') s = m.tex === 'brushed' ? brushed(m.color, r) : plain(m.color, r, m.metal || .5);
+    else if (m.kind === 'metal') s = m.tex === 'brushed' ? Object.assign(brushed(m.color, r), {tile: [m.tile, m.tile]}) : plain(m.color, r, m.metal || .5);
     else if (m.kind === 'vidro') s = m.opacity ? {glass: 1, color: col, rough: .05, op: m.opacity * .6} : plain(m.color, Math.max(.07, r));
     else if (m.kind === 'luz') s = {g: null, color: '#fff3dd', rough: .6, glow: 'led', emissive: m.emissive || '#ffd9a0'};
-    else if (m.tex === 'marble') s = {g: 'marble', p: {a: m.color, b: m.vein || '#8f8b85', n: 0}, tile: [1.6, 1.6], rough: Math.max(.12, r), nrm: .2, color: '#ffffff'};
-    else if (m.tex === 'quartz') s = {g: 'granite', p: {a: m.color, b: m.color < '#5' ? '#5c5e63' : '#c4c0b8', fine: 1}, tile: [.8, .8], rough: Math.max(.16, r), nrm: 0, color: '#ffffff'};
-    else if (m.tex === 'concrete') s = {g: 'concrete', p: {a: '#ffffff', b: '#d8d4cc', fine: 1}, tile: [2.4, 2.4], rough: r, nrm: .3, color: col};
+    else if (m.tex === 'marble') s = {g: 'marble', p: {a: m.color, b: m.vein || '#8f8b85', n: 0}, tile: [m.tile, m.tile], rough: Math.max(.12, r), nrm: .2, color: '#ffffff'};
+    else if (m.tex === 'quartz') s = {g: 'granite', p: {a: m.color, b: m.color < '#5' ? '#5c5e63' : '#c4c0b8', fine: 1}, tile: [m.tile, m.tile], rough: Math.max(.16, r), nrm: 0, color: '#ffffff'};
+    else if (m.tex === 'concrete') s = {g: 'concrete', p: {a: '#ffffff', b: '#d8d4cc', fine: 1}, tile: [m.tile, m.tile], rough: r, nrm: .3, color: col};
     else s = plain(col, r);
     furnCache.set(k, s); return s;
   }
@@ -87,7 +91,7 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
   function guess(hex, ctx) {
     hex = (hex || '#d9d4c8').toLowerCase(); const cat = (ctx && ctx.cat) || '', gen = (ctx && ctx.gen) || '', k = V1[hex], h = {}; new T.Color(hex).getHSL(h);
     const woody = h.h > .035 && h.h < .13 && h.s > .16 && h.l > .12 && h.l < .8, soft = cat === 'sofas' || /^cama|cortinado|puff/.test(gen) || (/cadeira/.test(gen) && k !== 'mp');
-    if (cat === 'iluminacao') { if (k === 'mp' || k === 'mb') return k === 'mp' ? plain(hex, .42, .4) : brushed(hex, .3); if (h.l > .72 || hex === '#f1ead6') return Object.assign(cloth(hex), {glow: 'abajur', emissive: '#ffc98a'}); return plain(hex, .5); }
+    if (cat === 'iluminacao') { if (k === 'mp' || k === 'mb') return k === 'mp' ? plain(hex, .42, .4) : brushed(hex, .3); if (hex === '#f1ead6' || (gen !== 'candeeiro-pendente' && h.l > .72)) return Object.assign(cloth(hex), {glow: 'abajur', emissive: '#ffc98a'}); return plain(hex, .5); }
     if (gen === 'tapete') return {g: 'carpet', p: {a: '#ffffff', b: '#a9a49b'}, tile: [.6, .6], rough: 1, nrm: 1, color: hex};
     if (gen === 'planta' && h.h > .17 && h.h < .45) return Object.assign(plain(mul(hex, 1.05), .5), {leaf: 1});
     if (soft && h.l > .85) return Object.assign(cloth(hex), {p: {a: '#ffffff', b: '#cfccc6', n: 150}, nrm: .5}); // lençóis e almofadas claras
@@ -109,7 +113,8 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
       if (s.glass) { m.transparent = true; m.opacity = s.op || .14; m.depthWrite = false; m.premultipliedAlpha = true; }
       if (s.water) { m.roughness = 1; }
       if (s.glow) m.emissive = lin(s.emissive || '#ffd9a0');
-      patch(m, U, s); m.userData.sd = s; cache.set(k, m);
+      if (o.plain && s.glow) m.emissiveIntensity = s.glow === 'led' ? 2.2 : 0; if (o.plain && s.glass) { m.premultipliedAlpha = false; m.opacity = Math.max(.25, m.opacity * 1.6); }
+      patch(m, U, o.plain ? {plain: 1} : s); m.userData.sd = s; cache.set(k, m);
       if (s.g) {
         const e0 = SM && s.p, avg = e0 && s.p.a && s.p.b ? lin(s.p.a).lerp(lin(s.p.b), .4) : null, base = m.color.clone(); if (avg) m.color.multiply(avg); // enquanto a textura não chega, a cor média
         const t = {g: s.g, p: s.p, tile: s.tile, rough: s.rough, size: s.size}; m.userData.tex = t;

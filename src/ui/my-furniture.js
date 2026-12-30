@@ -158,6 +158,7 @@
   function thumbOf(def, size) {
     if (!def || !def.geo || !def.geo.f || !def.geo.f.length) return null;
     size = size || 288;
+    if (window.SkretchStudio && window.SkretchStudio.can) { try { return MV.cleanThumb(window.SkretchStudio.thumb(def, size)); } catch (e) { console.warn('miniatura', e); } }
     try {
       const S = size * 2;
       if (!TR) {
