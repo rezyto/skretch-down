@@ -1101,6 +1101,12 @@
       return r;
     } catch (e) { console.warn(e); A.toast(e.message || 'Não deu para exportar.'); return null; }
   }
+  // v0.6 «Foto»: guarda uma imagem já feita pelo mesmo caminho das exportações
+  async function saveImage(blob, ext) {
+    await ensureCurrent();
+    try { const r = await busy('A guardar a foto…', () => saveFile(blob, safeFile((cur ? cur.name : 'Projeto') + ' - foto') + '.' + ext)); if (r) doneSheet(Object.assign(r, {kind: 'png', type: blob.type})); return r; }
+    catch (e) { console.warn(e); A.toast(e.message || 'Não deu para guardar a foto.'); return null; }
+  }
   async function exportSheet(id) {
     if (!id) { await ensureCurrent(); id = cur && cur.id; }
     if (!id) { A.toast('Desenha alguma coisa primeiro.'); return; }
@@ -1258,7 +1264,7 @@
     current: () => (cur ? Object.assign({}, cur) : null),
     list: async (o = {}) => { await refresh(); return projects.filter(p => (o.trash ? !!p.deletedAt : !p.deletedAt)).map(p => Object.assign({}, p)); },
     open, rename, duplicate, trash, restore: restoreFromTrash, showGallery: () => showGallery(), hideGallery, get galleryOpen() { return galleryOpen(); },
-    newProject: newProjectSheet, create: createProject, newFromTemplate, exportAs, saveVersion, planArt, plans: () => (PL ? Object.keys(PL.PLANS).map(k => ({id: k, name: PL.PLANS[k].name, rooms: PL.PLANS[k].rooms})) : []), versions: versionsSheet, exportSheet, importFile, pickFile, menu: projectMenu,
+    newProject: newProjectSheet, create: createProject, newFromTemplate, exportAs, saveImage, saveVersion, planArt, plans: () => (PL ? Object.keys(PL.PLANS).map(k => ({id: k, name: PL.PLANS[k].name, rooms: PL.PLANS[k].rooms})) : []), versions: versionsSheet, exportSheet, importFile, pickFile, menu: projectMenu,
     flush: flushNow, get status() { return status; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // para testes e para outras partes da app

@@ -1684,7 +1684,7 @@ window.SkretchApp = {
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },
   stage, cv, T3, A3,
   get meshF() { return meshF; }, get triFace() { return triFace; },   // para raios do lado de trás (Colocar)
-  renderer, openModel, shot, // v0.4 projetos
+  renderer, openModel, shot, animateTo, // v0.4 projetos
   get lines() { return [lines, freeLines]; }, get meshB() { return meshB; }, helpers: {grid, axLines, hl, selMesh, selLines, fx, snapPt, get guides() { return guides; }}, get size() { return [W, H]; }, get ptrs() { return ptrs.size; } // v0.6 src/render
 };
 window.__casa = {

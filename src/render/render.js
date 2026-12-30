@@ -58,10 +58,10 @@ void main(){ vec3 c = textureLod(C, vUv*VP.xy, 0.).rgb; float a = 1.; if (ON > .
   vec3 al = clamp(c*.8, 0., 1.), m = max(vec3(a), ((a*(2.04*al-.332)-(4.795*al-.6417))*a+(2.755*al+.69))*a); o = vec4(min(c*m, vec3(24.)), W); }`;
   const TONE = `vec3 aces(vec3 c){ const mat3 a = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c = a*c; c = (c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(b*c, 0., 1.); }
 vec3 srgb(vec3 c){ return mix(c*12.92, 1.055*pow(max(c, vec3(.0031308)), vec3(1./2.4))-.055, step(.0031308, c)); }`;
-  const OUT_FRAG = `uniform sampler2D C, D, G; uniform float EXPO, GLOW, VIG, DEP; uniform vec4 VP, REG, FULL, NF; uniform vec2 DPX;
+  const OUT_FRAG = `uniform sampler2D C, D, G; uniform float EXPO, GLOW, VIG, DEP, WASH; uniform vec3 PAPER; uniform vec4 VP, REG, FULL, NF; uniform vec2 DPX;
 ${TONE}
 void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb; vec2 f = FULL.xy+u*FULL.zw; if (GLOW > 0.) { vec3 g = textureLod(G, f, 3.).rgb*.3+textureLod(G, f, 4.).rgb*.35+textureLod(G, f, 5.).rgb*.35; c += max(g-.75, 0.)*GLOW; }
-  vec2 v = f-.5; c *= EXPO*(1.-VIG*dot(v, v)); c = srgb(aces(c)); float n = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); o = vec4(c+(n-.5)/255., 1.);
+  vec2 v = f-.5; c *= EXPO*(1.-VIG*dot(v, v)); c = mix(srgb(aces(c)), PAPER, WASH); float n = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); o = vec4(c+(n-.5)/255., 1.);
   if (DEP > .5) { float d = textureLod(D, u*VP.xy, 0.).r; d = max(d, max(max(textureLod(D, u*VP.xy+DPX, 0.).r, textureLod(D, u*VP.xy-DPX, 0.).r), max(textureLod(D, u*VP.xy+DPX*vec2(1,-1), 0.).r, textureLod(D, u*VP.xy+DPX*vec2(-1,1), 0.).r))); float z = d >= 1. ? NF.w : NF.x*NF.y/(NF.y-d*(NF.y-NF.x)); z *= 1.0004; gl_FragDepth = clamp(NF.w*(z-NF.z)/(z*(NF.w-NF.z)), 0., 1.); } else gl_FragDepth = 1.; }`;
 
   function world() { // criado no primeiro uso: quem fica no Esboço não paga nada
@@ -76,7 +76,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     const pass = {
       ao: quadPass(AO_FRAG, {D: {value: null}, PI_: {value: new T.Matrix4()}, PM: {value: new T.Matrix4()}, PX: {value: new T.Vector2()}, RAD: {value: .42}, SEED: {value: 0}, VP: {value: mk()}}),
       merge: quadPass(MERGE_FRAG, {C: {value: null}, D: {value: null}, AO: {value: null}, ON: {value: 0}, W: {value: 1}, VP: {value: mk()}, APX: {value: new T.Vector2()}, NF: {value: new T.Vector2()}}, {transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation}),
-      out: quadPass(OUT_FRAG, {C: {value: null}, D: {value: null}, G: {value: null}, EXPO: {value: 1}, GLOW: {value: 0}, VIG: {value: 0}, DEP: {value: 1}, VP: {value: mk()}, REG: {value: new T.Vector4(0, 0, 1, 1)}, FULL: {value: new T.Vector4(0, 0, 1, 1)}, DPX: {value: new T.Vector2()}, NF: {value: new T.Vector4(.1, 100, .1, 100)}}, {depthTest: true, depthWrite: true, depthFunc: T.AlwaysDepth})
+      out: quadPass(OUT_FRAG, {C: {value: null}, D: {value: null}, G: {value: null}, EXPO: {value: 1}, GLOW: {value: 0}, VIG: {value: 0}, WASH: {value: 0}, PAPER: {value: new T.Vector3(1, 1, 1)}, DEP: {value: 1}, VP: {value: mk()}, REG: {value: new T.Vector4(0, 0, 1, 1)}, FULL: {value: new T.Vector4(0, 0, 1, 1)}, DPX: {value: new T.Vector2()}, NF: {value: new T.Vector4(.1, 100, .1, 100)}}, {depthTest: true, depthWrite: true, depthFunc: T.AlwaysDepth})
     };
     const skyMat = SKY.material(), skyBox = new T.Mesh(new T.BoxGeometry(2, 2, 2), skyMat), ss = new T.Scene(); skyBox.frustumCulled = false; ss.add(skyBox);
     const edge = new T.LineBasicMaterial({color: 0x1d1e20, transparent: true, opacity: .5}); void n0;
@@ -88,11 +88,17 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   /* ---------- formas ---------- */
   const lit = m => !!m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) && m.depthTest !== false && !(m.transparent && !m.depthWrite && !(m.userData && m.userData.world));
   function buildModel(opts) {
-    const w = W3, geom = opts && opts.geom, r = w.P.modelGeometry(A.model, A.triangulate, A.K, geom), old = w.model.children[0]; if (old) { w.model.remove(old); old.geometry.dispose(); }
+    const w = W3, geom = opts && opts.geom, r = w.P.modelGeometry(A.model, A.triangulate, A.K, geom), old = w.model.children[0]; if (old) { w.model.remove(old); old.geometry.dispose(); if (!geom && old.children[0]) old.children[0].geometry.dispose(); }
     const solid = r.mats.map(m => !(m.userData.sd && (m.userData.sd.glass || m.userData.sd.water)));
     const m = new T.Mesh(r.geo, r.mats); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; w.model.add(m); void solid;
-    if (!geom) w.tris = r.tris; w.geoStamp = (w.geoStamp | 0) + 1; w.shadowDirty = w.dirty = true; w.hasModel = true;
+    if (!geom) { sills(m); w.tris = r.tris; } else if (old && old.children[0]) m.add(old.children[0]); w.geoStamp = (w.geoStamp | 0) + 1; w.shadowDirty = w.dirty = true; w.hasModel = true;
     if (!geom) { w.volDirty = true; w.lampsDirty = true; buildGround(); }
+  }
+  // soleiras: no vão das portas não há chão no modelo; uma pedra fina tapa a relva
+  function sills(m) {
+    const w = W3, P = [], N = [], UV = []; for (const it of A.model.inst || []) { const d = A.model.defs[it.def], o = it.opening; if (!d || !d.cut || (d.cut.sill || 0) > .02 || !o || !o.front || !o.back) continue; const [a, b] = o.front, [e, c] = o.back, up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0; for (const p of up ? [a, b, c, a, c, e] : [a, c, b, a, e, c]) { P.push(p[0], p[1] + .002, p[2]); N.push(0, 1, 0); UV.push(p[0] / 1.6, p[2] / 1.6); } }
+    if (!P.length) return; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(UV, 2));
+    const s = new T.Mesh(g, w.P.material(w.P.catalog('microcimento'))); s.receiveShadow = true; m.add(s);
   }
   function buildGround() {
     const w = W3, holes = []; const st = A.model.site; if (st && Array.isArray(st.pools)) st.pools.forEach(p => { const L = p.poly || p.pts; if (Array.isArray(L) && L.length > 2) holes.push(L.map(x => (x.length > 2 ? [x[0], x[2]] : x))); }); (api.groundHoles || []).forEach(f => { try { (f(A.model) || []).forEach(L => holes.push(L)); } catch (e) {} });
@@ -111,7 +117,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
         const mk = (g, mt, c) => { if (!g) return null; const x = o.isInstancedMesh ? new T.InstancedMesh(g, mt, o.count) : new T.Mesh(g, mt); if (o.isInstancedMesh) { x.instanceMatrix = o.instanceMatrix; x.instanceColor = o.instanceColor; x.frustumCulled = false; } x.matrixAutoUpdate = false; x.matrixWorldAutoUpdate = false; x.matrix = o.matrix; x.matrixWorld = o.matrixWorld; x.castShadow = c; x.receiveShadow = true; group.add(x); return x; };
         m = {src: geo, a: mk(mats.geo, mats.mats, cast), b: mk(mats.glass, mats.gmats, false)}; if (m.b) m.b.receiveShadow = false; w.mir.set(o, m); w.shadowDirty = w.dirty = true; w.volDirty = w.lampsDirty = true;
       }
-      const v = o.visible; if (m.a) m.a.visible = v; if (m.b) m.b.visible = v; if (o.isInstancedMesh && m.a) m.a.count = o.count; seen.add(o);
+      const v = o.visible && !(api.hidden && api.hidden.has(o.userData.inst)); if (m.a) m.a.visible = v; if (m.b) m.b.visible = v; if (o.isInstancedMesh && m.a) m.a.count = o.count; seen.add(o);
       const e = o.matrixWorld.elements; h = (h * 31 + (v ? 1 : 0) + geo.id * 7 + e[0] * 911 + e[2] * 353 + e[5] * 77 + e[12] * 1291 + e[13] * 733 + e[14] * 419 + (o.count || 0) + (o.instanceMatrix ? o.instanceMatrix.version : 0)) % 1e9; return m;
     };
     const G = EXT.instGroup; if (G) for (const o of G.children) {
@@ -237,7 +243,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     m.C.value = tg.texture; m.D.value = tg.depthTexture; m.AO.value = ao.texture; m.ON.value = 1; m.W.value = 1 / (n + 1); m.APX.value.set(1 / aw, 1 / ah); m.NF.value.set(cam.near, cam.far); runPass(w.pass.merge, acc);
     cam.clearViewOffset(); R.setRenderTarget(null);
   }
-  function present(src, depth, o) { const w = W3, u = w.pass.out.uniforms; u.C.value = src; u.D.value = depth; u.DEP.value = depth ? 1 : 0; u.EXPO.value = o.expo; u.GLOW.value = o.glow ? .22 : 0; u.G.value = o.glow || null; u.VIG.value = o.vig || 0; u.REG.value.set(...(o.reg || [0, 0, 1, 1])); u.FULL.value.set(...(o.full || [0, 0, 1, 1])); if (depth) { u.NF.value.set(wc.near, wc.far, cam.near, cam.far); u.DPX.value.set(.75 / depth.image.width, .75 / depth.image.height); } runPass(w.pass.out, o.to || null, true); }
+  function present(src, depth, o) { const w = W3, u = w.pass.out.uniforms; u.C.value = src; u.D.value = depth; u.DEP.value = depth ? 1 : 0; u.EXPO.value = o.expo; u.GLOW.value = o.glow ? .22 : 0; u.G.value = o.glow || null; u.VIG.value = o.vig || 0; u.WASH.value = o.wash || 0; if (o.wash && A.scene.background && A.scene.background.isColor) u.PAPER.value.set(A.scene.background.r, A.scene.background.g, A.scene.background.b); u.REG.value.set(...(o.reg || [0, 0, 1, 1])); u.FULL.value.set(...(o.full || [0, 0, 1, 1])); if (depth) { u.NF.value.set(wc.near, wc.far, cam.near, cam.far); u.DPX.value.set(.75 / depth.image.width, .75 / depth.image.height); } runPass(w.pass.out, o.to || null, true); }
 
   /* ---------- o fotograma ---------- */
   const PRESENT = new Set(['select', 'library', 'place', 'floor', 'paint', 'skirt']);
@@ -254,8 +260,10 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   }
   function show(refined) {
     const w = W3, [W, H] = A.size, useAcc = refined && w.rt.acc, src = useAcc ? w.rt.acc : w.rt.nav, dep = useAcc ? w.rt.still : w.rt.nav; if (!src) return;
-    R.setScissorTest(false); R.setViewport(0, 0, W, H); present(src.texture, dep.depthTexture, {expo: w.expo, glow: useAcc && w.rt.acc.texture, vig: .22}); overlays();
-    const L = w.loupe; if (L) { const N = 130, z = N / 3, y = H - L.by - N; R.setScissorTest(true); R.setScissor(L.bx, y, N, N); R.setViewport(L.bx, y, N, N); present(src.texture, dep.depthTexture, {expo: w.expo, reg: [(L.x - z / 2) / W, 1 - (L.y + z / 2) / H, z / W, z / H]}); cam.setViewOffset(W, H, L.x - z / 2, L.y - z / 2, z, z); overlays(); cam.clearViewOffset(); R.setScissorTest(false); R.setViewport(0, 0, W, H); }
+    // a desenhar e na planta, o mundo clareia para o papel: as linhas, medidas e nomes leem-se sempre
+    const wash = clean ? 0 : A.planMode ? (PRESENT.has(A.tool) ? .3 : .46) : PRESENT.has(A.tool) ? 0 : .26;
+    R.setScissorTest(false); R.setViewport(0, 0, W, H); present(src.texture, dep.depthTexture, {expo: w.expo, glow: useAcc && w.rt.acc.texture, vig: wash ? 0 : .22, wash}); overlays();
+    const L = w.loupe; if (L) { const N = 130, z = N / 3, y = H - L.by - N; R.setScissorTest(true); R.setScissor(L.bx, y, N, N); R.setViewport(L.bx, y, N, N); present(src.texture, dep.depthTexture, {expo: w.expo, wash, reg: [(L.x - z / 2) / W, 1 - (L.y + z / 2) / H, z / W, z / H]}); cam.setViewOffset(W, H, L.x - z / 2, L.y - z / 2, z, z); overlays(); cam.clearViewOffset(); R.setScissorTest(false); R.setViewport(0, 0, W, H); }
   }
   function draw(loupe) {
     const ef = effective(); if (ef === 'esboco') { if (W3 && W3.on) leave(); return false; }
@@ -327,7 +335,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   /* ---------- ligações ---------- */
   const subs = []; let dispT = 0;
   const api = root.SkretchRender = {
-    STYLES, lat: LAT, lon: LON, gpu, soft, groundHoles: [], samples: 0,
+    hidden: null, STYLES, lat: LAT, lon: LON, gpu, soft, groundHoles: [], samples: 0,
     get style() { return S.style; }, get chosen() { return chosen; }, get effective() { return effective(); }, get exposure() { return S.ev; }, get lights() { return S.lights; },
     get sun() { return {h: S.h, day: S.day, north: S.north}; }, set sun(o) { api.set(o); }, get sunPos() { return SKY.sun({day: S.day, hour: S.h, lat: LAT, lon: LON, north: S.north}); }, times: () => SKY.times(S.day, LAT, LON),
     get quality() { return dev.mode || 'auto'; }, set quality(v) { dev.mode = v === 'auto' ? undefined : v; if (v === 'auto') { level = 0; dev.level = 0; } saveDev(); if (W3) { freeTargets(); W3.tx.scale = q().tex; W3.lamps.forEach(p => { W3.sc.remove(p); p.dispose(); }); W3.lamps = []; W3.lightKey = ''; W3.shadowDirty = W3.volDirty = true; } A.req(); api.emit(); }, get level() { return level; },
