@@ -1,10 +1,10 @@
 // Academia: os dados das lições são coerentes, as sementes constroem-se sem erros e o texto respeita as regras da casa.
 const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..', '..');
-const K = require(R + '/src/kernel/kernel.js'); require(R + '/src/kernel/components.js'); require(R + '/src/kernel/walls.js'); require(R + '/src/kernel/openings.js'); require(R + '/src/kernel/smartwalls.js');
-const Library = require(R + '/src/library/library.js'), D = require(R + '/src/academy/lessons.js');
+const K = require(R + '/src/kernel/kernel.js'); require(R + '/src/kernel/components.js'); require(R + '/src/kernel/walls.js'); require(R + '/src/kernel/openings.js'); require(R + '/src/kernel/smartwalls.js'); require(R + '/src/kernel/site.js');
+require(R + '/src/library/exterior.js'); const Library = require(R + '/src/library/library.js'), D = require(R + '/src/academy/lessons.js');
 let ok = 0, bad = 0; const t = (n, c, x) => { if (c) ok++; else { bad++; console.log('FAIL', n, x === undefined ? '' : JSON.stringify(x)); } };
 const L = D.LESSONS, ids = L.map(l => l.id), html = fs.readFileSync(R + '/src/index.html', 'utf8');
-t('25 lições, 5 níveis', L.length === 25 && D.LEVELS.length === 5, L.length); t('ids únicos', new Set(ids).size === ids.length);
+t('27 lições, 5 níveis', L.length === 27 && D.LEVELS.length === 5, L.length); t('ids únicos', new Set(ids).size === ids.length);
 t('níveis por ordem', L.every((l, i) => !i || l.level >= L[i - 1].level), ids); t('primeira lição', ids.includes(D.FIRST));
 L.forEach(l => {
   t(l.id + ' campos', l.title && l.sum && l.done && l.keys && l.min >= 1 && l.min <= 4 && l.title.length <= 34, l.title);
