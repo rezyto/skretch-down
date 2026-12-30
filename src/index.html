@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="ui/furniture-editor.css">
 <!-- v050:css-paredes -->
 <link rel="stylesheet" href="ui/walls-ui.css">
+<link rel="stylesheet" href="render/light.css"><!-- v060-luz -->
 <link rel="stylesheet" href="ui/academy.css"><!-- v050: Academia -->
 </head>
 <body>
@@ -312,6 +313,7 @@
 <script src="kernel/openings.js"></script>
 <script src="kernel/smartwalls.js"></script>
 <script src="library/library.js"></script>
+<script src="render/materials.js"></script><!-- v060-luz: ids dos materiais -->
 <script src="ui/app.js"></script>
 <script src="ui/features.js"></script>
 <script src="ui/shell.js"></script>
@@ -334,6 +336,12 @@
 <script src="library/furn2-catalog.js"></script>
 <script src="library/furn-matfactory.js"></script>
 <script src="library/runs.js"></script>
+<!-- v060-luz: estilos Realista e Noite -->
+<script src="render/sky.js"></script>
+<script src="render/textures.js"></script>
+<script src="render/pbr.js"></script>
+<script src="render/lightvol.js"></script>
+<script src="render/render.js"></script>
 <script src="platform/movel-file.js"></script>
 <script src="ui/measure-keypad.js"></script>
 <script src="ui/furniture-editor.js"></script>
@@ -342,6 +350,10 @@
 <!-- v050:paredes (ferramenta Parede, seleção da parede inteira, pegas e menu) -->
 <script src="ui/walls-ui.js"></script>
 <!-- v050: Academia (lições em dados + motor); depois de todos os que ensina -->
+<!-- v060-luz: Passear, cartão Luz e Foto -->
+<script src="render/studio.js"></script>
+<script src="render/walk.js"></script>
+<script src="render/light-ui.js"></script>
 <script src="academy/lessons.js"></script>
 <script src="ui/academy.js"></script>
 </body>

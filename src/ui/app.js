@@ -18,7 +18,7 @@ const now = () => performance.now();
 
 /* ================= extensões ================= */
 const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {},
-  onSave: [], onBack: [], store: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo
+  onSave: [], onBack: [], store: null, draw: null, shot: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo
 
 // v0.5: emissor mínimo — A.on('tool'|'wall:add'|'wall:edit'|'select'|'commit', fn) devolve a função que desliga
 const listeners = {};
@@ -57,9 +57,11 @@ function commit(base) { pendingPreview = null; undoStack.push(base); trimHist(un
 // tira o último passo do histórico (para refazer a mesma operação com outra medida) e devolve-o
 function popUndo() { const b = undoStack.pop(); updUndo(); return b; }
 function updUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
+// v0.6: a luz (estilo, hora…) é da vista e não do desenho: desfazer uma parede não a muda
+function keepScene(m) { const s = model.meta && model.meta.scene; if (s) (m.meta = m.meta || {}).scene = s; else if (m.meta) delete m.meta.scene; return m; }
 function undo() { const ex = EXT.tools[tool], keep = ex && ex.beforeUndo ? ex.beforeUndo() : null; undo0(); if (keep) keep(); }
-function undo0() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); trimHist(redoStack); model = JSON.parse(undoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
-function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); trimHist(undoStack); model = JSON.parse(redoStack.pop()); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
+function undo0() { cancelTool(); if (!undoStack.length) return; redoStack.push(snapJ()); trimHist(redoStack); model = keepScene(JSON.parse(undoStack.pop())); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Desfeito'); }
+function redo() { cancelTool(); if (!redoStack.length) return; undoStack.push(snapJ()); trimHist(undoStack); model = keepScene(JSON.parse(redoStack.pop())); lastOp = null; clearSel(); save(); rebuild(); updUndo(); toast('Refeito'); }
 
 // cópia de trabalho para as pré-visualizações (R-14): só a geometria solta é copiada a fundo;
 // definições, instâncias e meta são partilhadas (pushPull/moveVerts/tidy só mexem em v, e, f)
@@ -76,6 +78,7 @@ function flushPreview() { const f = pendingPreview; pendingPreview = null; if (f
 /* ================= cena ================= */
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r182: as cores do «Esboço» chegam ao ecrã tal como estão (como na r128); o src/render troca isto nos estilos com luz
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
 stage.prepend(renderer.domElement);
 const cv = renderer.domElement;
@@ -83,9 +86,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 2000);
 const target = new THREE.Vector3(0, 0, 0);
 camera.position.set(9, 8, 11);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72));
-const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(6, 12, 8); scene.add(sun);
-const sun2 = new THREE.DirectionalLight(0xffffff, 0.18); sun2.position.set(-8, 4, -6); scene.add(sun2);
+// intensidades × π: a r155+ usa luzes físicas; com π dá a mesma imagem da r128
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72 * Math.PI); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI); sun.position.set(6, 12, 8); scene.add(sun);
+const sun2 = new THREE.DirectionalLight(0xffffff, 0.18 * Math.PI); sun2.position.set(-8, 4, -6); scene.add(sun2);
 const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.transparent = true; grid.material.opacity = 0.6; grid.position.y = -0.002; scene.add(grid);
 const axLines = []; // (v0.4: guardadas para as miniaturas as esconderem)
 [[[-500, 0, 0], [500, 0, 0], AX[0].c], [[0, 0, -500], [0, 0, 500], AX[1].c], [[0, 0, 0], [0, 500, 0], AX[2].c]].forEach(([a, b, c]) => {
@@ -214,6 +218,8 @@ function frame(t) {
   updCam();
   guideMat.dashSize = camDist() * 0.012; guideMat.gapSize = camDist() * 0.008;
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  // v0.6 src/render: nos estilos Realista e Noite desenha tudo (mundo + linhas + lupa); no Esboço devolve false e fica como sempre
+  if (EXT.draw && EXT.draw(loupe)) { for (let i = 0; i < EXT.onFrame.length; i++) { try { EXT.onFrame[i](); } catch (e) { console.warn(e); } } return; }
   renderer.render(scene, camera);
   if (loupe) {
     const L = 130, lx = loupe.bx, ly = loupe.by;
@@ -1631,7 +1637,8 @@ function openModel(m, o) {
 }
 // desenha a cena num alvo fora do ecrã (w×h px) e devolve um canvas 2D. iso: câmara «ver tudo» em perspetiva; senão a vista atual
 function shot(w, h, o) {
-  o = o || {}; const helpers = [hl, selMesh, selLines, fx, snapPt].concat(o.iso ? axLines : []), vis = helpers.map(x => x.visible);
+  o = o || {}; if (EXT.shot) { const c = EXT.shot(w, h, o); if (c) return c; }
+  const helpers = [hl, selMesh, selLines, fx, snapPt].concat(o.iso ? axLines : []), vis = helpers.map(x => x.visible);
   const cam = camera.clone(); cam.aspect = w / h;
   const s = modelBox().getBoundingSphere(new THREE.Sphere()), r = Math.max(1, s.radius);
   if (o.iso) {
@@ -1677,7 +1684,8 @@ window.SkretchApp = {
   registerTool(t) { EXT.tools[t.id] = t; if (t.key) EXT.keys[t.key] = t.id; },
   stage, cv, T3, A3,
   get meshF() { return meshF; }, get triFace() { return triFace; },   // para raios do lado de trás (Colocar)
-  renderer, openModel, shot // v0.4 projetos
+  renderer, openModel, shot, animateTo, // v0.4 projetos
+  get lines() { return [lines, freeLines]; }, get meshB() { return meshB; }, helpers: {grid, axLines, hl, selMesh, selLines, fx, snapPt, get guides() { return guides; }}, get size() { return [W, H]; }, get ptrs() { return ptrs.size; } // v0.6 src/render
 };
 window.__casa = {
   get model() { return model; }, camera, target, get tool() { return tool; }, get state() { return st; },

@@ -157,6 +157,7 @@
     const item = {
       id: it.id, name: it.name, cat: it.cat, icon: '', params: it.params,
       mount: it.mount || 'floor',
+      ...(it.lamp ? {lamp: params => it.lamp(normalize(item, params))} : null),
       build(params) {
         const p = normalize(item, params);
         const r = make(p);
@@ -892,6 +893,7 @@
     id: 'candeeiro-pendente', name: 'Candeeiro de teto (pendente)', cat: 'iluminacao', mount: 'ceiling',
     params: [num('width', 'Diâmetro', 0.35, 0.15, 0.7), num('height', 'Altura do abajur', 0.25, 0.1, 0.5), num('drop', 'Distância do teto ao fundo', 0.8, 0.3, 1.5),
       num('ceil', 'Altura do teto', 2.6, 2.2, 3.5), ch('shape', 'Forma', ['Cone', 'Cilindro', 'Globo']), col('color', 'Cor do abajur', C.black)],
+    lamp: p => ({pos: [0, p.ceil - p.drop - 0.06, 0], cor: '#ffc98a', lm: 900, alcance: 7}), // v0.6 Luz: {pos (m, no objeto), cor, lm, alcance (m)}
     dims: p => ({d: p.width, h: p.drop, y0: p.ceil - p.drop}),
     make: p => {
       const g = new G(), R = p.width / 2, top = p.ceil, yb = top - p.drop, hs = Math.min(p.height, p.drop - 0.05);
@@ -904,6 +906,7 @@
   def({
     id: 'plafonier', name: 'Candeeiro de teto (plafonier)', cat: 'iluminacao', mount: 'ceiling',
     params: [num('width', 'Diâmetro', 0.4, 0.2, 0.8), H(0.1, 0.05, 0.2), num('ceil', 'Altura do teto', 2.6, 2.2, 3.5), col('color', 'Cor', C.white)],
+    lamp: p => ({pos: [0, p.ceil - p.height - 0.08, 0], cor: '#ffd2a0', lm: 1100, alcance: 8}),
     dims: p => ({d: p.width, y0: p.ceil - p.height}),
     make: p => {
       const g = new G(), R = p.width / 2, top = p.ceil, h = p.height;
@@ -914,7 +917,7 @@
     }
   });
   def({
-    id: 'candeeiro-pe', name: 'Candeeiro de pé', cat: 'iluminacao',
+    id: 'candeeiro-pe', name: 'Candeeiro de pé', cat: 'iluminacao', lamp: p => ({pos: [0, p.height - 0.12, 0], cor: '#ffc080', lm: 800, alcance: 6}),
     params: [num('width', 'Diâmetro do abajur', 0.4, 0.25, 0.6), H(1.6, 1.2, 1.9), col('color', 'Cor do abajur', C.shade), col('color2', 'Cor da base', C.black)],
     dims: p => ({d: p.width}),
     make: p => {
@@ -926,7 +929,7 @@
     }
   });
   def({
-    id: 'candeeiro-mesa', name: 'Candeeiro de mesa', cat: 'iluminacao',
+    id: 'candeeiro-mesa', name: 'Candeeiro de mesa', cat: 'iluminacao', lamp: p => ({pos: [0, p.height - 0.08, 0], cor: '#ffc080', lm: 420, alcance: 5}),
     params: [num('width', 'Diâmetro do abajur', 0.3, 0.15, 0.45), H(0.5, 0.3, 0.7), col('color', 'Cor do abajur', C.shade), col('color2', 'Cor da base', '#c9b79c')],
     dims: p => ({d: p.width}),
     make: p => {
@@ -938,7 +941,7 @@
     }
   });
   def({
-    id: 'aplique', name: 'Aplique de parede', cat: 'iluminacao', mount: 'wall',
+    id: 'aplique', name: 'Aplique de parede', cat: 'iluminacao', mount: 'wall', lamp: p => ({pos: [0, p.elev + p.height / 2, p.depth + 0.05], cor: '#ffc98a', lm: 380, alcance: 5}),
     params: [W(0.15, 0.1, 0.3), D(0.15, 0.1, 0.25), H(0.25, 0.15, 0.4), ELEV(1.8, 1.4, 2.2, 'Altura ao chão (base)'), col('color', 'Cor', C.brass)],
     dims: p => ({y0: p.elev}),
     make: p => {
@@ -961,6 +964,7 @@
   function tvStandD(inch) { return 0.18 + inch * 0.001; }
   def({
     id: 'televisao', name: 'Televisão', cat: 'eletronica',
+    lamp: p => ({pos: [0, (p.mount === 'Parede' ? p.elev : TVLEG) + screenSize(p.inch).sh / 2, 0.35], cor: '#7fa4e0', lm: 260, alcance: 4, tv: true}),
     params: [num('inch', 'Polegadas (diagonal)', 55, 32, 85, 1), ch('mount', 'Suporte', ['Pé', 'Parede']), ELEV(1.0, 0.4, 1.8, 'Altura ao chão (na parede)'), col('color', 'Cor', C.black)],
     dims: p => {
       const {sw, sh} = screenSize(p.inch);

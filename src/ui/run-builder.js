@@ -150,7 +150,7 @@
   function thumbSetup() {
     if (thumbScene) return thumbScene;
     const sc = new THREE.Scene();
-    sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.58)); const dl = new THREE.DirectionalLight(0xffffff, 0.62); dl.position.set(-2, 5, 4); sc.add(dl); const fl = new THREE.DirectionalLight(0xe9f0ff, 0.16); fl.position.set(5, 2.5, 1); sc.add(fl);
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.58 * Math.PI)); const dl = new THREE.DirectionalLight(0xffffff, 0.62 * Math.PI); dl.position.set(-2, 5, 4); sc.add(dl); const fl = new THREE.DirectionalLight(0xe9f0ff, 0.16 * Math.PI); fl.position.set(5, 2.5, 1); sc.add(fl);
     thumbScene = {sc, cam: new THREE.PerspectiveCamera(28, 4 / 3, 0.02, 40), grp: null};
     return thumbScene;
   }

@@ -14,7 +14,7 @@ function walk(d) {
     else if (n.endsWith('.test.js')) files.push(relative(ROOT, p));
   }
 }
-for (const team of ['kernel', 'library', 'ui', 'platform']) {
+for (const team of ['kernel', 'library', 'ui', 'platform', 'render']) {
   const d = join(ROOT, 'tests', team);
   if (existsSync(d)) walk(d);
 }

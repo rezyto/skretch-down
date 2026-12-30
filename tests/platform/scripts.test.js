@@ -60,7 +60,7 @@ t('www/vendor/capacitor.js copiado', fs.existsSync(path.join(www, 'vendor/capaci
 t('www/platform/updater.js copiado', fs.existsSync(path.join(www, 'platform/updater.js')));
 const wv = js(www, 'version.json');
 t('www/version.json', wv.version === `${a + 1}.0.0` && !!wv.minNative && typeof wv.notes === 'string');
-t('three.js local é a r128', /const e="128"/.test(rd(www, 'vendor/three.min.js')));
+t('three.js local é a r182', /three\.js r182/.test(rd(www, 'vendor/three.min.js')));
 
 // versões desalinhadas → build falha
 const vj = js(tmp, 'src/version.json'); vj.version = '0.0.1';

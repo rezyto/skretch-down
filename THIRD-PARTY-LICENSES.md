@@ -6,8 +6,8 @@ O código do Skretch Down é próprio (licença no `package.json`). Inclui ou us
 
 | Componente | Versão | Licença | Ficheiro(s) | Texto da licença |
 |---|---|---|---|---|
-| three.js | r128 | MIT | `src/vendor/three.min.js` | `src/vendor/LICENSES-vendor.txt` |
-| GLTFExporter (exemplos do three.js) | r128 | MIT | `src/vendor/GLTFExporter.js` | `src/vendor/LICENSES-vendor.txt` |
+| three.js | r182 | MIT | `src/vendor/three.min.js` | `src/vendor/LICENSES-vendor.txt` |
+| GLTFExporter (exemplos do three.js) | r182 | MIT | `src/vendor/GLTFExporter.js` | `src/vendor/LICENSES-vendor.txt` |
 | fflate | 0.8.2 | MIT | `src/vendor/fflate.min.js` | `src/vendor/LICENSES-vendor.txt` |
 | Capacitor (ponte web) | 7.x | MIT | `src/vendor/capacitor.js` | <https://github.com/ionic-team/capacitor/blob/main/LICENSE> |
 | Bricolage Grotesque (700, 800) | @fontsource | SIL OFL 1.1 | `src/ui/fonts/bricolage-*.woff2` | `src/ui/fonts/LICENSES-OFL.txt` |

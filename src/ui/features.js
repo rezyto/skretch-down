@@ -173,7 +173,7 @@ $('settingsBtn').onclick = () => openSettings();
 $('setClose').onclick = closeSet;
 
 /* ================= componentes: desenho e escolha ================= */
-const instGroup = new THREE.Group(); scene.add(instGroup);
+const instGroup = new THREE.Group(); scene.add(instGroup); A.EXT.instGroup = instGroup;
 const defCache = new Map(); // defId -> {key, mesh geometry, edges geometry}
 const instFront = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const instEdge = new THREE.LineBasicMaterial({color: 0x2a2b2e, transparent: true, opacity: 0.55});
@@ -258,7 +258,7 @@ function drawInsts(opts) {
       let o = instObjs.get(it.id);
       if (o && o.c !== c) { dropObjs(o); o = null; }
       if (!o) {
-        const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id;
+        const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id; mesh.userData.c = c; // c: geometria e definição (src/render faz daqui a versão realista)
         const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false;
         o = {c, mesh, ed, bh: null}; instGroup.add(mesh, ed); instObjs.set(it.id, o);
       }
@@ -334,10 +334,11 @@ function thumbOf(defId, def) {
   if (SL && typeof SL.thumbUrl === 'function' && def.gen && L() && L().items.some(i => i.id === def.gen)) { try { const u = SL.thumbUrl(def.gen); if (u) return u; } catch (e) {} }
   const c = defGeom(defId, def); if (thumbCache.has(c.key)) return thumbCache.get(c.key);
   try {
+    if (window.SkretchStudio && window.SkretchStudio.can) { const u = window.SkretchStudio.thumb(def, 160); thumbCache.set(c.key, u); return u; }
     if (!thumbR) {
       const cv = document.createElement('canvas'); cv.width = cv.height = 160;
-      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
-      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85)); const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(3, 5, 4); sc.add(dl);
+      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true}); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85 * Math.PI)); const dl = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI); dl.position.set(3, 5, 4); sc.add(dl);
       thumbR = {r, sc, cv, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100)};
     }
     const grp = new THREE.Group(); grp.add(new THREE.Mesh(c.g, c.mats || instFront), new THREE.LineSegments(c.e, instEdge)); thumbR.sc.add(grp);
@@ -593,24 +594,31 @@ function openItem(item, params, instId) {
 /* pré-visualização do objeto: luz de estúdio, sombra suave; arrastar com o dedo roda o objeto */
 let pv = null, pvAng = 0;
 function drawPreview() {
-  const cvs = $('libPrev');
-  if (!pv) {
-    const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true});
-    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.85));
-    const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(-2, 5, 4); sc.add(dl);
-    const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3); fl.position.set(5, 2.5, 1); sc.add(fl);
+  const cvs = $('libPrev'), ST = window.SkretchStudio && window.SkretchStudio.can;
+  if (!pv && ST) pv = {st: 1, def: null, raf: 0};
+  else if (!pv) {
+    const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true}); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.85 * Math.PI));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.75 * Math.PI); dl.position.set(-2, 5, 4); sc.add(dl);
+    const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3 * Math.PI); fl.position.set(5, 2.5, 1); sc.add(fl);
     pv = {r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100), obj: null, sp: null};
-    let drag = null;
+  }
+  if (!pv.drag) {
+    pv.drag = 1; let drag = null;
     cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, a: pvAng}; try { cvs.setPointerCapture(e.pointerId); } catch (x) {} });
     cvs.addEventListener('pointermove', e => { if (!drag) return; pvAng = drag.a + (e.clientX - drag.x) * 0.012; pvRender(); });
     const end = () => { drag = null; }; cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end);
   }
   let built; try { built = curItem.build(curParams); } catch (e) { console.warn(e); return; }
+  if (pv.st) { pv.def = Object.assign({cat: curItem.cat, gen: curItem.id}, built); pv.sp = true; }
   if (pv.obj) { pv.sc.remove(pv.obj); pv.obj.children.forEach(c => c.geometry.dispose()); }
-  const g = geoTris(built.geo), grp = new THREE.Group();
-  grp.add(new THREE.Mesh(g, instFront), new THREE.LineSegments(geoEdges(built.geo), instEdge));
-  pv.sc.add(grp); pv.obj = grp;
-  const bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position); pv.sp = bb.getBoundingSphere(new THREE.Sphere());
+  let bb; if (pv.st) { bb = new THREE.Box3(); built.geo.v.forEach(p => bb.expandByPoint(new THREE.Vector3(p[0], p[1], p[2]))); }
+  else {
+    const g = geoTris(built.geo), grp = new THREE.Group();
+    grp.add(new THREE.Mesh(g, instFront), new THREE.LineSegments(geoEdges(built.geo), instEdge));
+    pv.sc.add(grp); pv.obj = grp;
+    bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position); pv.sp = bb.getBoundingSphere(new THREE.Sphere());
+  }
   pvRender();
   const s = bb.getSize(new THREE.Vector3());
   $('libDims').textContent = A.fmt(s.x) + ' × ' + A.fmt(s.z) + ' × ' + A.fmt(s.y) + ' m (largura × fundo × altura)' + (built.cut ? ' · abre um vão de ' + A.fmt(built.cut.w) + ' × ' + A.fmt(built.cut.h) : '');
@@ -618,6 +626,7 @@ function drawPreview() {
 }
 function pvRender() {
   if (!pv || !pv.sp) return;
+  if (pv.st) { if (!pv.raf) pv.raf = requestAnimationFrame(() => { pv.raf = 0; const c = $('libPrev'); if (pv.def && window.SkretchStudio.paint(c, pv.def, pvAng, c.clientWidth || 300, c.clientHeight || 180)) pvRender(); }); return; }
   const cvs = $('libPrev'), sp = pv.sp;
   const w = cvs.clientWidth || 300, h = cvs.clientHeight || 180; pv.r.setPixelRatio(Math.min(devicePixelRatio, 2)); pv.r.setSize(w, h, false);
   pv.cam.aspect = w / h; pv.cam.updateProjectionMatrix();
@@ -884,7 +893,7 @@ function matTexture(mat) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
   texCache.set(mat.id, t); return t;
 }
-const matGroup = new THREE.Group(); scene.add(matGroup);
+const matGroup = new THREE.Group(); scene.add(matGroup); A.EXT.matGroup = matGroup;
 const matMatCache = new Map(); // um material por textura (antes criava-se um novo a cada rebuild e nunca era libertado)
 function drawMaterials() {
   while (matGroup.children.length) { const c = matGroup.children.pop(); c.geometry.dispose(); }
@@ -912,6 +921,7 @@ function showMatBar(on) {
   if (!curMat) curMat = lib.materials[0].id;
   bar.innerHTML = lib.materials.map(mm => `<button data-mat="${esc(mm.id)}" class="${mm.id === curMat ? 'on' : ''}" aria-label="${esc(mm.name)}" title="${esc(mm.name)}"><i style="background:${esc(mm.color)}"></i><span>${esc(mm.name)}</span></button>`).join('');
   bar.querySelectorAll('button').forEach(b => b.onclick = () => { curMat = b.dataset.mat; showMatBar(true); });
+  if (window.SkretchStudio) window.SkretchStudio.swatches(lib.materials.map(m => m.id).filter(i => window.SkretchMaterials.has(i)), (id, u) => { const i = bar.querySelector('[data-mat="' + id + '"] i'); if (i) i.style.backgroundImage = 'url(' + u + ')', i.style.backgroundSize = 'cover'; });
   bar.style.display = 'flex';
 }
 A.registerTool({

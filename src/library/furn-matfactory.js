@@ -16,7 +16,8 @@
   const T = root.THREE;
   const FM = () => root.FurnMat;
   const matCache = new Map(), texCache = new Map(), pend = new Map();
-  const api = {onReady: null};
+  const api = {onReady: null, studio: null,
+    clone(m) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; }}; // o clone do Three perde o remendo do shader
 
   /* ---------- acabamento ---------- */
   const FINS = ['mate', 'acet', 'brilho'];
@@ -43,7 +44,7 @@
     const make = () => {
       const t = FM().textures(id), cv = kind === 'bump' ? t.bump : t.map; if (!cv) return null;
       const tx = new T.CanvasTexture(cv); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4;
-      if (mode === 'studio' && kind !== 'bump') tx.encoding = T.sRGBEncoding;
+      if (mode === 'studio' && kind !== 'bump') tx.colorSpace = T.SRGBColorSpace;
       texCache.set(k, tx); return tx;
     };
     if (FM().ready && FM().ready(id)) return make();
@@ -56,6 +57,8 @@
   function key(spec, mode) { return mode + '|' + (spec.mat || '') + '|' + (spec.tint || '') + '|' + finishOf(spec); }
   function material(spec, mode, opts) {
     spec = spec || {mat: 'lacado'}; mode = mode || 'main';
+    // v0.6: o editor de móveis usa os materiais do src/render (api.studio, criado para o renderizador dele)
+    if (mode === 'studio' && api.studio) return api.studio.material(root.SkretchPBR.furn(spec), !!(opts && opts.sync));
     const k = key(spec, mode) + (opts && opts.sync ? '|s' : '');
     if (matCache.has(k)) return matCache.get(k);
     const m = libOf(spec), fin = finishOf(spec), rough = roughness(spec);
@@ -175,6 +178,6 @@
   function dispose() { matCache.forEach(m => m.dispose()); matCache.clear(); texCache.forEach(t => t && t.dispose()); texCache.clear(); }
   function stats() { return {materials: matCache.size, textures: texCache.size}; }
 
-  Object.assign(api, {material, texture, finishOf, roughness, hasGrain, faceGeometry, forDef, partSpecs, edges, dispose, stats, FINS});
+  Object.assign(api, {material, texture, finishOf, roughness, hasGrain, faceGeometry, pushFaces, forDef, partSpecs, edges, dispose, stats, FINS});
   root.FurnMatFactory = api;
 })(typeof window !== 'undefined' ? window : this);
