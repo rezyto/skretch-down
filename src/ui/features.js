@@ -66,7 +66,7 @@ const SET_FIELDS = [
   {k: 'skirtHeight', label: 'Altura do rodapé', type: 'number', unit: 'm', step: 0.01, min: 0.02, max: 0.3, ic: 'skirt', tint: 'brown'},
   {k: 'skirtThickness', label: 'Espessura do rodapé', type: 'number', unit: 'm', step: 0.005, min: 0.005, max: 0.05, ic: 'skirt', tint: 'brown'},
   {sec: 'Ajuda'},
-  {k: 'tour', label: 'Repetir o tutorial', note: 'Desenhar, medir e navegar em 3 passos', type: 'action', ic: 'spark', tint: 'acc', run: () => { closeSet(); window.SkretchShell && window.SkretchShell.tour(); }},
+  {k: 'tour', label: 'Academia', note: 'Lições do básico ao avançado, num treino à parte', type: 'action', ic: 'learn', tint: 'acc', run: () => { closeSet(); window.SkretchAcademy && window.SkretchAcademy.open({top: true}); }},
   {k: 'project', label: 'Projeto e ficheiros', note: 'Novo, abrir, exportar', type: 'action', ic: 'folder', tint: 'green', run: () => { closeSet(); $('menuSheet').classList.add('show'); }},
   {sec: 'Sobre'},
   {k: 'version', label: 'Versão', type: 'info', value: () => verText(), ic: 'info', tint: 'grey'},

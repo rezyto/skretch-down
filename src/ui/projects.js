@@ -211,9 +211,10 @@
   async function saveThumb() {
     if (!store || !cur) return;
     try {
+      const st = store, id = cur.id; // (podem mudar enquanto a imagem se faz: treino da Academia)
       thumbDirty = false; lastThumbAt = Date.now();
-      const b = await thumbBlob(); if (!b) return;
-      await store.setThumb(cur.id, b); dropThumb(cur.id); emit('thumb');
+      const b = await thumbBlob(); if (!b || st !== store) return;
+      await st.setThumb(id, b); dropThumb(id); emit('thumb');
       if (gal.classList.contains('in')) renderGallery();
     } catch (e) { console.warn('miniatura', e); }
   }
@@ -367,8 +368,8 @@
     if (n == null) return null;
     const here = cur && cur.id === id;
     if (here) await flushNow();
-    const json = await store.head(id), th = here ? await thumbBlob().catch(() => null) : await store.getThumb(id);
-    const v = await store.addVersion(id, {kind: 'named', name: n.trim() || 'Versão sem nome', json, stats: statsOf(json), thumb: th});
+    const st = store, json = await st.head(id), th = here ? await thumbBlob().catch(() => null) : await st.getThumb(id);
+    const v = await st.addVersion(id, {kind: 'named', name: n.trim() || 'Versão sem nome', json, stats: statsOf(json), thumb: th});
     snack('Versão «' + v.name + '» guardada'); emit('version');
     return v;
   }
@@ -1208,7 +1209,51 @@
     if (projects.filter(p => !p.deletedAt).length > 1) showGallery({home: true});
   }
 
+  /* ================= treino da Academia (v0.5) =================
+     Um projeto de treino numa base à parte («skretch-academia»): guardar, versões e exportar funcionam a sério sem tocar nos
+     projetos. O desenho aberto é gravado antes; a base verdadeira e o espelho no localStorage ficam intocados até ao fim. */
+  const PRAC = 'skretch-academia';
+  let bootDone; const booted = new Promise(r => { bootDone = r; });
+  let real = null;
+  const practice = {
+    get on() { return !!real; },
+    // swap() troca o modelo do editor no mesmo instante em que se troca a base
+    async enter(name, json, swap) {
+      await booted;
+      let st = null, p = null, gone = false;
+      if (store) {
+        try {
+          await flushNow(); if (cur && thumbDirty) await saveThumb();
+          st = await SS.open({name: PRAC, timeout: 2500});
+          if (st) {
+            // o que ficar a meio quando se sai nunca continua sobre o projeto verdadeiro
+            const tx = st.tx.bind(st); st.tx = (...a) => new Promise((res, rej) => tx(...a).then(v => gone || res(v), e => gone || rej(e)));
+            p = await st.create({name, json, stats: statsOf(json)});
+          }
+        } catch (e) { console.warn('treino', e); st = null; }
+        for (let i = 0; i < 20 && dirty; i++) await flushNow();
+        if (dirty) return false; // o desenho aberto ainda não está guardado: não se entra
+      }
+      real = {store, cur, projects, lastVersionAt, editsSinceVersion, lastThumbAt, thumbDirty, status, lastJson, close() { gone = true; if (st) try { st.db.close(); } catch (e) {} }};
+      EXT.sandbox = j => { if (st && !gone) st.saveHead(p.id, j, {stats: statsOf(j)}).catch(() => {}); };
+      if (st) { store = st; cur = p; projects = [p]; thumbDirty = false; status = 'saved'; }
+      swap(); emit('open');
+      return true;
+    },
+    leave(swap) {
+      if (!real) return;
+      while (stack.length) { const n = stack.length; stack[n - 1].close(); if (stack.length >= n) stack.pop(); }
+      const r = real; r.close(); swap();
+      store = r.store; cur = r.cur; projects = r.projects; lastVersionAt = r.lastVersionAt; editsSinceVersion = r.editsSinceVersion; lastThumbAt = r.lastThumbAt;
+      thumbDirty = r.thumbDirty; status = r.status; lastJson = r.lastJson; dirty = false;
+      real = null; EXT.sandbox = null; practice.clean(); emit('open');
+    },
+    clean() { try { indexedDB.deleteDatabase(PRAC); } catch (e) {} }
+  };
+  practice.clean(); // sobras de um treino interrompido (a app foi fechada a meio)
+
   window.SkretchProjects = {
+    practice, booted,
     get available() { return !!store; }, get ready() { return ready; },
     current: () => (cur ? Object.assign({}, cur) : null),
     list: async (o = {}) => { await refresh(); return projects.filter(p => (o.trash ? !!p.deletedAt : !p.deletedAt)).map(p => Object.assign({}, p)); },
@@ -1219,5 +1264,5 @@
     // para testes e para outras partes da app
     _: {saveFile, statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
   };
-  init().catch(e => { console.warn('projetos: arranque falhou', e); emit('unavailable'); });
+  init().catch(e => { console.warn('projetos: arranque falhou', e); emit('unavailable'); }).then(() => bootDone());
 })();

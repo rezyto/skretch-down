@@ -325,44 +325,6 @@ button.emCard:active{transform:scale(.985)}
 .tpls svg{width:46px;height:36px;margin:-4px 0 -2px;fill:none;stroke:var(--e-ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 html.isEmpty .dk[data-group=draw]{animation:sd-ring 2.4s var(--e-out) 1.2s 2}
 
-/* ================================================================ tutorial */
-#tour{position:fixed;z-index:30;inset:0;display:none;pointer-events:none}
-#tour.show{display:block}
-.tourTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:calc(var(--safe-t) + 14px) max(14px,var(--safe-r)) 0 max(18px,var(--safe-l));pointer-events:auto}
-.tbars{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.tbars i{height:5px;border-radius:3px;background:var(--e-paper-3);overflow:hidden;position:relative}
-.tbars i::after{content:"";position:absolute;inset:0;background:var(--e-acc);transform:scaleX(var(--p,0));transform-origin:left;transition:transform 420ms var(--e-out)}
-#tourSkip{height:44px;border:0;background:none;font:600 15px var(--e-ui);color:var(--e-ink-3);padding:0 6px}
-.tourStep{position:absolute;left:max(18px,var(--safe-l));top:calc(var(--safe-t) + 58px);font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--e-ink-3)}
-.tourCard{position:absolute;left:12px;right:12px;bottom:calc(12px + var(--safe-b));max-width:520px;margin:0 auto;padding:22px 20px 14px;border-radius:30px;background:var(--e-card);
-  border:1px solid var(--e-line);box-shadow:var(--e-sh-3);pointer-events:auto;animation:sd-sheet var(--e-t-sheet) var(--e-spring)}
-.tourCard h2{margin:0;font:800 27px/1.05 var(--e-display);letter-spacing:-.04em}
-.tourCard p{margin:10px 0 16px;font-size:15px;line-height:1.5;color:var(--e-ink-2)}
-.tourCard p b{color:var(--e-ink);font-weight:600}
-.tourCard kbd{font:600 14px var(--e-mono);background:var(--e-paper-2);border-radius:7px;padding:1px 7px;color:var(--e-ink)}
-.tourTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.tourTabs span{display:flex;align-items:center;justify-content:center;gap:7px;height:44px;border-radius:14px;border:1px solid var(--e-line);font:600 13px var(--e-ui);color:var(--e-ink-3)}
-.tourTabs span svg{width:18px;height:18px}
-.tourTabs span.on{background:var(--e-acc-soft);border-color:transparent;color:var(--e-acc-2)}
-.tourTabs span.done{color:var(--e-ok)}
-.tourFoot{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
-.tourFoot button{height:48px;border-radius:16px;font:600 15px var(--e-ui);padding:0 14px;border:0;background:none;color:var(--e-ink-2);display:flex;align-items:center;gap:6px}
-#tourNext{border:1px solid var(--e-line);padding:0 14px 0 20px;color:var(--e-ink-3)}
-#tourNext.ready{background:var(--e-acc);border-color:var(--e-acc);color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--e-acc) 35%,transparent)}
-#tourNext svg{width:18px;height:18px}
-html.touring #bottom,html.touring header#top,html.touring #rail,html.touring #hint{opacity:0;pointer-events:none!important}
-html.touring #bottom *{pointer-events:none!important}
-html.touring.tour-vcb #bottom{opacity:1}
-html.touring.tour-vcb #bottom #vcbRow,html.touring.tour-vcb #bottom #vcbRow *{pointer-events:auto!important}
-html.touring.tour-vcb #tools{opacity:0}
-html.touring.tour-vcb #bottom{transform:translateY(calc(-1 * var(--tour-h,260px) + 76px));transition:transform 300ms var(--e-out)}
-#tourGoal{position:absolute;left:0;top:0;pointer-events:none;display:none;transition:transform 260ms var(--e-out)}
-#tourGoal.on{display:block}
-#tourGoal i{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;border:2px dashed var(--e-acc);background:color-mix(in srgb,var(--e-acc) 10%,transparent);animation:sd-goal 1.6s var(--e-out) infinite}
-#tourGoal i::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--e-acc)}
-#tourGoal span{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);white-space:nowrap;font:600 13px var(--e-ui);color:var(--e-acc-2);background:var(--e-card);border-radius:10px;padding:5px 10px;box-shadow:var(--e-sh-1)}
-@keyframes sd-goal{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
-
 /* ================================================================ folhas */
 .sheet{position:fixed;inset:0;background:var(--sd-scrim);display:none;align-items:flex-end;justify-content:center;z-index:10}
 .sheet.show{display:flex;animation:sd-fade 200ms var(--e-out)}
