@@ -48,7 +48,7 @@
     else if (mat === 'agua') m = new Q.MeshPhongMaterial({map: tex('agua'), color: 0xffffff, transparent: true, opacity: 0.62, shininess: 120, specular: new Q.Color('#ffffff').multiplyScalar(0.35), depthWrite: false});
     else if (mat === 'rede') m = new Q.MeshLambertMaterial({map: tex('rede'), side: Q.DoubleSide, alphaTest: 0.35});
     else { m = new Q.MeshLambertMaterial(Object.assign(base, {map: tex(mat) || null, color: new Q.Color(tint && mat !== 'madeira-ext' && mat !== 'sebe' ? tint : '#ffffff')})); if (tint && (mat === 'madeira-ext' || mat === 'sebe')) m.color.set(tint).lerp(new Q.Color('#ffffff'), 0.25); }
-    m.name = mat; m.userData.site = true; cache.set(k, m); return m;
+    m.name = mat; m.userData.site = true; if (mat === 'agua') m.userData.world = true;   /* é do mundo: o «Realista» também a desenha */ cache.set(k, m); return m;
   }
   const matId = mat => (mat in MATID ? MATID[mat] : mat);
 
