@@ -1,5 +1,5 @@
 {
-  "version": "0.4.2",
+  "version": "0.5.0",
   "minNative": "0.3.0",
-  "notes": "«Editar móvel» abre um editor de ecrã inteiro: medidas, peças, materiais por peça e variantes. Cozinhas e roupeiros à medida, com módulos, bancada e rodapé automáticos e materiais reais na casa. «Os meus móveis»: guarda os teus móveis e usa-os em qualquer projeto; «Separar» transforma-os em peças para mudar à mão."
+  "notes": "Paredes inteligentes: cada parede fica feita logo, toca nela para a empurrar, esticar ou escrever a medida, e as vizinhas, portas, janelas e móveis acompanham. Ferramenta Divisão, nomes e m² na Planta, e plantas prontas com portas e janelas. Academia: 25 lições interativas do básico ao avançado, num treino que não toca nos teus projetos."
 }

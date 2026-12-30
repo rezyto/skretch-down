@@ -601,7 +601,7 @@ function drawPreview() {
     const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3); fl.position.set(5, 2.5, 1); sc.add(fl);
     pv = {r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100), obj: null, sp: null};
     let drag = null;
-    cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, a: pvAng}; cvs.setPointerCapture(e.pointerId); });
+    cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, a: pvAng}; try { cvs.setPointerCapture(e.pointerId); } catch (x) {} });
     cvs.addEventListener('pointermove', e => { if (!drag) return; pvAng = drag.a + (e.clientX - drag.x) * 0.012; pvRender(); });
     const end = () => { drag = null; }; cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end);
   }

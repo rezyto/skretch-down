@@ -267,7 +267,7 @@
     scrim.addEventListener('click', e => { if (e.target === scrim && !o.modal) api.close(); });
     // arrastar a pega para baixo fecha (como nas folhas do sistema)
     let dy0 = null, dyT = 0;
-    grab.addEventListener('pointerdown', e => { dy0 = e.clientY; dyT = performance.now(); grab.setPointerCapture(e.pointerId); panel.style.transition = 'none'; });
+    grab.addEventListener('pointerdown', e => { dy0 = e.clientY; dyT = performance.now(); try { grab.setPointerCapture(e.pointerId); } catch (x) {} panel.style.transition = 'none'; });
     grab.addEventListener('pointermove', e => { if (dy0 == null) return; const d = Math.max(0, e.clientY - dy0); panel.style.transform = 'translateY(' + d + 'px)'; });
     const end = e => { if (dy0 == null) return; const d = e.clientY - dy0, v = d / Math.max(1, performance.now() - dyT); dy0 = null; panel.style.transition = ''; if (d > 110 || v > 0.6) api.close(); else panel.style.transform = ''; };
     grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);

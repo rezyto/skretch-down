@@ -742,7 +742,7 @@
     const b = e.target.closest('.rb-mod'); if (!b || !S) return;
     const strip = $('rbStrip'); if (!strip) return;
     drag = {b, id: e.pointerId, x0: e.clientX, y0: e.clientY, i: +b.dataset.mod, on: false, strip};
-    b.setPointerCapture && b.setPointerCapture(e.pointerId);
+    try { b.setPointerCapture(e.pointerId); } catch (x) {}
     b.addEventListener('pointermove', stripMove); b.addEventListener('pointerup', stripUp); b.addEventListener('pointercancel', stripUp);
   }
   function stripMove(e) {
