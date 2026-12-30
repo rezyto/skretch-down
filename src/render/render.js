@@ -203,11 +203,11 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     if (!w.tris.length) { U.sdOn.value = 0; w.vol = null; w.dirty = true; A.req(); return; }
     const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], tr = w.tris.slice(); tr.forEach(t => { for (let i = 0; i < 9; i++) { const a = i % 3; mn[a] = Math.min(mn[a], t.p[i]); mx[a] = Math.max(mx[a], t.p[i]); } }); for (let a = 0; a < 3; a += 2) { const k = 60 - (mx[a] - mn[a]); if (k < 0) { mn[a] -= k / 2; mx[a] += k / 2; } } mx[1] = Math.min(mx[1], mn[1] + 16); doorTris(tr); shellTris(tr, mn, mx);
     tr.forEach((t, i) => { const a = t.a, l = a[0] * .2126 + a[1] * .7152 + a[2] * .0722; tr[i] = {p: t.p, a: a.map(x => l + (x - l) * .5)}; }); // ressalto pouco saturado: as paredes brancas não ficam cor de soalho
-    const g = LV.voxelize(tr, {min: mn, max: mx, max3: q().tex < 1 ? 45000 : 80000}), M = 36, sky = [], L = w.look, st = w.dir, gr = [.16, .19, .09].map((x, i) => x * (w.skyL * .9 + Math.max(0, st[1]) * w.sun.intensity * L.sunCol[i] / Math.PI));
+    const g = LV.voxelize(tr, {min: mn, max: mx, max3: q().tex < 1 ? 45000 : 80000}), M = 36, sky = [], L = w.look, st = w.dir, gr = [.17, .18, .125].map((x, i) => x * (w.skyL * .9 + Math.max(0, st[1]) * w.sun.intensity * L.sunCol[i] / Math.PI));
     LV.dirsOf(M).forEach(d => sky.push(...(d[1] > 0 ? SKY.radiance(L, st, ...d) : gr)));
     const on = clamp(L.night, 0, 1), lamps = on > .02 ? w.lampList.map(l => ({p: l.p, c: (l.tv ? [.35, .5, .95].map(x => x * l.lm / 260) : cd(l)).map(x => x * on * (l.auto ? .8 : 1)), range: l.range, vol: l.vol})) : [];
     const id = ++volSeq; volBusy = true; const t0 = now();
-    LV.solve(g, {sky, below: gr, sun: st, sunE: w.moon ? [0, 0, 0] : L.sunCol.map(c => c * L.sunI), dirs: M, bounces: q().n ? 3 : 2, lamps}).then(r => {
+    LV.solve(g, {sky, below: gr, fill: [1.02, 1, .96].map(x => x * w.skyL * (w.moon ? .02 : .055)), sun: st, sunE: w.moon ? [0, 0, 0] : L.sunCol.map(c => c * L.sunI), dirs: M, bounces: q().n ? 3 : 2, lamps}).then(r => {
       volBusy = false; if (W3 !== w || id !== volSeq) return; w.volMs = now() - t0;
       const mk = d => { const t = new T.Data3DTexture(d, g.n[0], g.n[1], g.n[2]); t.format = T.RGBAFormat; t.type = T.HalfFloatType; t.minFilter = t.magFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
       if (U.sdA.value) { U.sdA.value.dispose(); U.sdB.value.dispose(); } U.sdA.value = mk(r.A); U.sdB.value = mk(r.B); U.sdMin.value.fromArray(g.min); U.sdInv.value.set(1 / (g.n[0] * g.cell), 1 / (g.n[1] * g.cell), 1 / (g.n[2] * g.cell)); U.sdCell.value = g.cell; U.sdOn.value = 1;
@@ -218,7 +218,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function volAt(p) { const v = W3 && W3.vol; if (!v) return null; const g = v.g, i = Math.floor((p.x - g.min[0]) / g.cell), j = Math.floor((p.y - g.min[1]) / g.cell), k = Math.floor((p.z - g.min[2]) / g.cell); if (i < 0 || j < 0 || k < 0 || i >= g.n[0] || j >= g.n[1] || k >= g.n[2]) return null; const o = (i + g.n[0] * (j + g.n[1] * k)) * 4, a = v.lum; return a[o + 3] < .5 ? -1 : a[o] * .2126 + a[o + 1] * .7152 + a[o + 2] * .0722; }
   // o olho habitua-se: dentro de casa a exposição sobe (como a câmara do telemóvel)
   function exposure(cam) {
-    const w = W3, base = w.moon ? 1.15 : .98 * Math.pow(clamp(.62 / Math.max(.02, w.skyL + w.sun.intensity * .05), .55, 6), .55); let e = 1;
+    const w = W3, base = w.moon ? 2.1 : .98 * Math.pow(clamp(.62 / Math.max(.02, w.skyL + w.sun.intensity * .05), .55, 6), .55); let e = 1;
     if (w.vol) { let s = 0, n = 0; const p = cam.position.clone(), d = cam.getWorldDirection(new T.Vector3()); for (let i = 0; i < 7; i++) { const l = volAt(p); if (l === -1 && i) break; if (l != null && l >= 0) { s += Math.log(Math.max(1e-4, l)); n++; } else if (l == null && i === 0) break; p.addScaledVector(d, .5); } if (n) { const l = Math.exp(s / n), ref = w.moon ? .22 : w.skyL * .8; e = clamp(Math.pow(ref / l, w.moon ? .35 : .84), w.moon ? .8 : .95, w.moon ? 1.7 : 6.5); } }
     return base * e * Math.pow(2, S.ev);
   }

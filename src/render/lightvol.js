@@ -16,7 +16,7 @@
       if (n[0] * n[1] * n[2] <= max) break; c *= 1.07;
     }
     const min = [(mn[0] + mx[0]) / 2 - n[0] * c / 2, y0 - c, (mn[2] + mx[2]) / 2 - n[2] * c / 2], N = n[0] * n[1] * n[2];
-    const solid = new Uint8Array(N), alb = new Float32Array(N * 3), cnt = new Uint16Array(N), G = o.ground || [.16, .19, .09];
+    const solid = new Uint8Array(N), alb = new Float32Array(N * 3), cnt = new Uint16Array(N), G = o.ground || [.17, .18, .125];
     for (let z = 0; z < n[2]; z++) for (let x = 0; x < n[0]; x++) { const i = x + n[0] * n[1] * z; solid[i] = 1; alb[i * 3] = G[0]; alb[i * 3 + 1] = G[1]; alb[i * 3 + 2] = G[2]; }
     const st = c * 0.45, put = (x, y, z, a) => {
       const i = Math.floor((x - min[0]) / c), j = Math.floor((y - min[1]) / c), k = Math.floor((z - min[2]) / c); if (i < 0 || j < 0 || k < 0 || i >= n[0] || j >= n[1] || k >= n[2]) return;
@@ -84,7 +84,7 @@
     }
     // saída: A = rgb·peso + peso; B = direção (luminância)·peso. As paredes herdam um peso mínimo dos vizinhos (só conta se não houver mais nada)
     const fA = new Float32Array(N * 4), fB = new Float32Array(N * 4), Y = [.2126, .7152, .0722];
-    for (let i = 0; i < N; i++) { if (S[i]) continue; for (let k = 0; k < 3; k++) { fA[i * 4 + k] = c0[i * 3 + k] + v0[i * 3 + k]; let t = 0; for (let e = 0; e < 3; e++) t += Y[e] * (c1[i * 9 + e * 3 + k] + v1[i * 9 + e * 3 + k]); fB[i * 4 + k] = t; } fA[i * 4 + 3] = 1; }
+    for (let i = 0; i < N; i++) { if (S[i]) continue; for (let k = 0; k < 3; k++) { fA[i * 4 + k] = c0[i * 3 + k] + v0[i * 3 + k] + (L.fill ? L.fill[k] : 0); /* fill: ressaltos que a conta não segue */ let t = 0; for (let e = 0; e < 3; e++) t += Y[e] * (c1[i * 9 + e * 3 + k] + v1[i * 9 + e * 3 + k]); fB[i * 4 + k] = t; } fA[i * 4 + 3] = 1; }
     // alisa com os vizinhos vazios (tira as riscas das direções discretas)
     for (let pass = 0; pass < 2; pass++) for (const F of [fA, fB]) { const O = F.slice(); for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = x + nx * (y + ny * z); if (S[i]) continue; let w = 2, a = O[i * 4] * 2, b = O[i * 4 + 1] * 2, c = O[i * 4 + 2] * 2; for (let q = 0; q < 6; q++) { const X = x + (q === 0) - (q === 1), Y2 = y + (q === 2) - (q === 3), Z = z + (q === 4) - (q === 5); if (X < 0 || Y2 < 0 || Z < 0 || X >= nx || Y2 >= ny || Z >= nz) continue; const j = X + nx * (Y2 + ny * Z); if (S[j]) continue; w++; a += O[j * 4]; b += O[j * 4 + 1]; c += O[j * 4 + 2]; } F[i * 4] = a / w; F[i * 4 + 1] = b / w; F[i * 4 + 2] = c / w; } }
     for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = x + nx * (y + ny * z); if (!S[i]) continue; let c = 0; const a = [0, 0, 0], bb = [0, 0, 0]; for (let q = 0; q < 6; q++) { const X = x + (q === 0) - (q === 1), Y2 = y + (q === 2) - (q === 3), Z = z + (q === 4) - (q === 5); if (X < 0 || Y2 < 0 || Z < 0 || X >= nx || Y2 >= ny || Z >= nz) continue; const j = X + nx * (Y2 + ny * Z); if (S[j]) continue; c++; for (let k = 0; k < 3; k++) { a[k] += fA[j * 4 + k]; bb[k] += fB[j * 4 + k]; } } if (c) { const w = .002; for (let k = 0; k < 3; k++) { fA[i * 4 + k] = a[k] / c * w; fB[i * 4 + k] = bb[k] / c * w; } fA[i * 4 + 3] = w; } }
