@@ -163,18 +163,18 @@
       if (!TR) {
         const cv = document.createElement('canvas'); cv.width = cv.height = S;
         const r = new T3.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
-        r.setPixelRatio(1); r.setSize(S, S, false); r.shadowMap.enabled = true; r.shadowMap.type = T3.PCFSoftShadowMap;
-        r.outputEncoding = T3.sRGBEncoding; r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+        r.setPixelRatio(1); r.setSize(S, S, false); r.shadowMap.enabled = true; r.shadowMap.type = T3.PCFShadowMap;
+        r.outputColorSpace = T3.SRGBColorSpace; r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
         const out = document.createElement('canvas'); out.width = out.height = size;
         TR = {cv, r, out, S};
       }
       if (TR.S !== S) { TR.r.setSize(S, S, false); TR.cv.width = TR.cv.height = S; TR.out.width = TR.out.height = size; TR.S = S; }
       const sc = new T3.Scene();
-      sc.add(new T3.HemisphereLight(0xffffff, 0x8d8a86, 0.95));
-      const key = new T3.DirectionalLight(0xffffff, 1.25); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 8; key.shadow.bias = -0.0006;
+      sc.add(new T3.HemisphereLight(0xffffff, 0x8d8a86, 0.95 * Math.PI));
+      const key = new T3.DirectionalLight(0xffffff, 1.25 * Math.PI); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 8; key.shadow.bias = -0.0006;
       sc.add(key, key.target);
-      const fill = new T3.DirectionalLight(0xe9f0ff, 0.35); fill.position.set(5, 2.5, 1); sc.add(fill);
-      const rim = new T3.DirectionalLight(0xffffff, 0.25); rim.position.set(-2, 3, -5); sc.add(rim);
+      const fill = new T3.DirectionalLight(0xe9f0ff, 0.35 * Math.PI); fill.position.set(5, 2.5, 1); sc.add(fill);
+      const rim = new T3.DirectionalLight(0xffffff, 0.25 * Math.PI); rim.position.set(-2, 3, -5); sc.add(rim);
       const g = tris(def.geo, true); g.computeBoundingBox(); const bb = g.boundingBox.clone();
       const mat = new T3.MeshStandardMaterial({vertexColors: true, roughness: 0.72, metalness: 0, side: T3.DoubleSide, flatShading: true});
       const mesh = new T3.Mesh(g, mat); mesh.castShadow = mesh.receiveShadow = true;

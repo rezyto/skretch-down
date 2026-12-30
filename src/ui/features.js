@@ -336,8 +336,8 @@ function thumbOf(defId, def) {
   try {
     if (!thumbR) {
       const cv = document.createElement('canvas'); cv.width = cv.height = 160;
-      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
-      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85)); const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(3, 5, 4); sc.add(dl);
+      const r = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true}); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x9aa0a8, 0.85 * Math.PI)); const dl = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI); dl.position.set(3, 5, 4); sc.add(dl);
       thumbR = {r, sc, cv, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100)};
     }
     const grp = new THREE.Group(); grp.add(new THREE.Mesh(c.g, c.mats || instFront), new THREE.LineSegments(c.e, instEdge)); thumbR.sc.add(grp);
@@ -595,10 +595,10 @@ let pv = null, pvAng = 0;
 function drawPreview() {
   const cvs = $('libPrev');
   if (!pv) {
-    const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true});
-    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.85));
-    const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(-2, 5, 4); sc.add(dl);
-    const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3); fl.position.set(5, 2.5, 1); sc.add(fl);
+    const r = new THREE.WebGLRenderer({canvas: cvs, antialias: true, alpha: true}); r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x8d8a86, 0.85 * Math.PI));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.75 * Math.PI); dl.position.set(-2, 5, 4); sc.add(dl);
+    const fl = new THREE.DirectionalLight(0xe9f0ff, 0.3 * Math.PI); fl.position.set(5, 2.5, 1); sc.add(fl);
     pv = {r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 100), obj: null, sp: null};
     let drag = null;
     cvs.addEventListener('pointerdown', e => { drag = {x: e.clientX, a: pvAng}; try { cvs.setPointerCapture(e.pointerId); } catch (x) {} });

@@ -107,8 +107,8 @@
     if (G) return G;
     const R = new THREE.WebGLRenderer({canvas: D.cv, antialias: true, alpha: true, powerPreference: 'high-performance'});
     R.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    R.outputEncoding = THREE.sRGBEncoding; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
-    R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap; R.physicallyCorrectLights = true;
+    R.outputColorSpace = THREE.SRGBColorSpace; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+    R.shadowMap.enabled = true; R.shadowMap.type = THREE.VSMShadowMap;
     R.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
     // ambiente: sala branca com 3 softboxes → reflexos credíveis nos metais e lacados
@@ -1102,7 +1102,7 @@
     const cam = new THREE.PerspectiveCamera(30, w / h, 0.02, 60), [mn, mx] = res.dims.box, c = new THREE.Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
     const rad = new THREE.Vector3(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]).length() / 2, vf = 30 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * w / h), dist = rad / Math.sin(Math.min(vf, hf) / 2) * 1.02;
     const y = 28 * Math.PI / 180, p = 16 * Math.PI / 180; cam.position.set(c.x + dist * Math.sin(y) * Math.cos(p), c.y + dist * Math.sin(p), c.z + dist * Math.cos(y) * Math.cos(p)); cam.lookAt(c);
-    const rt = new THREE.WebGLRenderTarget(w * 2, h * 2, {encoding: THREE.sRGBEncoding}); const buf = new Uint8Array(w * h * 16);
+    const rt = new THREE.WebGLRenderTarget(w * 2, h * 2, {samples: 4, type: THREE.UnsignedByteType}); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true; /* só assim o Three aplica o tone mapping e o sRGB num alvo fora do ecrã */ const buf = new Uint8Array(w * h * 16);
     let url = '';
     try { G.R.setRenderTarget(rt); G.R.setClearColor(0x000000, 0); G.R.clear(); G.R.render(G.scene, cam); G.R.readRenderTargetPixels(rt, 0, 0, w * 2, h * 2, buf); }
     finally { G.R.setRenderTarget(null); rt.dispose(); G.scene.remove(grp); geos.forEach(g => g.dispose()); G.world.visible = true; G.over.visible = true; G.contact.visible = true; }

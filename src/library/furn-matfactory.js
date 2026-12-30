@@ -43,7 +43,7 @@
     const make = () => {
       const t = FM().textures(id), cv = kind === 'bump' ? t.bump : t.map; if (!cv) return null;
       const tx = new T.CanvasTexture(cv); tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 4;
-      if (mode === 'studio' && kind !== 'bump') tx.encoding = T.sRGBEncoding;
+      if (mode === 'studio' && kind !== 'bump') tx.colorSpace = T.SRGBColorSpace;
       texCache.set(k, tx); return tx;
     };
     if (FM().ready && FM().ready(id)) return make();

@@ -76,6 +76,7 @@ function flushPreview() { const f = pendingPreview; pendingPreview = null; if (f
 /* ================= cena ================= */
 const stage = $('stage');
 const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // r182: as cores do «Esboço» chegam ao ecrã tal como estão (como na r128); o src/render troca isto nos estilos com luz
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2.5));
 stage.prepend(renderer.domElement);
 const cv = renderer.domElement;
@@ -83,9 +84,10 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 2000);
 const target = new THREE.Vector3(0, 0, 0);
 camera.position.set(9, 8, 11);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72));
-const sun = new THREE.DirectionalLight(0xffffff, 0.55); sun.position.set(6, 12, 8); scene.add(sun);
-const sun2 = new THREE.DirectionalLight(0xffffff, 0.18); sun2.position.set(-8, 4, -6); scene.add(sun2);
+// intensidades × π: a r155+ usa luzes físicas; com π dá a mesma imagem da r128
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a8170, 0.72 * Math.PI); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 0.55 * Math.PI); sun.position.set(6, 12, 8); scene.add(sun);
+const sun2 = new THREE.DirectionalLight(0xffffff, 0.18 * Math.PI); sun2.position.set(-8, 4, -6); scene.add(sun2);
 const grid = new THREE.GridHelper(60, 60, 0xc7c1b4, 0xd8d3c8); grid.material.transparent = true; grid.material.opacity = 0.6; grid.position.y = -0.002; scene.add(grid);
 const axLines = []; // (v0.4: guardadas para as miniaturas as esconderem)
 [[[-500, 0, 0], [500, 0, 0], AX[0].c], [[0, 0, -500], [0, 0, 500], AX[1].c], [[0, 0, 0], [0, 500, 0], AX[2].c]].forEach(([a, b, c]) => {
