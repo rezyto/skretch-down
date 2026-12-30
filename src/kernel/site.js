@@ -14,7 +14,7 @@
   const MATS = {
     relva: {name: 'Relva', c: '#7fa355'}, calcada: {name: 'Calçada portuguesa', c: '#dcd8cd'}, ondas: {name: 'Calçada às ondas', c: '#b9b6ae'}, deck: {name: 'Deck de madeira', c: '#a87b52'},
     gravilha: {name: 'Gravilha', c: '#cfc7b6'}, betao: {name: 'Betão', c: '#bdbab3'}, asfalto: {name: 'Asfalto', c: '#55575b'}, terra: {name: 'Terra', c: '#a98563'},
-    canteiro: {name: 'Canteiro', c: '#6f5340'}, lajetas: {name: 'Lajetas', c: '#cdc6b8'}
+    canteiro: {name: 'Canteiro', c: '#6f5340'}, lajeta: {name: 'Lajetas', c: '#cdc6b8'}
   };
   const RUNS = {
     muro: {name: 'Muro', t: 0.2, h: 1.0, hs: [0.6, 1.0, 1.5, 2.0], min: 0.3, max: 3, cap: true},
@@ -143,8 +143,8 @@
   const bad = reason => ({ok: false, reason}), good = (id, x) => Object.assign({ok: true, id}, x);
 
   /* ================= operações ================= */
-  function setPlot(m, poly, o) { const P = tidy(poly), e = check(P); if (e) return bad(e); const s = ensure(m), old = s.plot || {}; s.plot = Object.assign({mat: 'relva', y: 0}, old, o || {}, {poly: P}); return good('plot'); }
-  function addSurface(m, poly, mat, o) { const P = tidy(poly), e = check(P); if (e) return bad(e); const id = newId(m, 's'); m.site.surfaces.push(Object.assign({id, poly: P, mat: MATS[mat] ? mat : 'relva', y: 0}, o || {})); return good(id); }
+  function setPlot(m, poly, o) { const P = tidy(poly), e = check(P); if (e) return bad(e); const s = ensure(m), old = s.plot || {}; s.plot = Object.assign({mat: 'relva', y: 0}, old, {poly: P}); return o ? set(m, 'plot', o) : good('plot'); }
+  function addSurface(m, poly, mat, o) { const P = tidy(poly), e = check(P); if (e) return bad(e); const id = newId(m, 's'); m.site.surfaces.push({id, poly: P, mat: MATS[mat] ? mat : 'relva', y: 0}); return o ? set(m, id, o) : good(id); }
   // altera campos de uma superfície, do terreno, de uma linha, de um portão ou de uma piscina
   function set(m, id, v) {
     const f = find(m, id); if (!f) return bad('Já não existe.'); const o = f.o;
@@ -255,7 +255,7 @@
     return rectP(x0, z0, x0 + w, z0 + d);
   }
   function addPool(m, poly, shape, o) { const P = tidy(poly), e = check(P); if (e) return bad(e); if (area(P) < 1) return bad('Piscina demasiado pequena.'); const b = box(P), id = newId(m, 'p');
-    m.site.pools.push(Object.assign({id, shape: POOLS[shape] ? shape : 'livre', poly: P, d0: 1.1, d1: 1.7, prof: 'rampa', steps: shape === 'livre' ? 'escada' : 'degraus', dir: b[2] - b[0] >= b[3] - b[1] ? 3 : 2, cop: 0.3, copMat: 'pedra', lin: 'azulejo'}, o || {})); return good(id); }
+    m.site.pools.push(({id, shape: POOLS[shape] ? shape : 'livre', poly: P, d0: 1.1, d1: 1.7, prof: 'rampa', steps: shape === 'livre' ? 'escada' : 'degraus', dir: b[2] - b[0] >= b[3] - b[1] ? 3 : 2, cop: 0.3, copMat: 'pedra', lin: 'azulejo'})); return o ? set(m, id, o) : good(id); }
   const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];   // lado da parte baixa: 0 frente (z+), 1 direita, 2 trás, 3 esquerda
   function depthFn(p) {
     const v = DIRS[p.dir || 0], t = p.poly.map(q => q[0] * v[0] + q[1] * v[1]), hi = Math.max(...t), lo = Math.min(...t), L = hi - lo || 1, a = Math.min(p.d0, p.d1), b = Math.max(p.d0, p.d1), k = q => (hi - q[0] * v[0] - q[1] * v[1]) / L, st = p.steps === 'degraus' ? Math.min(0.5, 1.5 / L) : 0;
