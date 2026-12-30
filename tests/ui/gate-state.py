@@ -164,7 +164,7 @@ async def main():
         await pg.click('#settingsBtn'); await tn.sleep(pg, 150); await pg.click('#setClose')
         n2 = await pg.evaluate('__lc')
         allerr += errs
-        rec('S9', n1 - n0 <= 0 and len(bgs) == 2 and ntools == 14 and not errs, f'ouvintes novos em 20 trocas: {n1 - n0} (reabrir definições: +{n2 - n1}, só nos elementos recriados), fundos 3D distintos {len(bgs)}, ferramentas {ntools}, erros {len(errs)}')
+        rec('S9', n1 - n0 <= 0 and len(bgs) == 2 and ntools == 15 and not errs, f'ouvintes novos em 20 trocas: {n1 - n0} (reabrir definições: +{n2 - n1}, só nos elementos recriados), fundos 3D distintos {len(bgs)}, ferramentas {ntools}, erros {len(errs)}')
         await ctx.close()
 
         # S10
