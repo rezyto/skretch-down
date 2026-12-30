@@ -1068,7 +1068,7 @@
     await needGLTF();
     const sc = exportScene();
     if (!sc.children.length) throw new Error('O modelo está vazio.');
-    const ab = await new Promise((res, rej) => { try { new THREE.GLTFExporter().parse(sc, r => res(r), {binary: true, onlyVisible: true}); } catch (e) { rej(e); } });
+    const ab = await new Promise((res, rej) => { try { new THREE.GLTFExporter().parse(sc, r => res(r), rej, {binary: true, onlyVisible: true}); } catch (e) { rej(e); } });
     // verificação mínima: cabeçalho glTF 2 e comprimento certo
     const dv = new DataView(ab);
     if (dv.getUint32(0, true) !== 0x46546C67 || dv.getUint32(4, true) !== 2 || dv.getUint32(8, true) !== ab.byteLength) throw new Error('GLB inválido');

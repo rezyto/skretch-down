@@ -1,5 +1,6 @@
 /* Skretch Down — rua e jardim: painel de cartões, faixa da ferramenta e menu do que está selecionado */
-#dock:has([data-tool=site]){grid-template-columns:repeat(6,minmax(0,1fr));padding:0 2px}
+#dock:has([data-tool=site]){grid-template-columns:repeat(7,minmax(0,1fr));padding:0 2px}
+:root:not([data-lay=col]):not([data-lay=tab]) #dock .dk>span{font-size:10.5px;letter-spacing:-.015em}
 .siteStrip{display:none;align-items:stretch;height:52px;padding:3px;border-radius:18px;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--glass-line);box-shadow:var(--e-sh-2);flex:none}
 .siteStrip.show{display:flex}
 html.touring .siteStrip,html.rb-on .siteStrip{display:none}
@@ -55,3 +56,5 @@ html.rb-on #siteOv,html.sheetOn #siteOv,html.touring #siteOv,html.wpadOn #siteOv
 .site-o button{flex:1;min-height:46px;border:0;border-radius:14px;background:var(--e-paper-2);padding:0 6px;font:600 13px/1.15 var(--e-ui);color:var(--e-ink)}
 .site-o button.on{background:var(--e-acc);color:var(--e-on-acc)}
 .site-o.wide{flex-wrap:wrap}.site-o.wide button{flex:1 1 44%}
+@media (max-width:400px){:root:not([data-lay=col]):not([data-lay=tab]) #dock .dk>span{font-size:9.8px;letter-spacing:-.03em}}
+@media (max-width:400px){:root[data-lay=dock] .dk.fab .fabc{width:50px}}

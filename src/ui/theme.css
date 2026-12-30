@@ -624,10 +624,8 @@ html.padOn #snack{bottom:calc(360px + var(--safe-b))}
 :root[data-lay=col] #tools button.dk.fab span{display:block;font:700 9.5px/1 var(--e-ui);letter-spacing:-.01em;color:#fff}
 :root[data-lay=col] #tools button.dk.fab svg.i{width:22px;height:22px;color:#fff}
 :root[data-lay=col] #tools button.dk.fab.on{background:var(--e-acc-2);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--e-acc) 25%,transparent)}
-:root[data-lay=col] [data-tool=select]{order:0} :root[data-lay=col] [data-tool=wall]{order:1} :root[data-lay=col] [data-tool=line]{order:2} :root[data-lay=col] [data-tool=rect]{order:3}
-:root[data-lay=col] [data-tool=tape]{order:4} :root[data-lay=col] [data-tool=push]{order:5} :root[data-lay=col] [data-tool=move]{order:6} :root[data-lay=col] [data-tool=rotate]{order:7}
-:root[data-lay=col] [data-tool=offset]{order:8} :root[data-lay=col] [data-tool=library]{order:9} :root[data-lay=col] [data-tool=floor]{order:10} :root[data-lay=col] [data-tool=skirt]{order:11}
-:root[data-lay=col] [data-tool=paint]{order:12} :root[data-lay=col] [data-tool=erase]{order:13}
+/* a Mobília logo a seguir ao Selecionar: deitado, a coluna desliza e o que é mais usado tem de se ver */
+:root[data-lay=col] #tools [data-tool=select]{order:0} :root[data-lay=col] #tools [data-tool=library]{order:1} :root[data-lay=col] #tools [data-tool=wall]{order:2} :root[data-lay=col] #tools [data-tool=line]{order:3} :root[data-lay=col] #tools [data-tool=rect]{order:4} :root[data-lay=col] #tools [data-tool=tape]{order:5} :root[data-lay=col] #tools [data-tool=level]{order:6} :root[data-lay=col] #tools [data-tool=roof]{order:7} :root[data-lay=col] #tools [data-tool=stair]{order:8} :root[data-lay=col] #tools [data-tool=rail]{order:9} :root[data-lay=col] #tools [data-tool=push]{order:10} :root[data-lay=col] #tools [data-tool=move]{order:11} :root[data-lay=col] #tools [data-tool=rotate]{order:12} :root[data-lay=col] #tools [data-tool=offset]{order:13} :root[data-lay=col] #tools [data-tool=site]{order:14} :root[data-lay=col] #tools [data-tool=floor]{order:15} :root[data-lay=col] #tools [data-tool=skirt]{order:16} :root[data-lay=col] #tools [data-tool=paint]{order:17} :root[data-lay=col] #tools [data-tool=erase]{order:18}
 :root[data-lay=col] #tools button.gstart{margin-top:9px}
 :root[data-lay=col] #tools button.gstart::before{content:"";position:absolute;left:10px;right:10px;top:-6px;height:1px;background:var(--e-line)}
 :root[data-lay=col].mgroups #tools button[data-tool]:not(.rep){display:none}

@@ -196,7 +196,8 @@ class S:
         self.ctx = await self.browser.new_context(viewport={'width': self.size[0], 'height': self.size[1]}, device_scale_factor=2,
                                                   is_mobile=True, has_touch=True)
         pg = self.pg = await self.ctx.new_page()
-        three = open(THREE_PATH).read() + SHIM
+        own = os.path.join(os.path.dirname(os.path.abspath(APP)) if 'APP' in globals() else '', 'vendor', 'three.min.js')
+        three = open(own if os.path.exists(own) else THREE_PATH).read() + SHIM  # v0.6: o Three da própria app, não o r128 antigo
         async def route(r):
             u = r.request.url
             if 'three' in u and u.endswith('.js'): await r.fulfill(body=three, content_type='application/javascript')

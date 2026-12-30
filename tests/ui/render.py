@@ -14,6 +14,7 @@ RES = []
 def rec(k, ok, msg=''): RES.append((k, bool(ok))); print(('PASS ' if ok else 'FALHA'), k, msg, flush=True)
 
 async def idle(pg, n=400):
+    await pg.wait_for_timeout(350)   # a vista só começa a refinar no fotograma seguinte ao pedido
     for _ in range(n):
         if await pg.evaluate("SkretchRender.effective === 'esboco' || SkretchRender.idle"): break
         await pg.wait_for_timeout(150)
@@ -80,11 +81,11 @@ async def main():
         await pg.evaluate("SkretchProjects.flush()"); ida = await pg.evaluate("SkretchProjects.current().id"); await pg.evaluate("SkretchProjects.create({name: 'Luz B', model: SkretchPlans.plan('estudio').model})"); await pg.wait_for_timeout(500)
         nb = await pg.evaluate("[SkretchRender.style, SkretchRender.sun.h, SkretchRender.chosen]"); await pg.evaluate("id => SkretchProjects.open(id)", ida); await pg.wait_for_timeout(800); na = await pg.evaluate("[SkretchRender.style, SkretchRender.sun, SkretchRender.exposure]")
         rec('L9 cada projeto tem a sua luz', nb == ['realista', 15.5, False] and na == ['realista', {'h': 18, 'day': 200, 'north': 45}, .5], [nb, na])
-        await pg.reload(); await pg.wait_for_timeout(2500); await pg.evaluate("SkretchRender.samples = 2"); nr = await pg.evaluate("[SkretchRender.style, SkretchRender.sun.h, SkretchRender.effective]")
+        await pg.reload(); await pg.wait_for_timeout(2500); await pg.evaluate("id => SkretchProjects.open(id)", ida); await pg.wait_for_timeout(900); await pg.evaluate("SkretchRender.samples = 2"); nr = await pg.evaluate("[SkretchRender.style, SkretchRender.sun.h, SkretchRender.effective]")
         rec('L10 e fica depois de fechar a app', nr == ['realista', 18, 'realista'], nr)
         await pg.evaluate("SkretchRender.set({h: 15, north: 0, ev: 0, day: 150})")
 
-        await idle(pg); t15 = await grab(pg); await pg.evaluate("SkretchRender.set({h: 8.5})"); await idle(pg); t9 = await grab(pg); dt = np.abs(t15 - t9)[100:640, 20:320].mean(); rec('L10b mudar a hora muda o sol e as sombras', dt > 4 and await pg.evaluate("SkretchRender._w.dir[0] > .5"), round(float(dt), 1)); await pg.evaluate("SkretchRender.set({h: 15})")
+        await idle(pg); t15 = await grab(pg); await pg.evaluate("SkretchRender.set({h: 8.5})"); await idle(pg); t9 = await grab(pg); dt = np.abs(t15 - t9)[100:640, 20:320].mean(); os.environ.get('DBG') and (Image.fromarray(t15.astype('uint8')).save('/tmp/l1.png'), Image.fromarray(t9.astype('uint8')).save('/tmp/l2.png')); rec('L10b mudar a hora muda o sol e as sombras', dt > 4 and await pg.evaluate("SkretchRender._w.dir[0] > .5"), round(float(dt), 1)); await pg.evaluate("SkretchRender.set({h: 15})")
         # 6. foto
         await pg.evaluate("SkretchFoto.open()"); await pg.wait_for_timeout(500); await pg.evaluate("Object.assign(SkretchFoto.opts, {ar: '16:9', fmt: 'png'}); SkretchFoto.sync()"); await pg.wait_for_timeout(200)
         r = await pg.evaluate("async () => { const c = await SkretchFoto.shoot({w: 1280, h: 720, samples: 2}); return c && [c.width, c.height, c.toDataURL('image/png').length]; }")

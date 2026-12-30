@@ -88,7 +88,7 @@ function placeInd() {
 }
 
 /* ---------------- coluna (Minimal / deitado): submenus por grupo ---------------- */
-const CGROUPS = [['select'], ['wall', 'line', 'rect', 'tape'], ['level', 'roof', 'stair', 'rail'], ['push', 'move', 'rotate', 'offset'], ['library'], ['site'], ['floor', 'skirt', 'paint'], ['erase']];
+const CGROUPS = [['select'], ['library'], ['wall', 'line', 'rect', 'tape'], ['level', 'roof', 'stair', 'rail'], ['push', 'move', 'rotate', 'offset'], ['site'], ['floor', 'skirt', 'paint'], ['erase']];
 const cgroupOf = t => CGROUPS.findIndex(g => g.includes(t));
 const rep = CGROUPS.map(g => g[0]);
 const fly = $('flyout');

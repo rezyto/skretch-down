@@ -106,3 +106,6 @@ html.rb-on .wcard,html.sheetOn .wcard,html.touring .wcard,html.wpadOn .wcard{dis
 html.wpadOn #snack{display:none}
 /* a mover um objeto, o menu dele sai da frente */
 :root[data-lay=dock][data-tool=move] #instBar{visibility:hidden;pointer-events:none}
+/* Minimal ao alto: a mesma linha que desliza; sem isto os eixos ficavam por cima da caixa da medida */
+:root[data-lay=col] #opts{flex:0 1 auto;overflow-x:auto;scrollbar-width:none;border-radius:18px;overscroll-behavior-x:contain}
+:root[data-lay=col] #opts #locks,:root[data-lay=col] #value{flex:none}
