@@ -88,7 +88,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   /* ---------- formas ---------- */
   const lit = m => !!m && (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) && m.depthTest !== false && !(m.transparent && !m.depthWrite && !(m.userData && m.userData.world));
   function buildModel(opts) {
-    const w = W3, geom = opts && opts.geom, r = w.P.modelGeometry(A.model, A.triangulate, A.K, geom), old = w.model.children[0]; if (old) { w.model.remove(old); old.geometry.dispose(); if (!geom && old.children[0]) old.children[0].geometry.dispose(); }
+    const w = W3, geom = opts && opts.geom, r = w.P.modelGeometry(A.model, A.triangulate, A.K, geom, EXT.vis ? EXT.vis(A.model) : null), old = w.model.children[0]; if (old) { w.model.remove(old); old.geometry.dispose(); if (!geom && old.children[0]) old.children[0].geometry.dispose(); }
     const solid = r.mats.map(m => !(m.userData.sd && (m.userData.sd.glass || m.userData.sd.water)));
     const m = new T.Mesh(r.geo, r.mats); m.matrixAutoUpdate = false; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; w.model.add(m); void solid;
     if (!geom) { sills(m); w.tris = r.tris; } else if (old && old.children[0]) m.add(old.children[0]); w.geoStamp = (w.geoStamp | 0) + 1; w.shadowDirty = w.dirty = true; w.hasModel = true;
@@ -112,7 +112,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function sync() {
     const w = W3, seen = w.seen || (w.seen = new Set()); seen.clear(); let h = 0; w.extLit = [];
     const mirror = (o, geo, mats, group, cast) => {
-      let m = w.mir.get(o); if (m && (m.src !== geo)) { group.remove(m.a, m.b); w.mir.delete(o); m = null; }
+      let m = w.mir.get(o); if (m && (m.src !== geo)) { group.remove(m.a, m.b); if (m.own) m.own.dispose(); w.mir.delete(o); m = null; }
       if (!m) {
         const mk = (g, mt, c) => { if (!g) return null; const x = o.isInstancedMesh ? new T.InstancedMesh(g, mt, o.count) : new T.Mesh(g, mt); if (o.isInstancedMesh) { x.instanceMatrix = o.instanceMatrix; x.instanceColor = o.instanceColor; x.frustumCulled = false; } x.matrixAutoUpdate = false; x.matrixWorldAutoUpdate = false; x.matrix = o.matrix; x.matrixWorld = o.matrixWorld; x.castShadow = c; x.receiveShadow = true; group.add(x); return x; };
         m = {src: geo, a: mk(mats.geo, mats.mats, cast), b: mk(mats.glass, mats.gmats, false)}; if (m.b) m.b.receiveShadow = false; w.mir.set(o, m); w.shadowDirty = w.dirty = true; w.volDirty = w.lampsDirty = true;
@@ -121,17 +121,18 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
       const e = o.matrixWorld.elements; h = (h * 31 + (v ? 1 : 0) + geo.id * 7 + e[0] * 911 + e[2] * 353 + e[5] * 77 + e[12] * 1291 + e[13] * 733 + e[14] * 419 + (o.count || 0) + (o.instanceMatrix ? o.instanceMatrix.version : 0)) % 1e9; return m;
     };
     const G = EXT.instGroup; if (G) for (const o of G.children) {
-      if (!o.isMesh || !o.userData.inst) continue; const c = o.userData.c, d = c && c.def; if (!d) continue;
+      if (!o.isMesh || !o.userData.inst) continue; const c = o.userData.c, d = c && c.def; if (!d || c.veg) continue;
       if (!c.sd || c.sd.gen !== w.gen) { c.sd = w.P.defGeometry(d); c.sd.gen = w.gen; c.sd.c = c; w.cs.add(c.sd); }
       mirror(o, c.g, c.sd, w.insts, d.cat !== 'iluminacao'); c.sd.live = true;
     }
     const H = A.helpers, skip = new Set([A.meshF, A.meshB, EXT.instGroup, EXT.matGroup, H.grid, H.fx, H.hl, H.selMesh, H.selLines, H.snapPt, H.guides, ...H.axLines, ...A.lines]);
     for (const c of A.scene.children) {
-      if (skip.has(c) || c.isLight || !c.visible) continue;
+      // malhas soltas com cor por vértice são faces do modelo desenhadas pelo app.js: já estão no mundo
+      if (skip.has(c) || c.isLight || !c.visible || (c.isMesh && !c.isInstancedMesh && !c.userData.matId && c.material && c.material.vertexColors)) continue;
       c.traverse(o => { if (!o.isMesh || !o.geometry) return; const mm = Array.isArray(o.material) ? o.material[0] : o.material; if (!lit(mm) || o.userData.overlay) return; let v = true; for (let p = o; p && p !== A.scene; p = p.parent) if (!p.visible) v = false; if (!v) return;
-        const cm = w.P.convert(o.material, o), m = mirror(o, o.geometry, {geo: o.geometry, mats: cm}, w.ext, !mm.transparent && o.userData.noShadow !== true); if (m.a && m.a.material !== cm) { m.a.material = cm; w.dirty = true; } w.extLit.push(o); });
+        const cm = w.P.convert(o.material, o); let g = o.geometry; if (o.userData.matId !== undefined && !o.isInstancedMesh && cm.userData && cm.userData.sd && cm.userData.sd.tile) { const h = w.mir.get(o); g = h && h.src === g && h.own ? h.own : (w.P.metricGeo(g, cm) || g); } const m = mirror(o, o.geometry, {geo: g, mats: cm}, w.ext, !mm.transparent && !(cm.userData && cm.userData.sd && cm.userData.sd.water) && o.userData.noShadow !== true); if (g !== o.geometry) m.own = g; if (m.a && m.a.material !== cm) { m.a.material = cm; w.dirty = true; } w.extLit.push(o); });
     }
-    w.mir.forEach((m, o) => { if (seen.has(o)) return; for (const x of [m.a, m.b]) if (x) x.parent.remove(x); w.mir.delete(o); w.shadowDirty = w.dirty = w.volDirty = w.lampsDirty = true; });
+    w.mir.forEach((m, o) => { if (seen.has(o)) return; for (const x of [m.a, m.b]) if (x) x.parent.remove(x); if (m.own) m.own.dispose(); w.mir.delete(o); w.shadowDirty = w.dirty = w.volDirty = w.lampsDirty = true; });
     if (w.cs.size > w.insts.children.length + 24) { const alive = new Set(); w.mir.forEach((m, o) => { const c = o.userData.c; if (c && c.sd) alive.add(c.sd); }); w.cs.forEach(s => { if (!alive.has(s)) { if (s.geo) s.geo.dispose(); if (s.glass) s.glass.dispose(); if (s.c.sd === s) s.c.sd = null; w.cs.delete(s); } }); }
     if (h !== w.hash) { w.hash = h; w.shadowDirty = w.dirty = true; w.moved = now(); w.lampsDirty = true; }
   }
@@ -176,7 +177,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   }
   function fitShadow() {
     const w = W3, b = w.box.makeEmpty(), t = new T.Box3(); const m = w.model.children[0]; if (m && m.geometry.attributes.position.count) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox); }
-    for (const g of [w.insts, w.ext]) for (const o of g.children) { if (!o.visible || o.isInstancedMesh && !o.count) continue; if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); t.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); } if (isFinite(t.min.x) && t.max.x - t.min.x < 120) b.union(t); }
+    for (const g of [w.insts, w.ext]) for (const o of g.children) { if (!o.visible || o.isInstancedMesh && !o.count) continue; if (o.isInstancedMesh) { if (o.userData.bv !== o.instanceMatrix.version) { o.computeBoundingBox(); o.userData.bv = o.instanceMatrix.version; } t.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); } if (isFinite(t.min.x) && t.max.x - t.min.x < 120) b.union(t); }
     if (b.isEmpty()) b.set(new T.Vector3(-3, 0, -3), new T.Vector3(3, 1, 3));
     aimSun(w.dir);
     if (w.lamps.length) w.lamps.forEach(p => { if (p.intensity > 0) p.shadow.needsUpdate = true; });
@@ -193,10 +194,14 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   // volume de luz: num Worker, no máximo um de cada vez; enquanto não chega fica o anterior
   let volBusy = false, volT = 0, volSeq = 0;
   function doorTris(out) { const m = A.model, M = new T.Matrix4(), v = new T.Vector3(); for (const it of m.inst || []) { const d = m.defs[it.def]; if (!d || !d.geo || d.cat !== 'portas') continue; M.fromArray(it.T); d.geo.f.forEach(f => { if ((f.c || '').toLowerCase() === '#bcd9e8' || f.o.length > 4) return; const P = f.o.map(i => v.fromArray(d.geo.v[i]).applyMatrix4(M).toArray()); for (let i = 1; i + 1 < P.length; i++) out.push({p: [...P[0], ...P[i], ...P[i + 1]], a: [.4, .36, .3]}); }); } }
+  // telhados, lajes e escadas são objetos: também tapam a luz (dentro da caixa da casa)
+  function shellTris(out, mn, mx) {
+    const w = W3, v = new T.Vector3(); w.mir.forEach((m, o) => { const c = o.userData.c, d = c && c.def; if (!d || !m.a || !m.a.visible || !(/^casa/.test(d.gen || '') || d.cat === 'casa')) return; const g = m.a.geometry, p = g.attributes.position; g.groups.forEach(q => { const s = m.a.material[q.materialIndex].userData.sd, al = w.P.specAvg(s, s.color); for (let i = q.start; i < q.start + q.count; i += 3) { const P = []; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(p, i + k).applyMatrix4(o.matrixWorld); P.push(v.x, v.y, v.z); if (v.y > mx[1]) mx[1] = Math.min(v.y, mn[1] + 16); } out.push({p: P, a: al}); } }); });
+  }
   function solveVol() {
     const w = W3; if (!w || volBusy || !w.volDirty || effective() === 'esboco') return; w.volDirty = false; if (w.lampsDirty) setLamps();
     if (!w.tris.length) { U.sdOn.value = 0; w.vol = null; w.dirty = true; A.req(); return; }
-    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], tr = w.tris.slice(); tr.forEach(t => { for (let i = 0; i < 9; i++) { const a = i % 3; mn[a] = Math.min(mn[a], t.p[i]); mx[a] = Math.max(mx[a], t.p[i]); } }); for (let a = 0; a < 3; a += 2) { const k = 60 - (mx[a] - mn[a]); if (k < 0) { mn[a] -= k / 2; mx[a] += k / 2; } } mx[1] = Math.min(mx[1], mn[1] + 16); doorTris(tr);
+    const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], tr = w.tris.slice(); tr.forEach(t => { for (let i = 0; i < 9; i++) { const a = i % 3; mn[a] = Math.min(mn[a], t.p[i]); mx[a] = Math.max(mx[a], t.p[i]); } }); for (let a = 0; a < 3; a += 2) { const k = 60 - (mx[a] - mn[a]); if (k < 0) { mn[a] -= k / 2; mx[a] += k / 2; } } mx[1] = Math.min(mx[1], mn[1] + 16); doorTris(tr); shellTris(tr, mn, mx);
     tr.forEach((t, i) => { const a = t.a, l = a[0] * .2126 + a[1] * .7152 + a[2] * .0722; tr[i] = {p: t.p, a: a.map(x => l + (x - l) * .5)}; }); // ressalto pouco saturado: as paredes brancas não ficam cor de soalho
     const g = LV.voxelize(tr, {min: mn, max: mx, max3: q().tex < 1 ? 45000 : 80000}), M = 36, sky = [], L = w.look, st = w.dir, gr = [.16, .19, .09].map((x, i) => x * (w.skyL * .9 + Math.max(0, st[1]) * w.sun.intensity * L.sunCol[i] / Math.PI));
     LV.dirsOf(M).forEach(d => sky.push(...(d[1] > 0 ? SKY.radiance(L, st, ...d) : gr)));

@@ -23,7 +23,7 @@
     R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap; return (S = {sc, P, sun, ground, grp: null, key: null, dirty: false, cam: new T.PerspectiveCamera(30, 1, .01, 100)});
   }
   function load(def, sync) {
-    const s = setup(); if (s.def === def && s.grp) { if (sync) s.P.defGeometry; return s; } if (s.grp) { s.sc.remove(s.grp); s.grp.children.forEach(m => m.geometry.dispose()); } const g = s.P.defGeometry(def, sync), grp = new T.Group();
+    if (def.v2 && def.v2.parts) def = def.v2; const s = setup(); if (s.def === def && s.grp) { if (sync) s.P.defGeometry; return s; } if (s.grp) { s.sc.remove(s.grp); s.grp.children.forEach(m => m.geometry.dispose()); } const veg = def.veg && root.ExtMats, g = veg ? {} : s.P.defGeometry(def, sync), grp = new T.Group(); if (veg) { const m = new T.Mesh(root.ExtMats.vegGeo(def.veg.id, def.veg.params).clone(), s.P.convert(root.ExtMats.veg())); m.castShadow = m.receiveShadow = true; grp.add(m); }
     if (g.geo) { const m = new T.Mesh(g.geo, g.mats); m.castShadow = m.receiveShadow = true; grp.add(m); } if (g.glass) grp.add(new T.Mesh(g.glass, g.gmats)); s.sc.add(grp); s.grp = grp; s.def = def;
     const b = new T.Box3().setFromObject(grp), sp = b.getBoundingSphere(new T.Sphere()), r = Math.max(.05, sp.radius); s.box = b; s.sp = sp; s.ground.position.y = b.min.y - .001; s.sun.position.copy(sp.center).add(new T.Vector3(-.5, 1.9, .8).multiplyScalar(r * 2.4)); s.sun.target.position.copy(sp.center);
     Object.assign(s.sun.shadow.camera, {left: -r * 1.5, right: r * 1.5, top: r * 1.5, bottom: -r * 1.5, near: .01, far: r * 9}); s.sun.shadow.camera.updateProjectionMatrix(); s.sun.shadow.needsUpdate = true; return s;

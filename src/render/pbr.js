@@ -48,10 +48,11 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
       if (o.macro) f = f.replace('#include <map_fragment>', '#ifdef USE_MAP\n' + MACRO + '\n#endif');
       if (o.glow) f = f.replace('#include <emissivemap_fragment>', o.glow === 'ecra' ? 'totalEmissiveRadiance *= sdGlow*(.55+.45*sin(vSdW.y*5.+1.)*sin(dot(vSdW.xz,vec2(3.1,2.3))));' : 'totalEmissiveRadiance *= sdGlow;');
       if (o.glass) f = f.replace('#include <opaque_fragment>', 'float sdF = clamp(max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b), 0., 1.);\ngl_FragColor = vec4(totalDiffuse*diffuseColor.a+totalSpecular, diffuseColor.a);');
+      if (o.leaf) f = f.replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing/g, 'true')).replace('if (!gl_FrontFacing) g = -g; ', ''); // folhagem em cartões: a mesma luz dos dois lados
       if (o.srgbv) f = f.replace('#include <color_fragment>', '#ifdef USE_COLOR\ndiffuseColor.rgb *= pow(vColor.rgb, vec3(2.2));\n#endif');
       sh.fragmentShader = f;
     };
-    const tag = 'sd2|' + (o.macro ? 'm' : '') + (o.glass ? 'g' : '') + (o.glow || '') + (o.srgbv ? 'v' : ''); mat.customProgramCacheKey = () => tag;
+    const tag = 'sd2|' + (o.macro ? 'm' : '') + (o.glass ? 'g' : '') + (o.glow || '') + (o.srgbv ? 'v' : '') + (o.leaf ? 'l' : ''); mat.customProgramCacheKey = () => tag;
   }
 
   /* ---------- da ficha do material (catálogo, mobília, cores) para a ficha física ---------- */
@@ -70,8 +71,10 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     : {g: 'linen', p: {a: '#ffffff', b: '#9b9891', n: 110}, tile: [.2, .2], rough: .96, nrm: .8, color: hex};
   const plain = (hex, rough, metal) => ({g: null, color: hex, rough: rough == null ? .5 : rough, metal: metal || 0});
   const brushed = (hex, rough) => ({g: 'brushed', p: {a: mul(hex, 1.05), b: mul(hex, .88)}, tile: [.4, .4], rough: rough || .34, metal: 1, nrm: .3, color: '#ffffff'});
-  const furnCache = new Map();
+  const furnCache = new Map(), OWN = new Set(['carvalho', 'nogueira', 'betao', 'inox', 'metal-preto', 'vidro']); // ids que a Mobília já tinha com o mesmo nome
   function furn(spec) {
+    let id = spec.mat; if (root.ExtMats && root.ExtMats.matId && SM && !SM.has(id) && !OWN.has(id)) { if (id === 'madeira-ext') return veneer(spec.tint || '#a97e57', .72); const x = root.ExtMats.matId(id); if (x && x !== id) id = x; }
+    if (SM && SM.has(id) && !OWN.has(id)) { const k = 'c|' + id + '|' + spec.tint; if (!furnCache.has(k)) furnCache.set(k, catalog(id, spec.tint)); return furnCache.get(k); }
     const LIB = root.FurnMat && root.FurnMat.LIB, m = LIB && (LIB[spec.mat] || LIB.lacado); if (!m) return plain(spec.tint || '#dddddd', .5);
     const k = spec.mat + '|' + spec.tint + '|' + spec.fin; if (furnCache.has(k)) return furnCache.get(k);
     const col = m.tint && spec.tint ? spec.tint : m.color, FF = root.FurnMatFactory, r = FF ? FF.roughness(spec) : m.rough; let s;
@@ -138,9 +141,9 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     }
     const cols = new Map(), colOf = h => { let c = cols.get(h); if (!c) { const t = lin(h); cols.set(h, c = [t.r, t.g, t.b]); } return c; };
     function specAvg(s, hex) { if (s.vc) return colOf(s.tint || hex); if (s.g && s.p && s.p.a) { const a = colOf(s.p.a), b = colOf(s.p.b || s.p.a), c = colOf(s.color); return [0, 1, 2].map(i => (a[i] * .6 + b[i] * .4) * c[i]); } return colOf(s.color); }
-    function modelGeometry(model, tri, K, geoOnly) {
+    function modelGeometry(model, tri, K, geoOnly, vis) { // vis.f[fi] = 0: face escondida (pisos)
       const F = model.f, V = model.v, B = new Map(); let nt = 0;
-      for (let fi = 0; fi < F.length; fi++) { let t; try { t = tri(F[fi]); } catch (e) { continue; } if (!t.tris.length) continue; const s = faceSpec(F[fi], t.n), k = s; let b = B.get(k); if (!b) B.set(k, b = {s, n: 0, f: []}); b.n += t.tris.length; b.f.push([F[fi], t]); nt += t.tris.length; }
+      for (let fi = 0; fi < F.length; fi++) { if (vis && !vis.f[fi]) continue; let t; try { t = tri(F[fi]); } catch (e) { continue; } if (!t.tris.length) continue; const s = faceSpec(F[fi], t.n), k = s; let b = B.get(k); if (!b) B.set(k, b = {s, n: 0, f: []}); b.n += t.tris.length; b.f.push([F[fi], t]); nt += t.tris.length; }
       const pos = new Float32Array(nt * 9), nor = new Float32Array(nt * 9), uv = new Float32Array(nt * 6), col = new Float32Array(nt * 9).fill(1), geo = new T.BufferGeometry(), mats = [], out = []; let k = 0, q = 0, start = 0;
       B.forEach(b => {
         const s = b.s, tu = s.tile ? s.tile[0] : 1, tv = s.tile ? s.tile[1] : 1;
@@ -175,8 +178,8 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     }
     function defGeometry(def, sync) {
       const FF = root.FurnMatFactory, B = new Map(), it = root.Library && def.gen && root.Library.get ? root.Library.get(def.gen) : null, ctx = {cat: def.cat || (it && it.cat), gen: def.gen || ''}, V = def.geo.v; let crown = null;
-      const put = (s, geo, f0, f1, grain, cross) => { const k = key(s); let b = B.get(k); if (!b) B.set(k, b = {s, pos: [], nor: [], uv: []}); const i0 = b.uv.length, t = s.tile || [1, 1]; FF.pushFaces(b, geo, f0, f1, grain, 1, cross); const j = (i0 * .6180339 + f0 * .37) % 1; for (let i = i0; i < b.uv.length; i += 2) { b.uv[i] = b.uv[i] / t[0] + (s.wood ? j : 0); b.uv[i + 1] = b.uv[i + 1] / t[1] + (s.wood ? (j * 7.3) % 1 : 0); } };
-      if (def.v === 2) for (const p of FF.partSpecs(def)) { const s = furn(p.spec); put(s, def.geo, p.f0, p.f1, p.grain, p.cross && !!s.wood); }
+      const put = (s, geo, f0, f1, grain, cross, uvb) => { const k = key(s); let b = B.get(k); if (!b) B.set(k, b = {s, pos: [], nor: [], uv: []}); const i0 = b.uv.length, t = s.tile || [1, 1]; FF.pushFaces(b, geo, f0, f1, grain, 1, cross, uvb); const j = (i0 * .6180339 + f0 * .37) % 1; for (let i = i0; i < b.uv.length; i += 2) { b.uv[i] = b.uv[i] / t[0] + (s.wood ? j : 0); b.uv[i + 1] = b.uv[i + 1] / t[1] + (s.wood ? (j * 7.3) % 1 : 0); } };
+      if (def.v === 2) for (const p of FF.partSpecs(def)) { const s = furn(p.spec); put(s, def.geo, p.f0, p.f1, p.grain, p.cross && !!s.wood, p.uv); }
       else for (const L of pieces(def)) {
         const f = def.geo.f[L[0]], s = f.mat ? (catalog(f.mat, f.c) || (root.FurnMat && root.FurnMat.LIB[f.mat] ? furn({mat: f.mat, tint: f.c}) : guess(f.c, ctx))) : guess(f.c, ctx);
         const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; L.forEach(i => def.geo.f[i].o.forEach(j => { for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], V[j][a]); mx[a] = Math.max(mx[a], V[j][a]); } })); const e = mx.map((x, a) => x - mn[a]);
@@ -191,16 +194,19 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
     const conv = new WeakMap();
     function convert(m, mesh) {
       if (Array.isArray(m)) return m.map(x => convert(x, mesh));
-      const id = (mesh && mesh.userData.matId) || (m.userData && m.userData.matId); if (id && SM && SM.has(id)) return material(catalog(id, m.color ? '#' + m.color.getHexString() : null));
+      const id = (mesh && mesh.userData.matId) || (m.userData && m.userData.matId); if (mesh && mesh.userData.siteMat === 'madeira-ext') return material(veneer(mesh.userData.tint || '#a97e57', .72));
+      if (id && SM && SM.has(id)) return material(catalog(id, (mesh && mesh.userData.tint) || (m.map || !m.color ? null : '#' + m.color.getHexString())));
       if (m.userData && m.userData.sd) return m;
       if (m.userData && m.userData.spec) return material(furn(m.userData.spec));
-      let c = conv.get(m); const h = m.color ? '#' + m.color.getHexString() : '#ffffff', st = h + (m.map ? m.map.uuid : '') + m.opacity; if (c && c.userData.st === st) return c;
-      if (!c) { c = new T.MeshStandardMaterial({side: T.DoubleSide}); c.userData.sd = {ext: 1}; patch(c, U, {srgbv: 1}); conv.set(m, c); }
-      c.color.copy(m.map ? new T.Color(1, 1, 1) : lin(h)); c.vertexColors = !!m.vertexColors; c.roughness = m.roughness != null ? m.roughness : .7; c.metalness = m.metalness || 0; c.transparent = m.transparent; c.opacity = m.opacity; c.depthWrite = m.depthWrite;
+      let c = conv.get(m); const h = m.color ? '#' + m.color.getHexString() : '#ffffff', st = h + (m.map ? m.map.uuid : '') + m.opacity, leaf = !!(m.userData && m.userData.veg); if (c && c.userData.st === st) return c;
+      if (!c) { c = new T.MeshStandardMaterial({side: T.DoubleSide}); c.userData.sd = {ext: 1}; patch(c, U, {srgbv: 1, leaf}); conv.set(m, c); }
+      c.color.copy(m.map ? new T.Color(1, 1, 1) : lin(h)); c.vertexColors = !!m.vertexColors; c.roughness = m.roughness != null ? m.roughness : .7; c.metalness = m.metalness || 0; c.transparent = m.transparent; c.opacity = m.opacity; c.depthWrite = m.depthWrite; c.alphaTest = m.alphaTest || 0; if (leaf) c.roughness = .62;
       if (m.map && (!c.map || c.userData.src !== m.map)) { if (c.map) c.map.dispose(); c.map = m.map.clone(); c.map.colorSpace = T.SRGBColorSpace; c.map.needsUpdate = true; c.userData.src = m.map; if (m.color) c.color.copy(lin(h)); }
       c.userData.st = st; c.needsUpdate = true; return c;
     }
-    return {material, catalog, furn, guess, modelGeometry, defGeometry, convert, reset, used, specAvg, stats: () => cache.size, GLOWS};
+    // malhas soltas com matId trazem UV em metros: cópia com o UV no tamanho do padrão
+    function metricGeo(g, mats) { const s = mats.userData && mats.userData.sd, t = s && s.tile, u = g.attributes.uv; if (!t || !u) return null; const c = g.clone(), a = c.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, u.getX(i) / t[0], u.getY(i) / t[1]); return c; }
+    return {metricGeo, material, catalog, furn, guess, modelGeometry, defGeometry, convert, reset, used, specAvg, stats: () => cache.size, GLOWS};
   }
   root.SkretchPBR = {create, catalog, furn, guess, GLOWS, lin, plain};
 })(window);
