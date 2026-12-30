@@ -105,7 +105,7 @@ let panel = null;                                                    // {kind, b
 const light = m => Object.assign({}, m);
 function openPanel(kind, o) {
   A.st = null; const base = light(A.model); panel = Object.assign({kind, base, json: A.snapJ(), tab: 'a', ok: false, why: ''}, o); if (panel.whole === undefined) panel.whole = kind === 'roof';
-  root.classList.add('houseOn'); if (F().clearSel) F().clearSel(); A.clearSel(); P.style.display = 'block'; P.setAttribute('aria-label', panel.title); drawLv(); A.preview(() => {}); return panel;
+  if (!panel.quiet) { root.classList.add('houseOn'); if (F().clearSel) F().clearSel(); A.clearSel(); P.style.display = 'block'; P.setAttribute('aria-label', panel.title); } drawLv(); return panel;
 }
 function closePanel(restore) {
   if (!panel) return; const p = panel; panel = null; root.classList.remove('houseOn'); P.style.display = 'none'; P.innerHTML = ''; hs = []; ovDraw(); if (restore) { A.model = p.base; const c = p.casa0; if (c !== undefined) { A.model.meta = Object.assign({}, A.model.meta); if (c) A.model.meta.casa = c; else delete A.model.meta.casa; } } A.st = null; A.clearFx(); A.chip(0, 0, ''); A.rebuild(); lvKey = ''; drawLv(); ghosts();
@@ -117,9 +117,11 @@ function live() {
 }
 function refresh() { if (!panel) return; live(); draw(); }
 function done() {
-  const p = panel; if (!p) return; if (!p.ok) { A.toast(p.why); return; } const m = A.model, msg = p.msg, json = p.json, r = p.res, then = p.then; panel = null; root.classList.remove('houseOn'); P.style.display = 'none'; P.innerHTML = ''; hs = []; ovDraw(); A.st = null; A.model = m; A.lastOp = null; A.commit(json); A.rebuild(); A.clearFx(); A.chip(0, 0, ''); lvKey = ''; drawLv();
-  A.setTool('select'); if (then) then(r); if (msg) A.toast(typeof msg === 'function' ? msg(r) : msg); A.emit('house:done', {kind: p.kind, id: r && (r.inst || r.id)});
+  const p = panel; if (!p) return; if (!p.ok) { A.toast(p.why); return; } const m = A.model, msg = p.msg, json = p.json, r = p.res, then = p.then, quiet = p.quiet; panel = null; root.classList.remove('houseOn'); P.style.display = 'none'; P.innerHTML = ''; hs = []; ovDraw(); A.st = null; A.model = m; A.lastOp = null; A.commit(json); A.rebuild(); A.clearFx(); A.chip(0, 0, ''); lvKey = ''; drawLv();
+  A.setTool('select'); if (then) then(r); if (r && r.id && inst(r.id) && !quiet) bring(r.id); if (msg) A.toast(typeof msg === 'function' ? msg(r) : msg); A.emit('house:done', {kind: p.kind, id: r && (r.inst || r.id)});
 }
+// a peça acabada de pôr fica à vista
+function bring(id) { const b = boxOf([id]), c = b.getCenter(new THREE.Vector3()), q = A.scr([c.x, c.y, c.z]); if (q.ok && q.x > 50 && q.x < innerWidth - 90 && q.y > 130 && q.y < innerHeight - 330) return; b.expandByScalar(1.2); lookAt(b); }
 A.registerTool({id: 'house', label: 'Medida', cancel() {}, move() {}, up() {}, release() {}, value() {}, noAim() {}});
 EXT.onBack.push(() => { if (kpOpen()) { window.MeasureKeypad.close(false); return true; } if (panel) { A.setTool('select'); return true; } if (selId) { selectInst(null); return true; } return false; });
 
@@ -134,7 +136,7 @@ const act = (k, ic, t) => `<button type="button" class="ha" data-act="${k}">${ic
 const tabs = (L, cur) => `<div class="hts" role="tablist">${L.map(([k, t]) => `<button type="button" role="tab" aria-selected="${k === cur}" class="${k === cur ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
 const frame = (title, sub, body, ok, badge) => `<header><div><b>${title}</b><span>${sub}</span></div>${badge || ''}</header><div class="hb">${body}</div>${panel.why ? `<p class="hwy">${ico('info')}<span>${esc(panel.why)}</span></p>` : ''}<footer><button type="button" data-act="cancel">Cancelar</button><button type="button" class="pri" data-act="ok"${panel.ok ? '' : ' disabled'}>${ok}</button></footer>`;
 let pH = 0;
-function draw() { if (!panel) return; const sc = P.querySelector('.hb'), y = sc ? sc.scrollLeft : 0; P.innerHTML = panel.html(); if (P.offsetHeight !== pH) { pH = P.offsetHeight; root.style.setProperty('--hp', pH + 'px'); } void y; P.querySelectorAll('[role=radiogroup] .on').forEach(b => { const q = b.parentNode; if (q.scrollWidth > q.clientWidth) q.scrollLeft = b.offsetLeft - q.clientWidth / 2 + b.offsetWidth / 2; }); ovDraw(); }
+function draw() { if (!panel || panel.quiet) return; const sc = P.querySelector('.hb'), y = sc ? sc.scrollLeft : 0; P.innerHTML = panel.html(); if (P.offsetHeight !== pH) { pH = P.offsetHeight; root.style.setProperty('--hp', pH + 'px'); } void y; P.querySelectorAll('[role=radiogroup] .on').forEach(b => { const q = b.parentNode; if (q.scrollWidth > q.clientWidth) q.scrollLeft = b.offsetLeft - q.clientWidth / 2 + b.offsetWidth / 2; }); ovDraw(); }
 const kpOpen = () => window.MeasureKeypad && window.MeasureKeypad.isOpen();
 P.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !panel) return; const p = panel, D = b.dataset;
@@ -205,7 +207,7 @@ const ROOF_MATS = ['telha', 'telha-preta', 'ardosia', 'zinco'];
 const topRoofLevel = () => { const L = list(), i = atI(); if (mode() !== 'tudo' && mode()) for (const j of [i, L.length - 1]) if (LV.roofAreas(A.model, j).length) return L[j].id; for (let j = L.length - 1; j >= 0; j--) if (LV.roofAreas(A.model, j).length) return L[j].id; return null; };
 function roofPanel(level, o) {
   const r0 = LV.roofOf(A.model, level), s0 = r0 ? LV.specOf(r0) : {type: 'quatro', pitch: 45, overhang: 0.5, mat: 'telha'};
-  const p = openPanel('roof', {title: 'Telhado', level, spec: s0, inst: r0 && r0.inst, edit: !!r0, casa0: st0().at ? st0() : null, ridge0: null, whole: true}); if (o && o.tab) p.tab = o.tab;
+  const p = openPanel('roof', {title: 'Telhado', level, spec: s0, inst: r0 && r0.inst, edit: !!r0, casa0: st0().at ? st0() : null, quiet: !!(o && o.quiet), whole: true}); if (o && o.tab) p.tab = o.tab;
   p.apply = m => { m.meta = Object.assign({}, m.meta, {casa: {at: st0().at || at().id, v: 'tudo'}}); const s = Object.assign({}, p.spec); ['sides', 'axis', 'skylights', 'chimneys'].forEach(k => { if (!(k in s)) s[k] = undefined; }); return LV.setRoof(m, p.level, s); };
   p.after = r => { p.inst = p.ok ? r.inst : null; };
   const full = () => RF.fill(p.spec), N = (k, label, unit, st, note) => ({label, unit, min: RF.LIMITS[k][0] * (unit === 'n' ? 1 : 1), max: RF.LIMITS[k][1], step: st, get: () => full()[k], set: v => { p.spec[k] = Math.round(v * 1000) / 1000; refresh(); }});
@@ -244,7 +246,7 @@ function roofPanel(level, o) {
   };
   P.onpointerdown = e => { const t = e.target.closest && e.target.closest('[data-side]'); if (t && panel) panel.act && panel.act('side:' + t.dataset.side); };
   p.msg = p.edit ? 'Telhado mudado' : 'Telhado feito'; p.then = r => { selectInst(r.inst); };
-  live(); draw(); lookAt(wholeBox()); return p;
+  if (p.quiet) return p; live(); draw(); lookAt(wholeBox()); return p;
 }
 const r3 = v => Math.round(v * 1000) / 1000, topY = () => { const it = panel && inst(panel.inst); return it ? it.T[13] : 0; };
 A.registerTool({id: 'roof', hint: 'Escolhe a forma: o telhado assenta nas paredes', activate() { setTimeout(() => { if (A.tool !== 'roof' || panel) return; const l = topRoofLevel(); if (l) roofPanel(l); else needWalls(); }, 0); }, cancel() { closePanel(true); }, down(x, y) { roofTap(x, y); }, move() {}});
@@ -424,19 +426,19 @@ function placeHandles() {
 }
 function facing(R, q) { const f = R.d.parts.find(z => /agua#/.test(z[0]) && (() => { const L = R.d.geo.f[z[1]].o.map(i => R.d.geo.v[i]); return SO.inPoly([q.p[0], q.p[1]], L.map(v => [v[0], -v[2]])); })()); if (!f) return false; const n = K.newell(R.d.geo, R.d.geo.f[f[1]].o), p = [q.p[0] + R.it.T[12], q.p[2] + R.it.T[13], -q.p[1] + R.it.T[14]], c = A.camera.position; return dot(n, norm(sub([c.x, c.y, c.z], p))) > 0.12; }
 function hStart(e, k, el) {
-  e.preventDefault(); e.stopPropagation(); const R = roofNow(); if (!R) return; const own = !panel; if (own) { const p = roofPanel(R.r.level); void p; } const a = anchors(roofNow() || R), s = RF.fill(panel.spec), I = panel.res && panel.res.info || {}; try { el.setPointerCapture(e.pointerId); } catch (z) {}
+  e.preventDefault(); e.stopPropagation(); const R = roofNow(); if (!R) return; const own = !panel, a = anchors(R), I = R.d.params; hdrag = {k: 'wait'}; if (own) roofPanel(R.r.level, {quiet: true}); const s = RF.fill(panel.spec); try { el.setPointerCapture(e.pointerId); } catch (z) {}
   hdrag = {k, id: e.pointerId, y0: e.clientY, x0: e.clientX, a, s, ridge: Math.max(0.3, (I.ridge || 1) - s.t), own}; el.classList.add('act'); el.onpointermove = hMove; el.onpointerup = el.onpointercancel = hEnd;
 }
 function hMove(e) {
   const d = hdrag; if (!d || e.pointerId !== d.id || !panel) return; const x = e.clientX, y = e.clientY;
   A.preview(() => {
-    if (hdrag !== d || !panel) return; let t = '';
+    if (hdrag !== d || !panel) return; let t = ''; if (!d.moved && Math.hypot(x - d.x0, y - d.y0) < 5) return; d.moved = true;
     if (d.k === 'ridge') { const m = (d.y0 - y) / A.pxPerM(d.a.top), v = Math.min(150, Math.max(5, A.roundTo(d.s.pitch * (d.ridge + m) / d.ridge, 1))); panel.spec.pitch = v; t = dec(v, 0) + ' % · ' + dec(Math.atan(v / 100) * 180 / Math.PI, 1) + '°'; }
     else { const s0 = A.scr(d.a.eave.p), s1 = A.scr(add(d.a.eave.p, d.a.eave.n)), X = s1.x - s0.x, Y = s1.y - s0.y, m = ((x - d.x0) * X + (y - d.y0) * Y) / (X * X + Y * Y || 1), v = Math.min(1.5, Math.max(0, A.roundTo(d.s.overhang + m, 0.05))); panel.spec.overhang = v; t = 'Beiral ' + f2(v) + ' m'; }
     live(); A.chip(x, y - 80, t);
   });
 }
-function hEnd(e) { const d = hdrag; if (!d || e.pointerId !== d.id) return; A.flushPreview(); hdrag = null; A.chip(0, 0, ''); e.currentTarget.onpointermove = null; if (d.own) { done(); } else { draw(); } }
+function hEnd(e) { const d = hdrag; if (!d || e.pointerId !== d.id) return; A.flushPreview(); hdrag = null; e.currentTarget.classList.remove('act'); if (d.own && !d.moved) { closePanel(true); return; } A.chip(0, 0, ''); e.currentTarget.onpointermove = null; if (d.own) { done(); } else { draw(); } }
 
 /* ================================================================ paredes alinhadas noutros pisos */
 let lastBase = null; A.on('commit', c => { lastBase = c.base || null; });

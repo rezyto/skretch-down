@@ -75,8 +75,8 @@
   const onScreen = r => r.left + r.width / 2 > 0 && r.left + r.width / 2 < innerWidth && r.top + r.height / 2 > 0 && r.top + r.height / 2 < innerHeight;
 
   /* ================================================================ gestos: do passo (dados) para o ecrã */
-  const TG = {wall: 'draw', line: 'draw', rect: 'draw', tape: 'draw', push: 'edit', move: 'edit', rotate: 'edit', offset: 'edit', erase: 'edit', floor: 'finish', skirt: 'finish', paint: 'finish'};
-  const CG = [['select'], ['wall', 'line', 'rect', 'tape'], ['push', 'move', 'rotate', 'offset'], ['library'], ['floor', 'skirt', 'paint'], ['erase']];
+  const TG = {level: 'house', roof: 'house', stair: 'house', rail: 'house', wall: 'draw', line: 'draw', rect: 'draw', tape: 'draw', push: 'edit', move: 'edit', rotate: 'edit', offset: 'edit', erase: 'edit', floor: 'finish', skirt: 'finish', paint: 'finish'};
+  const CG = [['select'], ['wall', 'line', 'rect', 'tape'], ['level', 'roof', 'stair', 'rail'], ['push', 'move', 'rotate', 'offset'], ['library'], ['floor', 'skirt', 'paint'], ['erase']];
   function inClip(el, clip) { const r = el.getBoundingClientRect(), c = clip.getBoundingClientRect(); return r.left >= c.left - 4 && r.right <= c.right + 4 && r.top >= c.top - 4 && r.bottom <= c.bottom + 4; }
   // o botão em que se toca AGORA para chegar a uma ferramenta (grupo da doca, submenu da coluna ou o próprio botão)
   function toolBtn(t) {
@@ -139,7 +139,7 @@
   function freeRect(noCard) {
     const lay = root.dataset.lay, W = innerWidth, H = innerHeight, hb = $('top').getBoundingClientRect().bottom;
     let x0 = 30, x1 = W - 30, y0 = Math.max(60, hb) + 12, y1 = H - 14;
-    const low = ['#toolStrip.show', '#vcbRow>*', '#placeBar', '#palette.show', '#matBar'].map(q => document.querySelector(q)).filter(vis).map(e => e.getBoundingClientRect().top);
+    const low = ['#toolStrip.show', '#vcbRow>*', '#placeBar', '#palette.show', '#matBar', '#housePanel', '.hcard.show'].map(q => document.querySelector(q)).filter(vis).map(e => e.getBoundingClientRect().top);
     if (lay === 'dock') { y1 = Math.min($('strip').getBoundingClientRect().top - 74, ...low.map(t => t - 16)); } else { x0 = $('tools').getBoundingClientRect().right + 14; y1 = Math.min(H - 84, ...low.map(t => t - 16)); }
     if (vis($('rail'))) x1 = $('rail').getBoundingClientRect().left - 10;
     if (S && !noCard) { const c = S.cardSize || [360, 150]; if (wide()) x1 = Math.min(x1, W - c[0] - 26); else y0 += c[1] + 10; }
@@ -202,7 +202,7 @@
     const c = current(); if (!c || !c.world) return false;
     return c.pts.some(p => { const e = document.elementFromPoint(p[0], p[1]); return !e || (e !== A.cv && !(S.el && S.el.contains(e)) && !(e.closest && e.closest('#snack,#chip,#loupe'))); });
   }
-  const overlayUp = () => ['#wallPad.show', '#rb.show', '.fe.show', '.fe.in', '.pj-scrim', '.sheet.show', '.mf-scrim', '#pad.show'].some(q => vis(document.querySelector(q)));
+  const overlayUp = () => ['#housePanel', '#wallPad.show', '#rb.show', '.fe.show', '.fe.in', '.pj-scrim', '.sheet.show', '.mf-scrim', '#pad.show'].some(q => vis(document.querySelector(q)));
 
   /* ================================================================ cartão */
   function build() {
@@ -231,7 +231,7 @@
     $('acShow').hidden = !S.step.do; S.place = 0;
   }
   // posição: o sítio com menos coisas por baixo (o alvo pesa sempre mais do que tudo)
-  const CHROME = ['.brand', '.acts', '#viewSeg', '#strip', '#dock', '#tools', '#vcbRow>*', '#rail', '#pad.show', '#instBar', '#placeBar', '#palette.show', '#matBar', '.rb.show .rb-top', '.rb.show .rb-steps', '.rb.show .rb-sheet', '.rb-wm.show',
+  const CHROME = ['#housePanel', '.hcard.show', '.hov .wh', '.brand', '.acts', '#viewSeg', '#strip', '#dock', '#tools', '#vcbRow>*', '#rail', '#pad.show', '#instBar', '#placeBar', '#palette.show', '#matBar', '.rb.show .rb-top', '.rb.show .rb-steps', '.rb.show .rb-sheet', '.rb-wm.show',
     '.fe .fe-top', '.fe .fe-ur', '.fe .fe-selbar', '.fe .fe-sheet', '.kp', '.pj-panel', '.sheet.show>div', '.mf-scrim>div', '.mf-pill.show', '#snack.show', '#flyout.show', '#toolStrip.show', '.ts-pop', '.wcard.show', '#wallPad.show', '#wallOv .wh:not(.off)', '#wallOv .wlab:not(.off)', '[data-acad-avoid]'];
   const hit = (a, b, p) => Math.max(0, Math.min(a[2], b[2] + p) - Math.max(a[0], b[0] - p)) * Math.max(0, Math.min(a[3], b[3] + p) - Math.max(a[1], b[1] - p));
   function placeCard(cur) {
