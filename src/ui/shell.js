@@ -188,7 +188,7 @@ function measure() {
 function layout() {
   const L = lay();
   if (root.dataset.lay !== L) root.dataset.lay = L;
-  root.classList.toggle('mgroups', L === 'col' && (innerHeight < 740 || innerWidth < 560));
+  root.classList.toggle('mgroups', L === 'col' && (innerHeight < 960 || innerWidth < 560));
   if (!grouped()) closeFly();
   markReps(); showPage(page, false); placeInd(); measureLater(); A.req();
 }

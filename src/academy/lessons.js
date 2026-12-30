@@ -359,7 +359,8 @@
       {live: true, stay: true, need: HP, say: 'Carrega no *+* da inclinação até `60 %`.', do: [{tap: '#housePanel [data-up=pitch]', ok: c => !!roofR(c) && roofR(c).pitch >= 60}], check: c => !!roofR(c) && roofR(c).pitch >= 60, good: 'Mais inclinado. Ao lado vês os graus.'},
       {stay: true, need: c => HP(c) || c.idle, say: 'Toca em *Criar telhado*.', do: [{tap: '#housePanel [data-act=ok]'}], check: c => !HP(c) && !!roofR(c) && gen(c, 'telhado').length === 1, good: 'As paredes das empenas subiram até às telhas.'},
       {say: 'Arrasta a pega da *cumeeira* para baixo.', do: [{handle: '.hov .wh-ridge', by: [[0, 1, 0], [0, 0, 0]]}], check: c => !!roofR(c) && roofR(c).pitch < 58, good: 'A inclinação muda com a mão.', hint: 'É a pega redonda em cima do telhado.'},
-      {rail: true, say: 'Para veres dentro, toca em *R/C*, à direita.', do: [{tap: '.lvbox [data-lv="0"]'}], check: c => casaV(c).v === 'corte', good: 'Está só escondido. A casinha azul mostra tudo outra vez.'}
+      {rail: true, say: 'Para veres dentro, toca em *R/C*, à direita.', do: [{tap: '.lvbox [data-lv="0"]'}], check: c => casaV(c).v === 'corte', good: 'Está só escondido.'},
+      {rail: true, say: 'A *casinha* mostra tudo outra vez.', do: [{tap: '.lvbox [data-lv=tudo]'}], check: c => casaV(c).v === 'tudo', good: 'Casa com telhado.'}
     ]});
   L(5, 'piso', 'Um segundo piso', 2, 'Acrescentar um andar e desenhar lá em cima', 'segundo piso andar primeiro andar pisos cave laje acrescentar casa sotao', {
     done: 'Cada piso tem as suas paredes, chão e móveis. A laje faz-se sozinha.', seed: (K, m, h) => { casinha(K, m, h); K.levels.setRoof(m, 'p0', {type: 'quatro', pitch: 40}); }, view: {box: [[-0.6, 0, -5.6], [7.6, 7, 0.6]], dir: 'frente'},

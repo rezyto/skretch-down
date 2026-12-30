@@ -130,4 +130,9 @@ html.sheetOn .hcard,html.rb-on .hcard,html.wpadOn .hcard{display:none!important}
 html.sheetOn .hov,html.rb-on .hov{display:none}
 :root[data-lay=tab] .hpanel,:root[data-lay=col] .hpanel{left:auto;right:18px;bottom:18px;width:400px;border-radius:26px;border-bottom:1px solid var(--e-line)}
 :root[data-lay=tab] .hcard{left:auto;right:20px;width:360px;bottom:24px}:root[data-lay=col] .hcard{left:auto;width:340px;bottom:16px}
+/* coluna e tablet: as ferramentas da Casa ficam a seguir às de desenhar */
+:root:is([data-lay=tab],[data-lay=col]) :is([data-tool=level],[data-tool=roof],[data-tool=stair],[data-tool=rail]){order:4}
+:root[data-lay=tab] #tools button[data-tool=library]{order:0}   /* Mobília sempre à vista, com mais quatro ferramentas na coluna */
+:root[data-lay=col] .hpanel .hb{max-height:calc(100vh - 210px)}
+html.houseOn:is([data-lay=tab],[data-lay=col]) #rail{right:436px}
 @media (prefers-reduced-motion:reduce){.hpanel,.hcard{animation:none!important}}
