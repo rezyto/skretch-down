@@ -51,7 +51,7 @@ void main(){ vec2 uv = sn(vUv); float d = dz(uv); if (d >= 1.) { o = vec4(1.); r
   vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b)); if (dot(n, P) > 0.) n = -n;
   float pr = clamp(RAD*PM[1][1]*.5/-P.z, PX.y*3., .16), ns = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))+SEED*.618), s = 0., asp = PX.x/PX.y;
   for (int i = 0; i < 12; i++) { float a = (float(i)+ns)/12., an = 6.2832*(ns+float(i)*.381966); vec2 u = sn(uv+vec2(cos(an)*asp, sin(an))*pr*(a*a*.9+.06)); if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) continue; vec3 v = pos(u, dz(u))-P; float vv = dot(v, v), c = dot(v, n)/sqrt(vv+1e-6); s += max(c-.12, 0.)*max(0., 1.-vv/(RAD*RAD)); }
-  o = vec4(mix(1., clamp(1.-s/12.*3.0, 0., 1.), smoothstep(PX.y*4., PX.y*9., RAD*PM[1][1]*.5/-P.z)), 0., 0., 1.); }`;
+  o = vec4(mix(1., clamp(1.-s/12.*2.5, 0., 1.), smoothstep(PX.y*4., PX.y*9., RAD*PM[1][1]*.5/-P.z)), 0., 0., 1.); }`;
   const MERGE_FRAG = `uniform sampler2D C, D, AO; uniform float ON, W; uniform vec4 VP; uniform vec2 APX, NF;
 float lz(vec2 u){ float d = textureLod(D, u*VP.xy, 0.).r*2.-1.; return 2.*NF.x*NF.y/(NF.y+NF.x-d*(NF.y-NF.x)); }
 void main(){ vec3 c = textureLod(C, vUv*VP.xy, 0.).rgb; float a = 1.; if (ON > .5) { float z = lz(vUv), s = 0., w = 0.; for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec2 u = vUv+(vec2(x,y)+.5)*APX; float k = max(1e-3, 1.-abs(lz(u)-z)/(.02*z+.02)); s += textureLod(AO, u, 0.).r*k; w += k; } a = s/w; }
@@ -162,9 +162,9 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     const mk = (n) => new T.WebGLCubeRenderTarget(n, {type: T.HalfFloatType, generateMipmaps: false, depthBuffer: false}), cap = (rt, pure) => { u.PURE.value = pure; const cc = new T.CubeCamera(.1, 10, rt); cc.update(R, w.ss); };
     if (!w.bg) { w.bg = mk(512); w.envC = mk(128); w.pm = new T.PMREMGenerator(R); } cap(w.bg, 0); cap(w.envC, 1);
     const e = w.pm.fromCubemap(w.envC.texture, w.env || undefined); w.env = e; w.sc.environment = e.texture; w.sc.background = w.bg.texture;
-    const c = w.look.hor; w.sc.fog.color.setRGB(c[0] * .92, c[1] * .94, c[2] * .92);
+    w.sc.fog.color.setRGB(...SKY.haze(L));
     // luar: um fio de luz fria, sem sombras duras
-    if (w.moon) { w.sun.color.setRGB(.55, .68, 1); w.sun.intensity = .05; } else { w.sun.color.setRGB(...L.sunCol); w.sun.intensity = L.sunI; }
+    if (w.moon) { w.sun.color.setRGB(.5, .66, 1); w.sun.intensity = .4; } else { w.sun.color.setRGB(...L.sunCol); w.sun.intensity = L.sunI; }
     let s = 0; const N = 24; LV.dirsOf(N).forEach(d => { if (d[1] > 0) s += SKY.lum(SKY.radiance(L, st.dir, ...d)); }); w.skyL = s / (N / 2); U.sdEnvL.value = Math.max(.004, w.skyL * .8); U.sdAmb.value.setScalar(w.skyL * .7);
     w.shadowDirty = w.dirty = w.volDirty = w.lampsDirty = true;
   }

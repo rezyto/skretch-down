@@ -26,7 +26,7 @@
   }
   // elevação do sol → [zénite, horizonte, cor do sol, força do sol, luz ambiente, chão]
   const K = [
-    [-18, [.0045, .0075, .017], [.013, .018, .032], [0, 0, 0], 0, 1],
+    [-18, [.011, .020, .050], [.046, .062, .105], [0, 0, 0], 0, 1],
     [-9, [.012, .022, .055], [.06, .06, .10], [0, 0, 0], 0, 1],
     [-4, [.05, .085, .19], [.42, .25, .20], [0, 0, 0], 0, 1],
     [0, [.12, .19, .37], [.92, .52, .30], [1, .44, .18], .5, 1],
@@ -54,19 +54,21 @@ float fb(vec2 p){ float t = 0., a = .5; for (int i = 0; i < 6; i++) { t += a*n(p
 void main(){ vec3 d = normalize(vD); float e = max(d.y, 0.), g = max(dot(d, SUN), 0.); vec3 c = mix(HOR, ZEN, pow(e, .45));
   c += SUNC*SI*(.035*pow(g, 5.)+.09*pow(g, 60.)); 
   if (d.y > .015) { vec2 p = d.xz/(d.y+.12)*.9; float w = fb(p*vec2(.55,1.1)+3.), cl = smoothstep(.5, .85, fb(p*.9+w*1.3))*CLOUD*smoothstep(.015, .16, d.y); vec3 lit = mix(HOR*1.12+SUNC*SI*.05, vec3(dot(HOR, vec3(.33)))*1.1, .4)*(.82+.4*w); c = mix(c, lit, cl*.78); }
-  if (NIGHT > .3 && d.y > .02) { vec3 q = d*190.; vec2 u = abs(d.y) > .6 ? q.xz : vec2(atan(d.x, d.z)*150., d.y*190.); vec2 i = floor(u), f = fract(u)-.5; float r = h(i); float st = r > .988 ? smoothstep(.22, .0, length(f-(vec2(h(i+7.), h(i+3.))-.5)*.5)) : 0.; c += st*vec3(.35,.38,.45)*(r-.988)*70.*smoothstep(.02,.3,d.y)*smoothstep(.3,1.,NIGHT); }
+  if (NIGHT > .3 && d.y > .02) { vec3 q = d*190.; vec2 u = abs(d.y) > .6 ? q.xz : vec2(atan(d.x, d.z)*150., d.y*190.); vec2 i = floor(u), f = fract(u)-.5; float r = h(i); float st = r > .988 ? smoothstep(.13, .0, length(f-(vec2(h(i+7.), h(i+3.))-.5)*.5)) : 0.; c += st*vec3(.35,.38,.45)*(r-.988)*110.*smoothstep(.02,.3,d.y)*smoothstep(.3,1.,NIGHT); }
   c += SUNC*SI*3.2*smoothstep(.99985, .99996, g)*(1.-PURE);
   // serra e arvoredo esbatidos no horizonte: dão profundidade à vista das janelas
   float az = atan(d.x, d.z); vec2 a = vec2(sin(az), cos(az)); float hill = .012+.045*fb(a*2.3+9.), tr = .004+.030*fb(a*7.)+.007*fb(a*60.)+.003*fb(a*170.), L0 = dot(HOR, vec3(.3,.5,.2));
   vec3 hz = mix(vec3(.30,.38,.44), vec3(.55,.42,.40), clamp(1.-SI/4., 0., 1.))*L0; c = mix(c, mix(hz, HOR, .45), smoothstep(hill+.003, hill-.003, d.y)); 
   vec3 tc = vec3(.17,.215,.115)*L0*(.75+.5*n(a*90.+d.y*300.)); c = mix(c, mix(tc, HOR, .22), smoothstep(tr+.0025, tr-.0025, d.y));
-  vec3 gd = vec3(.225,.26,.135)*(L0*.8+SI*.09); c = mix(c, mix(gd, HOR, .25), smoothstep(.003, -.004, d.y)); if (PURE > .5) c = mix(vec3(dot(c, vec3(.2126,.7152,.0722))), c, .4);
+  vec3 gd = vec3(.225,.26,.135)*(L0*.8+SI*.09); c = mix(c, mix(gd, HOR, .25), smoothstep(.003, -.004, d.y)); if (PURE > .5) c = mix(vec3(dot(c, vec3(.2126,.7152,.0722))), c, .28);
   gl_FragColor = vec4(c, 1.); }`;
   function material() {
     const T = root.THREE; return new T.ShaderMaterial({side: T.BackSide, depthWrite: false, depthTest: false, fragmentShader: FRAG, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
       uniforms: {ZEN: {value: new T.Vector3()}, HOR: {value: new T.Vector3()}, SUN: {value: new T.Vector3()}, SUNC: {value: new T.Vector3()}, SI: {value: 0}, NIGHT: {value: 0}, CLOUD: {value: 1}, PURE: {value: 0}}});
   }
-  const S = {sun, times, look, radiance, material, lum};
+  // cor do chão ao longe, igual à do céu desenhado abaixo do horizonte (o nevoeiro funde-se nela)
+  const haze = L => { const l = L.hor[0] * .3 + L.hor[1] * .5 + L.hor[2] * .2, k = l * .8 + L.sunI * .09, g = [.225, .26, .135].map(x => x * k); return g.map((x, i) => x + (L.hor[i] - x) * .25); };
+  const S = {sun, times, look, radiance, material, lum, haze};
   if (typeof module === 'object' && module.exports) module.exports = S;
   if (typeof window !== 'undefined') root.SkretchSky = S;
 })(typeof window !== 'undefined' ? window : globalThis);

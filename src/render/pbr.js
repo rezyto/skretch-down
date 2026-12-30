@@ -9,6 +9,7 @@
   'use strict';
   const T = root.THREE, SM = root.SkretchMaterials;
   const lin = hex => new T.Color(hex || '#ffffff').convertSRGBToLinear();
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const GLOWS = {}; // intensidade comum por tipo de luz própria: abajur, lampada, ecra, led
   for (const k of ['abajur', 'lampada', 'ecra', 'led']) GLOWS[k] = {value: 0};
 
@@ -85,14 +86,15 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
   const V1 = {'#8e939a': 'c', '#5d6168': 'c', '#fbfaf6': 'c', '#a3a8ad': 'mb', '#c3c7cb': 'mb', '#c9a55a': 'mb', '#2a2c30': 'mp', '#15181c': 'scr', '#bcd9e8': 'gl', '#d4e3ec': 'mir', '#f7f7f4': 'cer', '#5f8f4e': 'lf', '#4a7a3d': 'lf', '#4b3a2c': 'soil', '#b5653d': 'terra', '#e6e2da': 'cnt'};
   function guess(hex, ctx) {
     hex = (hex || '#d9d4c8').toLowerCase(); const cat = (ctx && ctx.cat) || '', gen = (ctx && ctx.gen) || '', k = V1[hex], h = {}; new T.Color(hex).getHSL(h);
-    const woody = h.h > .035 && h.h < .13 && h.s > .16 && h.l > .12 && h.l < .8, soft = /^(sofas|camas)$/.test(cat) || /tapete|cortinado|cadeira|puff/.test(gen);
+    const woody = h.h > .035 && h.h < .13 && h.s > .16 && h.l > .12 && h.l < .8, soft = cat === 'sofas' || /^cama|cortinado|puff/.test(gen) || (/cadeira/.test(gen) && k !== 'mp');
     if (cat === 'iluminacao') { if (k === 'mp' || k === 'mb') return k === 'mp' ? plain(hex, .42, .4) : brushed(hex, .3); if (h.l > .72 || hex === '#f1ead6') return Object.assign(cloth(hex), {glow: 'abajur', emissive: '#ffc98a'}); return plain(hex, .5); }
     if (gen === 'tapete') return {g: 'carpet', p: {a: '#ffffff', b: '#a9a49b'}, tile: [.6, .6], rough: 1, nrm: 1, color: hex};
-    if (gen === 'planta' && h.h > .17 && h.h < .45) return Object.assign(plain(mul(hex, .8), .5), {leaf: 1});
+    if (gen === 'planta' && h.h > .17 && h.h < .45) return Object.assign(plain(mul(hex, 1.05), .5), {leaf: 1});
+    if (soft && h.l > .85) return Object.assign(cloth(hex), {p: {a: '#ffffff', b: '#cfccc6', n: 150}, nrm: .5}); // lençóis e almofadas claras
     if (k === 'c') return cloth(hex); if (k === 'mb') return brushed(hex, hex === '#c9a55a' ? .28 : .34); if (k === 'mp') return plain(hex, .42, .35);
     if (k === 'scr') return /televisao|monitor|portatil/.test(gen) ? Object.assign(plain('#07080a', .12), {glow: 'ecra', emissive: '#5f86c4'}) : plain('#0b0c0e', .12);
     if (k === 'gl') return {glass: 1, color: '#dcebef', rough: .03, op: .12}; if (k === 'mir') return plain('#e9eef0', .05, 1); if (k === 'cer') return plain('#f6f5f1', .12);
-    if (k === 'lf') return Object.assign(plain(mul(hex, .8), .5), {leaf: 1}); if (k === 'soil') return catalog('terra'); if (k === 'terra') return plain(hex, .85); if (k === 'cnt') return {g: 'granite', p: {a: hex, b: '#b9b3a8', fine: 1}, tile: [.8, .8], rough: .22, nrm: 0, color: '#ffffff'};
+    if (k === 'lf') return Object.assign(plain(mul(hex, 1.05), .5), {leaf: 1}); if (k === 'soil') return catalog('terra'); if (k === 'terra') return plain(hex, .85); if (k === 'cnt') return {g: 'granite', p: {a: hex, b: '#b9b3a8', fine: 1}, tile: [.8, .8], rough: .22, nrm: 0, color: '#ffffff'};
     if (woody && gen !== 'tapete') return veneer(hex, .46); if (soft) return cloth(hex);
     return plain(hex, h.l > .85 ? .38 : .5);
   }
@@ -156,17 +158,29 @@ vec3 sdIrr(vec3 n){ if (sdOn < .5) { sdMean = sdAmb; sdOpen = 1.; return sdAmb*P
       F.forEach(f => [f.o, ...(f.h || [])].forEach(L => L.forEach(i => { par[find(i)] = find(f.o[0]); })));
       const M = new Map(); F.forEach((f, i) => { const k = find(f.o[0]) + '|' + (f.mat || '') + (f.c || ''); let a = M.get(k); if (!a) M.set(k, a = []); a.push(i); }); return [...M.values()];
     }
+    // copa da planta: folhas arqueadas dentro da mesma caixa (na Biblioteca são cilindros verdes)
+    function leaves(b, mn, mx) {
+      const cx = (mn[0] + mx[0]) / 2, cz = (mn[2] + mx[2]) / 2, Rx = (mx[0] - mn[0]) / 2, Rz = (mx[2] - mn[2]) / 2, Hh = mx[1] - mn[1], N = Math.round(clamp(Hh * 60, 34, 90)); let sd = 7; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      const tri = (...P) => { const u = P[1].map((x, i) => x - P[0][i]), v = P[2].map((x, i) => x - P[0][i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; P.forEach(p => { b.pos.push(...p); b.nor.push(n[0] / l, n[1] / l, n[2] / l); b.uv.push(0, 0); }); };
+      for (let i = 0; i < N; i++) {
+        const a = i * 2.39996 + rnd() * .5, t = (i + .5) / N, up = .25 + .75 * Math.sqrt(t), r0 = .06 + .1 * rnd(), y0 = mn[1] + Hh * (.02 + .5 * t * rnd()), L = (.55 + .45 * (1 - t * t)) * (.8 + .2 * rnd()), ca = Math.cos(a), sa = Math.sin(a), W = (.07 + .05 * rnd()) * Math.min(1, Math.max(Rx, Rz) * 2.6), top = mn[1] + Hh * up, S = 5, P = [];
+        for (let k = 0; k <= S; k++) { const q = k / S, rr = r0 + (L - r0) * q, y = y0 + (top - y0) * (1 - (1 - q) * (1 - q)) - Hh * .16 * q * q * q * (1.2 - t), w = W * Math.pow(Math.sin(Math.PI * Math.min(.985, .04 + q * .96)), .8) * (q < .25 ? .35 + q * 2.6 : 1), bx = cx + ca * rr * Rx, bz = cz + sa * rr * Rz; P.push([[bx - sa * w, y + w * .22, bz + ca * w], [bx, y, bz], [bx + sa * w, y + w * .22, bz - ca * w]]); }
+        for (let k = 0; k < S; k++) for (let e = 0; e < 2; e++) { tri(P[k][e], P[k + 1][e], P[k + 1][e + 1]); tri(P[k][e], P[k + 1][e + 1], P[k][e + 1]); }
+      }
+    }
     function defGeometry(def, sync) {
-      const FF = root.FurnMatFactory, B = new Map(), it = root.Library && def.gen && root.Library.get ? root.Library.get(def.gen) : null, ctx = {cat: def.cat || (it && it.cat), gen: def.gen || ''}, V = def.geo.v, solids = [];
+      const FF = root.FurnMatFactory, B = new Map(), it = root.Library && def.gen && root.Library.get ? root.Library.get(def.gen) : null, ctx = {cat: def.cat || (it && it.cat), gen: def.gen || ''}, V = def.geo.v; let crown = null;
       const put = (s, geo, f0, f1, grain, cross) => { const k = key(s); let b = B.get(k); if (!b) B.set(k, b = {s, pos: [], nor: [], uv: []}); const i0 = b.uv.length, t = s.tile || [1, 1]; FF.pushFaces(b, geo, f0, f1, grain, 1, cross); const j = (i0 * .6180339 + f0 * .37) % 1; for (let i = i0; i < b.uv.length; i += 2) { b.uv[i] = b.uv[i] / t[0] + (s.wood ? j : 0); b.uv[i + 1] = b.uv[i + 1] / t[1] + (s.wood ? (j * 7.3) % 1 : 0); } };
       if (def.v === 2) for (const p of FF.partSpecs(def)) { const s = furn(p.spec); put(s, def.geo, p.f0, p.f1, p.grain, p.cross && !!s.wood); }
       else for (const L of pieces(def)) {
         const f = def.geo.f[L[0]], s = f.mat ? (catalog(f.mat, f.c) || (root.FurnMat && root.FurnMat.LIB[f.mat] ? furn({mat: f.mat, tint: f.c}) : guess(f.c, ctx))) : guess(f.c, ctx);
         const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; L.forEach(i => def.geo.f[i].o.forEach(j => { for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], V[j][a]); mx[a] = Math.max(mx[a], V[j][a]); } })); const e = mx.map((x, a) => x - mn[a]);
+        if (s.leaf && ctx.gen === 'planta') { crown = crown || {s, mn: mn.slice(), mx: mx.slice()}; for (let a = 0; a < 3; a++) { crown.mn[a] = Math.min(crown.mn[a], mn[a]); crown.mx[a] = Math.max(crown.mx[a], mx[a]); } continue; }
         put(s, {v: V, f: L.map(i => def.geo.f[i])}, 0, L.length, 'xyz'[e.indexOf(Math.max(...e))], false);
       }
+      if (crown) { const s = crown.s, k = key(s); let b = B.get(k); if (!b) B.set(k, b = {s, pos: [], nor: [], uv: []}); leaves(b, crown.mn, crown.mx); }
       const mk = want => { const G = {pos: [], nor: [], uv: []}, mats = [], gr = []; B.forEach(b => { if (!!b.s.glass !== want) return; const st = G.pos.length / 3; for (const k of ['pos', 'nor', 'uv']) { const a = b[k], g = G[k]; for (let i = 0; i < a.length; i++) g.push(a[i]); } gr.push([st, b.pos.length / 3, mats.length]); mats.push(material(b.s, sync)); }); if (!G.pos.length) return null; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(G.pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(G.nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(G.uv, 2)); gr.forEach(x => g.addGroup(...x)); return {g, mats}; };
-      const a = mk(false), b = mk(true); void solids; return {geo: a && a.g, mats: a && a.mats, glass: b && b.g, gmats: b && b.mats};
+      const a = mk(false), b = mk(true); return {geo: a && a.g, mats: a && a.mats, glass: b && b.g, gmats: b && b.mats};
     }
     // malhas vindas de outros módulos (ruas, telhados, pré-visualizações): mesmo desenho, material físico
     const conv = new WeakMap();
