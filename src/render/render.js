@@ -154,7 +154,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     const w = W3, N = q().lamps, on = clamp(w.look.night, 0, 1); w.lampList = lampsOf(); w.lampsDirty = false;
     const real = on > .02 ? w.lampList.filter(l => !l.auto && !l.tv && !l.strip).sort((a, b) => b.lm - a.lm).slice(0, N) : []; w.lampList.forEach(l => { l.vol = !real.includes(l); });
     if (on > .02 || w.lamps.length) while (w.lamps.length < N) { const p = new T.PointLight(0xffffff, 0, 8, 2); p.castShadow = true; p.shadow.autoUpdate = false; p.shadow.needsUpdate = true; /* mesmo apagado precisa de um mapa: sem ele o desenho falha */ p.shadow.mapSize.set(q().cube, q().cube); p.shadow.bias = -.004; p.shadow.normalBias = .03; p.shadow.radius = 3; p.shadow.camera.near = .06; p.shadow.camera.far = 9; w.sc.add(p); w.lamps.push(p); }
-    w.lamps.forEach((p, i) => { const l = real[i]; p.intensity = 0; if (!l) return; const c = cd(l), m = Math.max(...c); p.color.setRGB(c[0] / m, c[1] / m, c[2] / m); p.intensity = m * on; p.distance = l.range + 2; p.position.fromArray(l.p); p.userData.p = l.p; p.shadow.needsUpdate = true; });
+    w.lamps.forEach((p, i) => { const l = real[i]; p.intensity = 0; if (!l) return; const c = cd(l), m = Math.max(...c); p.color.setRGB(c[0] / m, c[1] / m, c[2] / m); p.intensity = m * on * .74; p.decay = 1.25; /* decaimento suave: a parede atrás do candeeiro não queima */ p.distance = l.range + 2; p.position.fromArray(l.p); p.userData.p = l.p; p.shadow.needsUpdate = true; });
     const G = w.P.GLOWS; G.abajur.value = .85 * on; G.lampada.value = 4 * on; G.led.value = .25 + 3.2 * on; G.ecra.value = .1 + 1.3 * on; w.dirty = true;
   }
 
@@ -163,14 +163,14 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function sunState() { if (effective() === 'noite') { const a = (200 + S.north) * Math.PI / 180; return {el: -14, dir: [Math.sin(a) * .8, .6, -Math.cos(a) * .8]}; } return SKY.sun({day: S.day, hour: S.h, lat: LAT, lon: LON, north: S.north}); }
   function setLight() {
     const w = W3, st = sunState(), key = [effective(), st.el.toFixed(2), st.dir.map(x => x.toFixed(3)), S.lights].join(); if (key === w.lightKey && w.env) return; w.lightKey = key;
-    const L = w.look = SKY.look(st.el), u = w.skyMat.uniforms; if (w.night0 != null && Math.abs(L.night - w.night0) > .35) U.sdOn.value = 0; w.night0 = L.night; // de dia para noite: luz uniforme até o volume novo chegar w.dir = st.dir; w.moon = effective() === 'noite' ? 1 : 0;
+    const L = w.look = SKY.look(st.el), u = w.skyMat.uniforms; if (w.night0 != null && Math.abs(L.night - w.night0) > .35) U.sdOn.value = 0; w.night0 = L.night; /* de dia para noite: luz uniforme até o volume novo chegar */ w.dir = st.dir; w.moon = effective() === 'noite' ? 1 : 0;
     u.ZEN.value.fromArray(L.zen); u.HOR.value.fromArray(L.hor); u.SUN.value.fromArray(st.dir); u.SUNC.value.fromArray(L.sunCol); u.SI.value = L.sunI; u.NIGHT.value = L.night;
     const mk = (n) => new T.WebGLCubeRenderTarget(n, {type: T.HalfFloatType, generateMipmaps: false, depthBuffer: false}), cap = (rt, pure) => { u.PURE.value = pure; const cc = new T.CubeCamera(.1, 10, rt); cc.update(R, w.ss); };
     if (!w.bg) { w.bg = mk(512); w.envC = mk(128); w.pm = new T.PMREMGenerator(R); } cap(w.bg, 0); cap(w.envC, 1);
     const e = w.pm.fromCubemap(w.envC.texture, w.env || undefined); w.env = e; w.sc.environment = e.texture; w.sc.background = w.bg.texture;
     w.sc.fog.color.setRGB(...SKY.haze(L));
     // luar: um fio de luz fria, sem sombras duras
-    if (w.moon) { w.sun.color.setRGB(.5, .66, 1); w.sun.intensity = .4; } else { w.sun.color.setRGB(...L.sunCol); w.sun.intensity = L.sunI; }
+    if (w.moon) { w.sun.color.setRGB(.5, .66, 1); w.sun.intensity = .34; } else { w.sun.color.setRGB(...L.sunCol); w.sun.intensity = L.sunI; }
     let s = 0; const N = 24; LV.dirsOf(N).forEach(d => { if (d[1] > 0) s += SKY.lum(SKY.radiance(L, st.dir, ...d)); }); w.skyL = s / (N / 2); U.sdEnvL.value = Math.max(.004, w.skyL * .8); U.sdAmb.value.setScalar(w.skyL * .7);
     w.shadowDirty = w.dirty = w.volDirty = w.lampsDirty = true;
   }
@@ -197,6 +197,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     const w = W3; if (!w || volBusy || !w.volDirty || effective() === 'esboco') return; w.volDirty = false; if (w.lampsDirty) setLamps();
     if (!w.tris.length) { U.sdOn.value = 0; w.vol = null; w.dirty = true; A.req(); return; }
     const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9], tr = w.tris.slice(); tr.forEach(t => { for (let i = 0; i < 9; i++) { const a = i % 3; mn[a] = Math.min(mn[a], t.p[i]); mx[a] = Math.max(mx[a], t.p[i]); } }); for (let a = 0; a < 3; a += 2) { const k = 60 - (mx[a] - mn[a]); if (k < 0) { mn[a] -= k / 2; mx[a] += k / 2; } } mx[1] = Math.min(mx[1], mn[1] + 16); doorTris(tr);
+    tr.forEach((t, i) => { const a = t.a, l = a[0] * .2126 + a[1] * .7152 + a[2] * .0722; tr[i] = {p: t.p, a: a.map(x => l + (x - l) * .5)}; }); // ressalto pouco saturado: as paredes brancas não ficam cor de soalho
     const g = LV.voxelize(tr, {min: mn, max: mx, max3: q().tex < 1 ? 45000 : 80000}), M = 36, sky = [], L = w.look, st = w.dir, gr = [.16, .19, .09].map((x, i) => x * (w.skyL * .9 + Math.max(0, st[1]) * w.sun.intensity * L.sunCol[i] / Math.PI));
     LV.dirsOf(M).forEach(d => sky.push(...(d[1] > 0 ? SKY.radiance(L, st, ...d) : gr)));
     const on = clamp(L.night, 0, 1), lamps = on > .02 ? w.lampList.map(l => ({p: l.p, c: (l.tv ? [.35, .5, .95].map(x => x * l.lm / 260) : cd(l)).map(x => x * on * (l.auto ? .8 : 1)), range: l.range, vol: l.vol})) : [];
@@ -213,7 +214,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   // o olho habitua-se: dentro de casa a exposição sobe (como a câmara do telemóvel)
   function exposure(cam) {
     const w = W3, base = w.moon ? 1.15 : .98 * Math.pow(clamp(.62 / Math.max(.02, w.skyL + w.sun.intensity * .05), .55, 6), .55); let e = 1;
-    if (w.vol) { let s = 0, n = 0; const p = cam.position.clone(), d = cam.getWorldDirection(new T.Vector3()); for (let i = 0; i < 7; i++) { const l = volAt(p); if (l === -1 && i) break; if (l != null && l >= 0) { s += Math.log(Math.max(1e-4, l)); n++; } else if (l == null && i === 0) break; p.addScaledVector(d, .5); } if (n) { const l = Math.exp(s / n), ref = w.moon ? .22 : w.skyL * .8; e = clamp(Math.pow(ref / l, w.moon ? .35 : .72), w.moon ? .8 : .95, w.moon ? 1.7 : 6.5); } }
+    if (w.vol) { let s = 0, n = 0; const p = cam.position.clone(), d = cam.getWorldDirection(new T.Vector3()); for (let i = 0; i < 7; i++) { const l = volAt(p); if (l === -1 && i) break; if (l != null && l >= 0) { s += Math.log(Math.max(1e-4, l)); n++; } else if (l == null && i === 0) break; p.addScaledVector(d, .5); } if (n) { const l = Math.exp(s / n), ref = w.moon ? .22 : w.skyL * .8; e = clamp(Math.pow(ref / l, w.moon ? .35 : .84), w.moon ? .8 : .95, w.moon ? 1.7 : 6.5); } }
     return base * e * Math.pow(2, S.ev);
   }
 

@@ -84,6 +84,7 @@ async def main():
         rec('L10 e fica depois de fechar a app', nr == ['realista', 18, 'realista'], nr)
         await pg.evaluate("SkretchRender.set({h: 15, north: 0, ev: 0, day: 150})")
 
+        await idle(pg); t15 = await grab(pg); await pg.evaluate("SkretchRender.set({h: 8.5})"); await idle(pg); t9 = await grab(pg); dt = np.abs(t15 - t9)[100:640, 20:320].mean(); rec('L10b mudar a hora muda o sol e as sombras', dt > 4 and await pg.evaluate("SkretchRender._w.dir[0] > .5"), round(float(dt), 1)); await pg.evaluate("SkretchRender.set({h: 15})")
         # 6. foto
         await pg.evaluate("SkretchFoto.open()"); await pg.wait_for_timeout(500); await pg.evaluate("Object.assign(SkretchFoto.opts, {ar: '16:9', fmt: 'png'}); SkretchFoto.sync()"); await pg.wait_for_timeout(200)
         r = await pg.evaluate("async () => { const c = await SkretchFoto.shoot({w: 1280, h: 720, samples: 2}); return c && [c.width, c.height, c.toDataURL('image/png').length]; }")

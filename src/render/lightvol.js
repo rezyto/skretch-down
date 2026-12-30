@@ -69,7 +69,7 @@
       for (let z = Z0; z <= Z1; z++) for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
         const i = x + nx * (y + ny * z); if (S[i]) continue; const dx = lc[0] - x - .5, dy = lc[1] - y - .5, dz = lc[2] - z - .5, ds = Math.hypot(dx, dy, dz); if (ds > rr) continue;
         const st = Math.ceil(ds * 1.6); let hit = 0; for (let k = 1; k < st - 1; k++) { const t = k / st, X = Math.floor(x + .5 + dx * t), Y = Math.floor(y + .5 + dy * t), Z = Math.floor(z + .5 + dz * t); if (X >= 0 && Y >= 0 && Z >= 0 && X < nx && Y < ny && Z < nz && S[X + nx * (Y + ny * Z)]) { hit = 1; break; } }
-        if (hit) continue; const m = Math.max(ds * cell, .3), f = Math.pow(1 - Math.min(1, ds / rr), 1.0), e0 = f / (m * m) / (4 * PI), q = 1 / Math.max(ds, 1e-6), s = [dx * q, dy * q, dz * q];
+        if (hit) continue; const m = Math.max(ds * cell, .3), f = 1 - Math.min(1, ds / rr), e0 = f * .74 / Math.pow(m, 1.25) / (4 * PI), q = 1 / Math.max(ds, 1e-6), s = [dx * q, dy * q, dz * q];
         let k = 1; if (l.dir) k = Math.max(0, -(s[0] * l.dir[0] + s[1] * l.dir[1] + s[2] * l.dir[2])) * 2;
         for (let e = 0; e < 3; e++) { const E = e0 * l.c[e] * k; D0[i * 3 + e] += E; for (let q2 = 0; q2 < 3; q2++) D1[i * 9 + e * 3 + q2] += 3 * E * s[q2]; }
       }
