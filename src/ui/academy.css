@@ -177,7 +177,7 @@ html.acad-on #snack{z-index:2050}
 #hintHelp{position:absolute;left:0;top:0;z-index:5;width:44px;height:44px;border:0;background:none;padding:0;font:700 15px/1 var(--e-ui);color:var(--e-acc-2);display:grid;place-items:center;transition:transform 260ms var(--e-out)}
 #hintHelp::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--glass);border:1px solid var(--glass-line);box-shadow:var(--e-sh-1);z-index:-1}
 #hintHelp.corner{left:auto;top:auto;right:max(10px,var(--safe-r));bottom:10px}
-html.wall-sel #hintHelp,html.isEmpty #hintHelp,html.rb-on #hintHelp,html.pj-gallery #hintHelp{display:none}
+html.wall-sel #hintHelp,html.houseOn #hintHelp,html.isEmpty #hintHelp,html.rb-on #hintHelp,html.pj-gallery #hintHelp{display:none}
 #acHelp{position:fixed;inset:0;z-index:35;display:none;align-items:flex-end;justify-content:center;padding:12px 12px calc(var(--safe-b) + 12px);background:var(--sd-scrim)}
 #acHelp.show{display:flex}
 #acHelp .hp{width:min(420px,100%);max-height:100%;overflow:auto;border-radius:28px;background:var(--e-card);color:var(--e-ink);box-shadow:var(--e-sh-3);animation:sd-rise 220ms var(--e-out);padding-bottom:6px;scrollbar-width:none}

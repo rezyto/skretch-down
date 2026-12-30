@@ -218,7 +218,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function volAt(p) { const v = W3 && W3.vol; if (!v) return null; const g = v.g, i = Math.floor((p.x - g.min[0]) / g.cell), j = Math.floor((p.y - g.min[1]) / g.cell), k = Math.floor((p.z - g.min[2]) / g.cell); if (i < 0 || j < 0 || k < 0 || i >= g.n[0] || j >= g.n[1] || k >= g.n[2]) return null; const o = (i + g.n[0] * (j + g.n[1] * k)) * 4, a = v.lum; return a[o + 3] < .5 ? -1 : a[o] * .2126 + a[o + 1] * .7152 + a[o + 2] * .0722; }
   // o olho habitua-se: dentro de casa a exposição sobe (como a câmara do telemóvel)
   function exposure(cam) {
-    const w = W3, base = w.moon ? 2.1 : .98 * Math.pow(clamp(.62 / Math.max(.02, w.skyL + w.sun.intensity * .05), .55, 6), .55); let e = 1;
+    const w = W3, base = w.moon ? 2.7 : .98 * Math.pow(clamp(.62 / Math.max(.02, w.skyL + w.sun.intensity * .05), .55, 6), .55); let e = 1;
     if (w.vol) { let s = 0, n = 0; const p = cam.position.clone(), d = cam.getWorldDirection(new T.Vector3()); for (let i = 0; i < 7; i++) { const l = volAt(p); if (l === -1 && i) break; if (l != null && l >= 0) { s += Math.log(Math.max(1e-4, l)); n++; } else if (l == null && i === 0) break; p.addScaledVector(d, .5); } if (n) { const l = Math.exp(s / n), ref = w.moon ? .22 : w.skyL * .8; e = clamp(Math.pow(ref / l, w.moon ? .35 : .84), w.moon ? .8 : .95, w.moon ? 1.7 : 6.5); } }
     return base * e * Math.pow(2, S.ev);
   }
