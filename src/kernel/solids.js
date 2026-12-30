@@ -4,34 +4,33 @@
 (function (root) {
   'use strict';
   const K = (typeof module !== 'undefined' && module.exports) ? require('./smartwalls.js') : root.Kernel;
-  const V3 = K.v3, r6 = x => { const r = Math.round(x * 1e6) / 1e6; return r === 0 ? 0 : r; };
+  const V3 = K.v3, r6 = x => { const r = Math.round(x * 1e6) / 1e6; return r === 0 ? 0 : r; }, r5 = x => { const r = Math.round(x * 1e5) / 1e5; return r === 0 ? 0 : r; };
   const to3 = (p, h) => [p[0], h, -p[1]];
   const area = L => { let s = 0; for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
   const inPoly = (p, L) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i], b = L[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 
   /* materiais das peças: id da fábrica de materiais + cor plana (para a miniatura, o OBJ e as versões antigas) */
   const MATS = {
-    'telha-lusa': {name: 'Telha lusa', c: '#b8623f'}, 'telha-marselha': {name: 'Telha Marselha', c: '#a4553a'}, 'ardosia': {name: 'Ardósia', c: '#4a5058'},
-    'zinco': {name: 'Zinco', c: '#8d959b'}, 'madeira-carvalho': {name: 'Carvalho', c: '#b98f62'}, 'madeira-nogueira': {name: 'Nogueira', c: '#6f4b33'}, 'betao': {name: 'Betão', c: '#aaa69e'}, 'aco-preto': {name: 'Aço preto', c: '#26282b'},
-    'inox': {name: 'Inox', c: '#c5c8cc'}, 'vidro': {name: 'Vidro', c: '#cfe3e8'}, 'reboco': {name: 'Reboco branco', c: '#f4f1ea'}, 'godo': {name: 'Tela com godo', c: '#b9b5ab'}, 'marmore-branco': {name: 'Mármore', c: '#eeece8'},
-    'lacado': {name: 'Lacado branco', c: '#f1f0ec'}, 'mosaico': {name: 'Mosaico', c: '#cbbfae'}
+    'telha': {name: 'Telha', c: '#b9623f'}, 'telha-preta': {name: 'Antracite', c: '#4b4c4f'}, 'ardosia': {name: 'Ardósia', c: '#4c5157'}, 'zinco': {name: 'Zinco', c: '#7f868b'},
+    'carvalho': {name: 'Carvalho', c: '#b8895a'}, 'nogueira': {name: 'Nogueira', c: '#7d5639'}, 'betao': {name: 'Betão', c: '#b4b2ad'}, 'metal-preto': {name: 'Aço preto', c: '#2b2c2f'}, 'inox': {name: 'Inox', c: '#b9bcc0'},
+    'vidro': {name: 'Vidro', c: '#bcd9e8'}, 'reboco': {name: 'Reboco', c: '#f1ede3'}, 'gravilha': {name: 'Godo', c: '#bab4a8'}, 'marmore': {name: 'Mármore', c: '#e9e6e0'}, 'tinta-branca': {name: 'Branco', c: '#f4f2ec'}, 'tijoleira': {name: 'Tijoleira', c: '#b9704b'}, 'lajeta': {name: 'Lajeta', c: '#bdb9b0'}
   };
   const colorOf = mat => (MATS[mat] || {}).c || '#d9d4c8';
 
   function builder(slots) {
     const v = [], f = [], parts = [], S = {}; let cur = null, map = new Map();
-    for (const k in slots) { const s = slots[k]; S[k] = typeof s === 'string' ? {mat: s, tint: colorOf(s)} : Object.assign({tint: colorOf(s.mat)}, s); }
+    for (const k in slots) { const s = slots[k] || 'reboco'; S[k] = typeof s === 'string' ? {mat: s, tint: colorOf(s)} : Object.assign({tint: colorOf(s.mat)}, s); }
     const B = {
       v, f, parts, slots: S,
       // começa uma peça: os vértices só se soldam dentro dela
       part(key, slot, o) { B.end(); o = o || {}; cur = {key, slot, f0: f.length, role: o.role || slot, grain: o.grain || 'x', uv: o.uv || null}; map = new Map(); return B; },
       end() { if (cur && f.length > cur.f0) { const p = [cur.key, cur.f0, f.length, cur.role, cur.slot, cur.grain]; if (cur.uv) p.push(cur.uv.map(x => Math.round(x * 1e6) / 1e6)); parts.push(p); } cur = null; return B; },
-      vert(p) { const q = [r6(p[0]), r6(p[1]), r6(p[2])], k = q[0] + ',' + q[1] + ',' + q[2]; let i = map.get(k); if (i === undefined) { i = v.length; v.push(q); map.set(k, i); } return i; },
+      vert(p) { const q = [r5(p[0]), r5(p[1]), r5(p[2])], k = q[0] + ',' + q[1] + ',' + q[2]; let i = map.get(k); if (i === undefined) { i = v.length; v.push(q); map.set(k, i); } return i; },
       // face com contorno em 3D (anti-horário visto de fora); h = furos
       face(L, h) {
         const clean = P => { const o = P.map(B.vert).filter((x, i, a) => x !== a[(i + 1) % a.length]); return o.length > 1 && o[0] === o[o.length - 1] ? o.slice(0, -1) : o; };
         const o = clean(L); if (new Set(o).size < 3) return B;
-        const s = S[cur.slot] || {}, g = {o, h: (h || []).map(clean).filter(x => x.length > 2), c: s.tint || '#d9d4c8'}; if (s.mat) g.mat = s.mat; f.push(g); return B;
+        const s = S[cur.slot] || {}, g = {o, c: s.tint || '#d9d4c8'}, H = (h || []).map(clean).filter(x => x.length > 2); if (H.length) g.h = H; if (s.mat) g.mat = s.mat; f.push(g); return B;
       },
       quad(a, b, c, d) {   // quatro pontos: uma face se for plana, senão dois triângulos
         const n = V3.cross(V3.sub(b, a), V3.sub(c, a)), l = V3.len(n), off = l > 1e-9 ? Math.abs(V3.dot(V3.sub(d, a), n)) / l : 0;

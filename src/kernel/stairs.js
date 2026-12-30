@@ -11,7 +11,7 @@
   const TYPES = [['reta', 'Reta'], ['l', 'Em L'], ['l-leque', 'Em L, em leque'], ['u', 'Em U'], ['u-leque', 'Em U, em leque'], ['caracol', 'Caracol']];
   const BODIES = [['macica', 'Maciça'], ['laterais', 'Pernas laterais'], ['central', 'Viga central']];
   const RAILS = [['barras', 'Barras'], ['vidro', 'Vidro'], ['cabos', 'Cabos'], ['muro', 'Murete'], ['nenhum', 'Sem guarda']];
-  const DEF = {type: 'reta', H: 2.95, slab: 0.25, w: 0.9, n: null, tread: null, flip: false, body: 'macica', risers: true, rail: 'barras', side: 'auto', railH: 1, mStep: 'madeira-carvalho', mBody: 'reboco', mRail: 'aco-preto', head: 2.1, wallL: [], wallR: []};
+  const DEF = {type: 'reta', H: 2.95, slab: 0.25, w: 0.9, n: null, tread: null, flip: false, body: 'macica', risers: true, rail: 'barras', side: 'auto', railH: 1, mStep: 'carvalho', mBody: 'reboco', mRail: 'metal-preto', head: 2.1, wallL: [], wallR: []};
   const LIM = {w: [0.6, 2.5], H: [0.4, 6], tread: [0.2, 0.4], n: [2, 40], railH: [0.8, 1.3], head: [1.9, 2.6]};
 
   /* número de degraus e cobertor para a altura H: E perto de 17,5 cm, C = 63 cm − 2E (entre 25 e 32 cm) */
@@ -170,9 +170,9 @@
 
   /* ================= guardas soltas, varanda e alpendre ================= */
   const EXTRA = {
-    guarda: {pts: [[-1, 0], [1, 0]], h: 1.1, rail: 'barras', mRail: 'aco-preto', closed: false},
-    varanda: {w: 3, d: 1.3, t: 0.2, h: 1.1, rail: 'vidro', mRail: 'aco-preto', mFloor: 'mosaico', mBody: 'reboco'},
-    alpendre: {w: 4, d: 2.5, h: 2.6, pitch: 25, posts: 'madeira', mat: 'telha-lusa', over: 0.3}
+    guarda: {pts: [[-1, 0], [1, 0]], h: 1.1, rail: 'barras', mRail: 'metal-preto', closed: false},
+    varanda: {w: 3, d: 1.3, t: 0.2, h: 1.1, rail: 'vidro', mRail: 'metal-preto', mFloor: 'lajeta', mBody: 'reboco'},
+    alpendre: {w: 4, d: 2.5, h: 2.6, pitch: 25, posts: 'madeira', mat: 'telha', over: 0.3}
   };
   function buildGuard(s) {
     const o = Object.assign({}, EXTRA.guarda, s), B = builder(railSlots(o.mRail)); const P = o.pts.map(p => ({p: [p[0], p[1]], h: p[2] || 0, skip: !!p[3]})); if (o.closed && P.length > 2) P.push(Object.assign({}, P[0]));
@@ -184,7 +184,7 @@
     railing(B, 'guarda', [[-w + e, y1], [-w + e, y0 + e], [w - e, y0 + e], [w - e, y1]].map(p => ({p, h: 0})), {type: o.rail === 'nenhum' ? 'barras' : o.rail, h: o.h}); B.end(); return B;
   }
   function buildPorch(s) {
-    const o = Object.assign({}, EXTRA.alpendre, s), w = o.w / 2, y1 = o.d / 2, y0 = -o.d / 2, tan = o.pitch / 100, wood = o.posts === 'madeira', ph = 0.14, fall = o.d * tan, B = builder({agua: {mat: o.mat}, forro: {mat: wood ? 'madeira-carvalho' : 'lacado'}, estrutura: {mat: wood ? 'madeira-carvalho' : o.posts === 'aco' ? 'aco-preto' : 'reboco'}, zinco: {mat: 'zinco'}});
+    const o = Object.assign({}, EXTRA.alpendre, s), w = o.w / 2, y1 = o.d / 2, y0 = -o.d / 2, tan = o.pitch / 100, wood = o.posts === 'madeira', ph = 0.14, fall = o.d * tan, B = builder({agua: {mat: o.mat}, forro: {mat: wood ? 'carvalho' : 'tinta-branca'}, estrutura: {mat: wood ? 'carvalho' : o.posts === 'aco' ? 'metal-preto' : 'reboco'}, zinco: {mat: 'zinco'}});
     const r = K.roofs.surface({o: [[-w, y0], [w, y0], [w, y1], [-w, y1]], h: [], wallAt: m => Math.abs(m[1] - y1) < 1e-6}, K.roofs.fill({type: 'uma', pitch: o.pitch, overhang: o.over, t: 0.12})), f = r.faces[0], base = o.h - fall - 0.0, up = p => p[2] + base;
     const n = K.v3.norm([-f.up[0] * tan, 1, f.up[1] * tan]), u = [1, 0, 0]; B.part('agua', 'agua', {uv: [...u, ...K.v3.cross(n, u)]}).face(f.p.map(p => to3(p, up(p)))); B.part('forro', 'forro').face(f.p.slice().reverse().map(p => to3(p, up(p) - r.dy))); f.p.forEach((a, i) => { const b = f.p[(i + 1) % f.p.length]; B.face([to3(a, up(a) - r.dy), to3(b, up(b) - r.dy), to3(b, up(b)), to3(a, up(a))]); });
     const px = w - ph / 2, py = y0 + ph / 2, und = y => base + (y - y0) * tan, np = Math.max(2, Math.ceil(o.w / 3.2) + 1); B.part('viga', 'estrutura').box(-w, w, y0, y0 + ph, und(y0) - 0.2, und(y0)); B.part('viga#1', 'estrutura').box(-w, w, y1 - 0.08, y1, und(y1 - 0.08) - 0.18, und(y1 - 0.08) - 0.002);

@@ -271,6 +271,7 @@ function drawInsts(opts) {
         o.bh = bh; instGroup.add(bh);
       } else if (!want && o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); o.bh = null; }
       setObjT(o, it.T);
+      { const sh = !A.EXT.instVis || A.EXT.instVis(it); o.mesh.visible = o.ed.visible = sh; if (o.bh) o.bh.visible = sh && def.gen !== 'casa-telhado'; }   // v060-casa: pisos escondidos
       seen.add(it.id);
     });
     instObjs.forEach((o, id) => { if (!seen.has(id)) { dropObjs(o); instObjs.delete(id); } });
@@ -287,7 +288,7 @@ function pickInst(x, y) {
   A.setRay(x, y);
   const r = A.cv.getBoundingClientRect();
   ray.setFromCamera({x: (x - r.left) / r.width * 2 - 1, y: -(y - r.top) / r.height * 2 + 1}, A.camera);
-  const hits = ray.intersectObjects(instGroup.children.filter(o => o.isMesh && o.userData.inst), false);
+  const hits = ray.intersectObjects(instGroup.children.filter(o => o.isMesh && o.visible && o.userData.inst && !(A.EXT.instPick && !A.EXT.instPick(o.userData.inst))), false);
   return hits.length ? {id: hits[0].object.userData.inst, p: A3(hits[0].point), dist: hits[0].distance} : null;
 }
 function faceDist(x, y) { const h = A.hitFace(x, y); return h ? h.dist : Infinity; }
@@ -351,7 +352,7 @@ function thumbOf(defId, def) {
 const tabLay = () => document.documentElement.dataset.lay === 'tab';
 function selBar() {
   const bar = $('instBar'); const ids = [...selInst].filter(id => instById(id));
-  if (!ids.length) { bar.classList.remove('more'); bar.style.display = 'none'; popAt = null; shownSel = ''; return; }
+  if (!ids.length || (A.EXT.houseSel && A.EXT.houseSel(ids))) { bar.classList.remove('more'); bar.style.display = 'none'; popAt = null; shownSel = ''; return; }
   const wasHidden = bar.style.display !== 'flex';
   bar.style.display = 'flex';
   const it = instById(ids[0]), def = A.model.defs[it.def], one = ids.length === 1;
@@ -491,6 +492,7 @@ A.EXT.downHooks.push((tool, x, y) => {
   if (tool === 'move' && A.st && A.st.kind === 'moveInst') { moveInstCommit(); return true; }
   const pi = pickInst(x, y); if (!pi || pi.dist > faceDist(x, y) + 1e-6) { if (tool === 'select') { selInst.clear(); drawInsts(); } return false; }
   const it = instById(pi.id); if (!it) return false;
+  if (A.EXT.houseTap && A.EXT.houseTap(tool, it, pi, x, y)) return true;   // v060-casa: telhado, escada, guardas
   // v043 mobília v2: toque duplo num móvel abre o editor
   if (tool === 'select') { const now = performance.now(), dbl = lastInstTap && lastInstTap.id === it.id && now - lastInstTap.t < 380; lastInstTap = {id: it.id, t: now};
     if (dbl && window.FurnitureEditor && window.FurnitureEditor.canEdit(it.id)) { lastInstTap = null; selInst.clear(); selInst.add(it.id); A.clearSel(); drawInsts(); window.FurnitureEditor.open({instId: it.id}); return true; }
@@ -710,7 +712,7 @@ function rayModel(o, d, far) {
 }
 function rayInst(o, d) {
   prc.set(o, d); prc.near = 0; prc.far = Infinity;
-  const h = prc.intersectObjects(instGroup.children.filter(m => m.isMesh && m.userData.inst), false)[0];
+  const h = prc.intersectObjects(instGroup.children.filter(m => m.isMesh && m.visible && m.userData.inst), false)[0];
   if (!h || !h.face) return null;
   const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
   return {p: A3(h.point), n: A3(n), dist: h.distance, inst: h.object.userData.inst};
@@ -816,7 +818,7 @@ function placementAt(x, y, built) {
     }
     onWall = {fi, n: hn};
   } else {
-    let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(R, 0);
+    let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(R);
     if (!p) return null;
     const st = A.stepAt(p); p = [A.roundTo(p[0], st), p[1], A.roundTo(p[2], st)];
     if (floorItem && h) p = nudgeFromWalls(h.p, p, ang, bb);
@@ -890,7 +892,7 @@ function drawMaterials() {
   while (matGroup.children.length) { const c = matGroup.children.pop(); c.geometry.dispose(); }
   const lib = L(); if (!lib || !lib.materials) return;
   const m = A.model, by = new Map();
-  m.f.forEach((f, fi) => { if (f.mat) (by.get(f.mat) || by.set(f.mat, []).get(f.mat)).push(fi); });
+  m.f.forEach((f, fi) => { if (f.mat && A.faceShown(fi)) (by.get(f.mat) || by.set(f.mat, []).get(f.mat)).push(fi); });
   by.forEach((fis, mid) => {
     const mat = lib.materials.find(x => x.id === mid); if (!mat || (mat.pattern || 'plain') === 'plain') return;
     const pos = [], uv = [], nor = [], sc = mat.scale || 1;

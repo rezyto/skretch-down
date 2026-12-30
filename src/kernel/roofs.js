@@ -140,7 +140,7 @@
      spec: {type:'plano'|'uma'|'duas'|'quatro'|'mansarda', pitch (%), overhang, verge, t, axis (graus), sides:{i:'agua'|'empena'}, mat, fascia, gutter, ceiling,
             parapet, parapetT, skylights:[{x,y,w,l}], chimneys:[{x,y,w,d,up}], wallT, wallC, drop (altura das paredes até ao chão, para os tubos de queda)}
      area: {o, h, kind:[...]} contorno exterior das paredes; kind[i] = 'livre' | 'parede' (encosta a um piso mais alto) */
-  const DEF = {type: 'quatro', pitch: 45, overhang: 0.5, verge: 0.3, t: 0.2, axis: null, mat: 'telha-lusa', fascia: 'lacado', gutter: true, ceiling: true, parapet: 0.6, parapetT: 0.2, steep: 260, brk: 0.9, wallT: 0.25, wallC: '#f4f1ea', wallMat: null, drop: 0};
+  const DEF = {type: 'quatro', pitch: 45, overhang: 0.5, verge: 0.3, t: 0.2, axis: null, mat: 'telha', fascia: 'tinta-branca', gutter: true, ceiling: true, parapet: 0.6, parapetT: 0.2, steep: 260, brk: 0.9, wallT: 0.25, wallC: '#f4f1ea', wallMat: null, drop: 0};
   const TYPES = [['plano', 'Plano'], ['uma', 'Uma água'], ['duas', 'Duas águas'], ['quatro', 'Quatro águas'], ['mansarda', 'Mansarda']];
   const LIMITS = {pitch: [2, 200], overhang: [0, 1.5], verge: [0, 1.2], t: [0.08, 0.5], parapet: [0, 2], parapetT: [0.1, 0.5], steep: [110, 600], brk: [0.3, 3]};
   const fill = s => { const o = Object.assign({}, DEF, s); for (const k in LIMITS) { const [a, b] = LIMITS[k]; o[k] = Math.min(b, Math.max(a, isFinite(+o[k]) && o[k] !== null ? +o[k] : DEF[k])); } if (!TYPES.some(t => t[0] === o.type)) o.type = 'quatro'; return o; };
@@ -182,7 +182,7 @@
   }
 
   function build(areas, spec) {
-    const s = fill(spec), slots = {agua: {mat: s.mat}, forro: {mat: s.fascia}, testa: {mat: s.fascia}, parede: {mat: s.wallMat || 'reboco', tint: s.wallC}, zinco: {mat: 'zinco'}, laje: {mat: 'godo'}, capa: {mat: 'betao'}, teto: {mat: 'lacado'}, vidro: {mat: 'vidro'}, caixilho: {mat: 'aco-preto'}};
+    const s = fill(spec), slots = {agua: {mat: s.mat}, forro: {mat: s.fascia}, testa: {mat: s.fascia}, parede: {mat: s.wallMat || 'reboco', tint: s.wallC}, zinco: {mat: 'zinco'}, laje: {mat: 'gravilha'}, capa: {mat: 'betao'}, teto: {mat: 'tinta-branca'}, vidro: {mat: 'vidro'}, caixilho: {mat: 'metal-preto'}};
     const B = builder(slots), info = {ridge: 0, area: 0, planes: 0, notes: [], gables: 0, eave: 0, labels: [], reduced: false};
     areas.forEach((A, ai) => { if (s.type === 'plano') flat(B, A, s, info, ai); else sloped(B, A, s, info, ai); });
     B.end(); if (!B.f.length) throw new Bad('As paredes ainda não fecham um contorno.');
@@ -221,7 +221,7 @@
     // águas: por cima, por baixo (a mesma forma descida dy) e a testa toda à volta: fecha sempre
     const edge = new Map(), ek = (a, b) => r6(a[0]) + ',' + r6(a[1]) + ',' + r6(a[2]) + '|' + r6(b[0]) + ',' + r6(b[1]) + ',' + r6(b[2]);
     faces.forEach((f, fi) => {
-      const hs = [...f.h, ...cuts.filter(c => c.f === f).map(c => c.top.slice().reverse())], n = V3.norm([-f.up[0] * f.tan, 1, f.up[1] * f.tan]), u = V3.norm([-f.up[1], 0, -f.up[0]]), vv = V3.cross(n, u);
+      const hs = [...f.h, ...cuts.filter(c => c.f === f).map(c => c.top.slice().reverse())], n = V3.norm([-f.up[0] * f.tan, 1, f.up[1] * f.tan]), u = V3.norm([-f.up[1], 0, -f.up[0]]), vv = V3.cross(u, n);
       B.part(key + '/agua#' + fi, 'agua', {uv: [...u, ...vv]}); B.face(f.p.map(p => to3(p, p[2])), hs.map(h => h.map(p => to3(p, p[2]))));
       [f.p, ...f.h].forEach(P => P.forEach((a, i) => { const b = P[(i + 1) % P.length]; edge.set(ek(a, b), {a, b, f}); }));
       const pr = area(f.p) - f.h.reduce((z, h) => z + Math.abs(area(h)), 0); info.area += pr * Math.hypot(1, f.tan); info.planes++; f.p.forEach(p => { info.ridge = Math.max(info.ridge, p[2]); });
@@ -232,7 +232,7 @@
     B.part(key + '/testa', 'testa'); rim.forEach(({a, b}) => B.face([to3(a, a[2] - dy), to3(b, b[2] - dy), to3(b, b[2]), to3(a, a[2])]));
     info.eave = Math.max(info.eave, ...faces.map(f => Math.max(...f.p.map(p => -p[2])) * -1));
     // cumeeira e rincões: capa ao longo das arestas para fora
-    let nr = 0; if (/^telha|ardosia/.test(s.mat)) edge.forEach((e, k) => {
+    let nr = 0; if (/^telha|^ardosia/.test(s.mat)) edge.forEach((e, k) => {
       const o = edge.get(ek(e.b, e.a)); if (!o || k > ek(e.b, e.a)) return; const dx = e.b[0] - e.a[0], dyy = e.b[1] - e.a[1], l = Math.hypot(dx, dyy); if (l < 0.15) return;
       const s1 = [dyy / l, -dx / l], hAt = (f, p) => f.p[0][2] + ((p[0] - f.p[0][0]) * f.up[0] + (p[1] - f.p[0][1]) * f.up[1]) * f.tan, w = 0.11;
       const side = (p, k2, f) => { const q = [p[0] + s1[0] * w * k2, p[1] + s1[1] * w * k2]; return to3(q, hAt(f, q) + 0.012); };

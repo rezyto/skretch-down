@@ -116,7 +116,7 @@
     });
   }
   /* escreve em out {pos, nor, uv} as faces f0..f1 de geo (uma peça) */
-  function pushFaces(out, geo, f0, f1, grain, tile, cross) {
+  function pushFaces(out, geo, f0, f1, grain, tile, cross, uvb) {   // uvb (v060-casa): eixos do padrão [ux,uy,uz, vx,vy,vz] (telhas a descer a água)
     const V = geo.v, F = geo.f, fn = [], inc = new Map();
     for (let k = f0; k < f1; k++) { fn.push(newell(V, F[k].o)); F[k].o.concat(...(F[k].h || [])).forEach(i => { const kk = pkey(V[i]); let l = inc.get(kk); if (!l) inc.set(kk, l = []); l.push(k - f0); }); }   // v042: os furos (bancada com cuba/placa) também contam
     const gAx = 'xyz'.indexOf(grain || 'x');
@@ -134,7 +134,7 @@
       };
       for (const tri of tris(V, f, n)) for (const i of tri) {
         const q = V[i], nn = normalAt(i);
-        out.pos.push(q[0], q[1], q[2]); out.nor.push(nn[0], nn[1], nn[2]); out.uv.push(q[ua] / tile, q[va] / tile);
+        out.pos.push(q[0], q[1], q[2]); out.nor.push(nn[0], nn[1], nn[2]); if (uvb) out.uv.push((q[0] * uvb[0] + q[1] * uvb[1] + q[2] * uvb[2]) / tile, (q[0] * uvb[3] + q[1] * uvb[4] + q[2] * uvb[5]) / tile); else out.uv.push(q[ua] / tile, q[va] / tile);
       }
     }
   }
@@ -150,7 +150,7 @@
     const slots = def.slots || {}, parts = Array.isArray(def.parts) && def.parts.length ? def.parts : null;
     if (parts) return parts.map(p => {
       const f = def.geo.f[p[1]] || {}, s = slots[p[4]] || {mat: f.mat || 'lacado', tint: f.c};
-      return {f0: p[1], f1: p[2], spec: s, grain: p[5] || 'x', cross: s.grain === 'cross'};
+      return {f0: p[1], f1: p[2], spec: s, grain: p[5] || 'x', cross: s.grain === 'cross', uv: p[6] || null};
     });
     // sem mapa de peças (p.ex. geometria vinda de outro sítio): uma «peça» por face, material da própria face
     return def.geo.f.map((f, k) => ({f0: k, f1: k + 1, spec: {mat: f.mat || 'lacado', tint: f.c}, grain: 'x', cross: false}));
@@ -162,7 +162,7 @@
     for (const p of partSpecs(def)) {
       const k = key(p.spec, mode); let b = byKey.get(k);
       if (!b) byKey.set(k, b = {spec: p.spec, pos: [], nor: [], uv: []});
-      pushFaces(b, def.geo, p.f0, p.f1, p.grain, libOf(p.spec).tile || 1, p.cross && hasGrain(libOf(p.spec)));
+      pushFaces(b, def.geo, p.f0, p.f1, p.grain, libOf(p.spec).tile || 1, p.cross && hasGrain(libOf(p.spec)), p.uv);
     }
     const all = {pos: [], nor: [], uv: []}, mats = [], g0 = [];
     byKey.forEach(b => { const start = all.pos.length / 3; all.pos.push(...b.pos); all.nor.push(...b.nor); all.uv.push(...b.uv); g0.push([start, b.pos.length / 3, mats.length]); mats.push(material(b.spec, mode)); });

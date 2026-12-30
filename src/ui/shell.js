@@ -9,7 +9,7 @@ window.SkretchUI = Object.assign(window.SkretchUI || {}, {handlesProjectName: tr
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
 const NAMES = {select: 'Selecionar', wall: 'Parede', line: 'Linha', rect: 'Retângulo', push: 'Puxar', move: 'Mover', rotate: 'Rodar', offset: 'Contorno',
-  tape: 'Medir', library: 'Mobília', floor: 'Chão', skirt: 'Rodapé', paint: 'Pintar', erase: 'Apagar', place: 'Colocar'};
+  tape: 'Medir', library: 'Mobília', level: 'Piso', roof: 'Telhado', stair: 'Escada', rail: 'Guarda', floor: 'Chão', skirt: 'Rodapé', paint: 'Pintar', erase: 'Apagar', place: 'Colocar'};
 const MEASURE = new Set(['line', 'rect', 'push', 'move', 'offset', 'tape', 'wall']);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -47,8 +47,8 @@ let segView = 'iso';
 document.querySelectorAll('[data-seg-view]').forEach(b => b.onclick = () => { segView = b.dataset.segView; A.setView(segView); });
 
 /* ================================================================ doca + faixa */
-const GROUPS = {select: ['select'], draw: ['wall', 'line', 'rect', 'tape'], objects: ['library'], edit: ['push', 'move', 'rotate', 'offset', 'erase'], finish: ['floor', 'skirt', 'paint']};
-const PAGES = ['draw', 'edit', 'finish'];
+const GROUPS = {select: ['select'], draw: ['wall', 'line', 'rect', 'tape'], house: ['level', 'roof', 'stair', 'rail'], objects: ['library'], edit: ['push', 'move', 'rotate', 'offset', 'erase'], finish: ['floor', 'skirt', 'paint']};
+const PAGES = ['draw', 'house', 'edit', 'finish'];
 const groupOf = t => Object.keys(GROUPS).find(g => GROUPS[g].includes(t)) || null;
 const lastIn = lsGet('skretch.lastTools', {draw: 'wall', edit: 'push', finish: 'floor'});
 const strip = $('strip'), dock = $('dock');
@@ -70,7 +70,7 @@ strip.addEventListener('scroll', () => {
 dock.addEventListener('click', e => {
   const b = e.target.closest('button[data-group]'); if (!b) return;
   const g = b.dataset.group, i = PAGES.indexOf(g);
-  if (groupOf(A.tool) === g) { showPage(i, true); return; }
+  if (g === 'house' && !groupOf(A.tool)) A.setTool('select'); if (groupOf(A.tool) === g || g === 'house') { showPage(i, true); return; }   // «Casa»: mostra as quatro peças; a pessoa escolhe qual
   const t = lastIn[g] || GROUPS[g][0];
   showPage(i, true); A.setTool(t);
 });
@@ -88,7 +88,7 @@ function placeInd() {
 }
 
 /* ---------------- coluna (Minimal / deitado): submenus por grupo ---------------- */
-const CGROUPS = [['select'], ['wall', 'line', 'rect', 'tape'], ['push', 'move', 'rotate', 'offset'], ['library'], ['floor', 'skirt', 'paint'], ['erase']];
+const CGROUPS = [['select'], ['wall', 'line', 'rect', 'tape'], ['level', 'roof', 'stair', 'rail'], ['push', 'move', 'rotate', 'offset'], ['library'], ['floor', 'skirt', 'paint'], ['erase']];
 const cgroupOf = t => CGROUPS.findIndex(g => g.includes(t));
 const rep = CGROUPS.map(g => g[0]);
 const fly = $('flyout');
@@ -281,7 +281,7 @@ new MutationObserver(() => { if ($('menuSheet').classList.contains('show')) menu
 const snack = $('snack'), snackTx = $('snackTx'), snackAct = $('snackAct');
 let snackT = 0, snackFn = null, lastRebuild = 0, lastToast = '', lastToastAt = 0;
 A.EXT.onRebuild.push(() => { lastRebuild = performance.now(); });
-const NOT_ACTION = /^(Não|Planta|Faltam|Sem face|Escreve|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
+const NOT_ACTION = /^(Não|Só o|Casa toda|Desenha primeiro|O telhado acompanha|Esta guarda|Planta|Faltam|Sem face|Escreve|Toca|Escolhe|A procurar|Tens|Atenção|Este|Os objetos|Para mudar|Esse|Ainda|A biblioteca|O rodapé|Medidas inválidas|Atualizações|A última|Vão fechado|Copiado sem|O projeto guardado)/;
 const WARN = /^(Não|Atenção|Esse|Medidas inválidas|Vão fechado|O projeto guardado|A última)/;
 function showSnack(text, act, ms) {
   if (!text) return;
@@ -311,9 +311,10 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u030
 const SYN = {wall: 'parede muro divisao casa', line: 'linha risco traco desenhar lapis', rect: 'retangulo quadrado caixa chao laje', tape: 'medir fita metrica guia cota distancia regua',
   push: 'puxar push pull extrudir volume altura empurrar', move: 'mover deslocar arrastar', rotate: 'rodar girar virar rotacao', offset: 'contorno offset paralelo afastar espessura',
   erase: 'apagar borracha eliminar remover', floor: 'chao soalho pavimento material azulejo madeira', skirt: 'rodape', paint: 'pintar cor tinta balde', library: 'objetos biblioteca moveis mobilia sofa cama mesa porta janela',
+  level: 'piso andar pisos cave primeiro andar laje casa sotao', roof: 'telhado cobertura aguas telha platibanda mansarda chamine claraboia janela de telhado', stair: 'escada escadas degraus caracol subir', rail: 'guarda corrimao varanda alpendre terraco sacada',
   select: 'selecionar escolher cursor'};
-const TOOL_SUB = {wall: 'Desenhar', line: 'Desenhar', rect: 'Desenhar', tape: 'Desenhar', push: 'Editar', move: 'Editar', rotate: 'Editar', offset: 'Editar', erase: 'Editar', floor: 'Acabar', skirt: 'Acabar', paint: 'Acabar', library: 'Objetos', select: 'Selecionar'};
-const TOOL_ICO = {wall: 'wall', line: 'line', rect: 'rect', tape: 'tape', push: 'push', move: 'move', rotate: 'rotate', offset: 'offset', erase: 'erase', floor: 'floor', skirt: 'skirt', paint: 'paint', library: 'objects', select: 'select'};
+const TOOL_SUB = {level: 'Casa', roof: 'Casa', stair: 'Casa', rail: 'Casa', wall: 'Desenhar', line: 'Desenhar', rect: 'Desenhar', tape: 'Desenhar', push: 'Editar', move: 'Editar', rotate: 'Editar', offset: 'Editar', erase: 'Editar', floor: 'Acabar', skirt: 'Acabar', paint: 'Acabar', library: 'Objetos', select: 'Selecionar'};
+const TOOL_ICO = {level: 'levels', roof: 'roof', stair: 'stairs', rail: 'rail', wall: 'wall', line: 'line', rect: 'rect', tape: 'tape', push: 'push', move: 'move', rotate: 'rotate', offset: 'offset', erase: 'erase', floor: 'floor', skirt: 'skirt', paint: 'paint', library: 'objects', select: 'select'};
 function actions() {
   const F = window.SkretchFeatures || {}, sel = F.selected ? F.selected() : [];
   const a = [
