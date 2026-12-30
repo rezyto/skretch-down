@@ -68,6 +68,7 @@
     if (!Array.isArray(m.inst)) m.inst = [];
     const meta = m.meta && typeof m.meta === 'object' ? m.meta : {};
     m.meta = Object.assign({}, meta, {version: 3, units: meta.units || 'm', settings: Object.assign({}, meta.settings || {}), seq: Math.max(meta.seq || 1, 1)});
+    if (K.levels) K.levels.sanitize(m);   // pisos e telhados (v0.6)
     return m;
   }
 

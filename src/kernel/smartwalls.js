@@ -893,7 +893,7 @@
     const s = {v: m && m.v, e: m && m.e, f: m && m.f, inst: m && m.inst, defs: m && m.defs, meta: m && m.meta}, had = m && own(m, 'w'), w = m && m.w;
     try { if (!m || !Array.isArray(m.v) || !Array.isArray(m.f)) return {ok: false, reason: 'Não há desenho aberto.'}; 
       if (w && force) { const g = cloneW(w); if (absorb(m, g)) { build(w); m.w = g; } }
-      return Object.assign({ok: true}, fn(m.w ? cloneW(m.w) : empty())); } catch (e) {
+      const r = Object.assign({ok: true}, fn(m.w ? cloneW(m.w) : empty())); if (K.levels) K.levels.sync(m); return r; } catch (e) {
       if (m) { for (const k in s) if (m[k] !== s[k]) m[k] = s[k]; if (had) m.w = w; else delete m.w; }
       if (e instanceof Stop) return Object.assign({ok: false, reason: e.reason}, e.extra);
       return {ok: false, reason: 'Não consegui mexer nesta parede.', error: String(e && e.stack || e)};

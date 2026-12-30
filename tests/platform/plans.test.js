@@ -14,7 +14,7 @@ t('divisão sem buracos', nonManifold(m) === 0 && badOrient(m) === 0 && planar(m
 t('chão pintado', m.f.some(f => f.c === '#d9c7a7'));
 t('medidas inválidas recusadas', !P.room(0, 3, 2.6).ok && !P.room(4, 3, 0).ok && !P.room(4, 3, 2.6, 0).ok && !P.room('x', 3, 2.6).ok);
 
-for (const k of Object.keys(P.PLANS)) {
+for (const k of Object.keys(P.PLANS).filter(k => !P.PLANS[k].up)) {
   const t0 = Date.now(), p = P.plan(k);
   t(k + ' criado (' + (Date.now() - t0) + ' ms)', p.ok, p.reason);
   if (!p.ok) continue;
@@ -34,5 +34,13 @@ for (const k of Object.keys(P.PLANS)) {
   const low = P.plan(k, 2.0); t(k + ' com paredes de 2 m: passagens em vez de portas, as mesmas divisões', low.ok && !low.model.inst.length && JSON.stringify(S.rooms(low.model).map(r => r.name).sort()) === JSON.stringify(EXP));
   { const c = JSON.parse(JSON.stringify(m)), x = O.find(q => q.d.gen === 'porta-simples'), a = K.instBox(c, x.o.inst), r = S.move(c, x.w.id, 0.3), b = K.instBox(c, x.o.inst); t(k + ': a porta anda com a parede', r.ok && Math.abs(K.v3.dist(a[0], b[0]) - 0.3) < 1e-6, r.reason); }
   t(k + ' JSON ida e volta', JSON.stringify(K.migrate(JSON.parse(JSON.stringify(p.model)))).length > 100);
+}
+// casas de dois pisos (v0.6)
+for (const [k, N, X] of [['duplex', 10, [8, 14]], ['garagem', 11, [9, 15]]]) {
+  const p = P.plan(k); t(k + ' criado', p.ok, p.reason); if (!p.ok) continue; const m = p.model, V = K.levels, R = K.sw.rooms(m), g = x => m.inst.filter(i => m.defs[i.def].gen === x);
+  t(k + ': ' + N + ' divisões, todas com nome', R.length === N && R.every(r => r.name), R.map(r => r.name).join()); t(k + ': dois pisos, laje, escada, telhado e varanda', m.levels.length === 2 && g('casa-laje').length === 1 && g('casa-escada').length === 1 && g('casa-telhado').length === (k === 'garagem' ? 2 : 1) && g('casa-varanda').length === 1);
+  const st = g('casa-escada')[0], c = V.check(m, st.id); t(k + ': a escada cumpre as regras e não tem paredes por cima', c.ok && !c.notes.length, JSON.stringify(c.rules.filter(r => !r.ok)) + c.notes);
+  const O = m.inst.filter(i => i.opening), cat = q => O.filter(i => m.defs[i.def].gen === q).length; t(k + ': portas e janelas', cat('porta-simples') === X[0] && O.length === X[0] + 1 + X[1], cat('porta-simples') + '/' + O.length); t(k + ': todos os quartos, salas e cozinhas têm janela', R.filter(r => /Quarto|Sala|Cozinha/.test(r.name)).every(r => r.segs.some(s => K.sw.info(m, s).openings.some(o => m.defs[K.getInst(m, o.inst).def].cat === 'janelas'))));
+  t(k + ': planas e sem desalinhos', planar(m) && K.sw.list(m).every(i => !K.sw.altered(m, i))); const j = JSON.stringify(m); V.sync(m); t(k + ': já está tudo de acordo', JSON.stringify(m) === j); t(k + ': também com paredes de 3 m', P.plan(k, 3).ok);
 }
 done();

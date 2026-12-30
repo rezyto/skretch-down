@@ -128,7 +128,7 @@ header h1 small.err::before{background:var(--e-danger)}
 #tools>*{pointer-events:auto}
 
 /* doca */
-#dock{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;height:var(--dock-h);border-radius:26px;padding:0 4px;
+#dock{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:center;height:var(--dock-h);border-radius:26px;padding:0 4px;
   background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);border:1px solid var(--glass-line);box-shadow:var(--e-sh-3)}
 .dk{position:relative;z-index:1;height:100%;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;
   font:600 var(--fs-t)/1 var(--e-ui);letter-spacing:-.005em;color:var(--e-ink-3);transition:color var(--t) var(--ease)}
@@ -317,7 +317,9 @@ button.emCard:active{transform:scale(.985)}
 .emCard.pri .emTx small{color:color-mix(in srgb,var(--inv-fg) 65%,transparent)}
 .emCard .chev{color:var(--e-ink-4);width:20px;height:20px}
 #emTpl{align-items:flex-start}
-.tpls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.tpls{display:flex;gap:6px;margin:8px -14px 0 0;padding-right:14px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.tpls::-webkit-scrollbar{display:none}
+.tpls button{flex:0 0 72px}
 .tpls button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:60px;border:1px solid var(--e-line);border-radius:14px;background:var(--e-paper);padding:7px 2px 6px;
   font:600 11.5px var(--e-ui);color:var(--e-ink-2);transition:transform 200ms var(--e-spring),border-color var(--t)}
 .tpls button:active{transform:scale(.95);border-color:var(--e-acc)}

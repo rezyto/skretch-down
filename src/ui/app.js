@@ -18,7 +18,8 @@ const now = () => performance.now();
 
 /* ================= extensões ================= */
 const EXT = {tools: {}, onRebuild: [], onFrame: [], onTheme: [], downHooks: [], moveHooks: [], keys: {},
-  onSave: [], onBack: [], store: null, draw: null, shot: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo
+  onSave: [], onBack: [], store: null, draw: null, shot: null, vis: null, seg: null, box: null}; // v0.4 projetos (ui/projects.js): onSave recebe o JSON gravado; onBack trata o Voltar; store = {mirrorMax} quando o IndexedDB está ativo. v060-luz: draw/shot. v060-casa: vis(m) diz que faces/arestas/objetos se veem (pisos); seg(y) se um nível se edita; box(b) junta os telhados ao enquadramento
+let visN = null, baseY = 0, meshP = null;   // v060-casa: visibilidade por piso do último rebuild, cota do piso ativo e faces dos outros pisos (só para ver)
 
 // v0.5: emissor mínimo — A.on('tool'|'wall:add'|'wall:edit'|'select'|'commit', fn) devolve a função que desliga
 const listeners = {};
@@ -53,7 +54,8 @@ const HIST_MAX = 200, HIST_BYTES = 30 * 1024 * 1024;
 const histBytes = S => { let n = 0; for (let i = 0; i < S.length; i++) n += S[i].length; return n; };
 // tira os passos mais antigos (do fundo da pilha) até caber; fica sempre pelo menos 1
 function trimHist(S) { let n = histBytes(S); while (S.length > 1 && (S.length > HIST_MAX || n > HIST_BYTES)) n -= S.shift().length; }
-function commit(base) { pendingPreview = null; undoStack.push(base); trimHist(undoStack); redoStack = []; clearSel(); save(); updUndo(); emit('commit', {op: lastOp ? lastOp.type : null}); }
+function commit(base) { pendingPreview = null; const hs = K.levels && K.levels.sync(model); if (hs && (hs.changed || hs.notes.length)) { const t = now(); preview(() => { if (rebuiltAt < t) rebuild(); }); emit('house', hs); }
+  undoStack.push(base); trimHist(undoStack); redoStack = []; clearSel(); save(); updUndo(); emit('commit', {op: lastOp ? lastOp.type : null, base}); }
 // tira o último passo do histórico (para refazer a mesma operação com outra medida) e devolve-o
 function popUndo() { const b = undoStack.pop(); updUndo(); return b; }
 function updUndo() { $('undo').disabled = !undoStack.length; $('redo').disabled = !redoStack.length; }
@@ -143,14 +145,22 @@ function faceGeom(fis) {
 }
 const colorCache = new Map();
 function rgbOf(hex) { let c = colorCache.get(hex); if (!c) { const t = new THREE.Color(hex); c = [t.r, t.g, t.b]; colorCache.set(hex, c); } return c; }
+// v060-casa: faces dos outros pisos (veem-se, mas não se apontam nem se editam)
+const passiveMat = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
+function passiveGeom(fis) {
+  const g = faceGeom(fis), n = g.attributes.position.count, col = new Float32Array(n * 3); let k = 0; g.computeVertexNormals();
+  fis.forEach(fi => { let t; try { t = triangulate(model.f[fi]); } catch (e) { return; } const c = rgbOf(model.f[fi].c || COLORS[0]); for (let i = 0; i < t.tris.length * 3; i++) { col[k++] = c[0]; col[k++] = c[1]; col[k++] = c[2]; } });
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
 // buffers novos a cada rebuild (de propósito: reescrever um buffer que a GPU ainda está a usar obriga a esperar por ela)
-let seamE = null;
+let seamE = null, rebuiltAt = 0;
 function rebuild(opts) {
-  [meshF, meshB, lines, freeLines, guides].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
+  rebuiltAt = now(); visN = EXT.vis ? EXT.vis(model) : null; const passive = [];
+  [meshF, meshB, lines, freeLines, guides, meshP].forEach(o => { if (o) { scene.remove(o); o.geometry.dispose(); } });
   // 1.ª passagem: triângulos (da cache) e contagem; 2.ª: encher os Float32Array sem arrays intermédios
   const V = model.v, FT = new Array(model.f.length);
   let nt = 0;
-  for (let fi = 0; fi < model.f.length; fi++) { let t = null; try { t = triangulate(model.f[fi]); } catch (e) {} FT[fi] = t; if (t) nt += t.tris.length; }
+  for (let fi = 0; fi < model.f.length; fi++) { if (visN && visN.f[fi] !== 1) { if (visN.f[fi]) passive.push(fi); continue; } let t = null; try { t = triangulate(model.f[fi]); } catch (e) {} FT[fi] = t; if (t) nt += t.tris.length; }
   const pos = new Float32Array(nt * 9), nor = new Float32Array(nt * 9), col = new Float32Array(nt * 9);
   triFace = new Array(nt);
   let k = 0, ti = 0;
@@ -174,7 +184,7 @@ function rebuild(opts) {
   let ns = 0, nf = 0;
   seamE = K.sw && model.w ? K.sw.seams(model) : null;   // costura entre troços da mesma parede: não se desenha
   for (let i = 0; i < model.e.length; i++) {
-    const ia = model.e[i][0], ib = model.e[i][1]; if (seamE && seamE.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia)) continue;
+    const ia = model.e[i][0], ib = model.e[i][1]; if (visN && !visN.e[i]) continue; if (seamE && seamE.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia)) continue;
     const a = V[ia], b = V[ib], free = !onFace.has(ia < ib ? ia * 1048576 + ib : ib * 1048576 + ia);
     const S = free ? segF : seg, o = (free ? nf++ : ns++) * 6;
     S[o] = a[0]; S[o + 1] = a[1]; S[o + 2] = a[2]; S[o + 3] = b[0]; S[o + 4] = b[1]; S[o + 5] = b[2];
@@ -187,7 +197,7 @@ function rebuild(opts) {
   (model.g || []).forEach(gd => { if (gd.d) { const p = gd.p, d = gd.d; gs.push(...add(p, mul(d, -200)), ...add(p, mul(d, 200))); } else { const p = gd.p, s = 0.15; gs.push(p[0] - s, p[1], p[2], p[0] + s, p[1], p[2], p[0], p[1] - s, p[2], p[0], p[1] + s, p[2], p[0], p[1], p[2] - s, p[0], p[1], p[2] + s); } });
   const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gs, 3));
   guides = new THREE.LineSegments(gg, guideMat); guides.computeLineDistances();
-  scene.add(meshF, meshB, lines, freeLines, guides);
+  scene.add(meshF, meshB, lines, freeLines, guides); meshP = passive.length ? new THREE.Mesh(passiveGeom(passive), passiveMat) : null; if (meshP) scene.add(meshP);
   EXT.onRebuild.forEach(fn => { try { fn(opts || {}); } catch (e) { console.warn(e); } });
   drawSel();
   req();
@@ -248,7 +258,7 @@ function hitFace(x, y) {
   const fi = triFace[h.faceIndex];
   return fi == null ? null : {fi, p: A3(h.point), n: K.faceNormal(model, model.f[fi]), dist: h.distance};
 }
-function rayGround(r, y0 = 0) {
+function rayGround(r, y0 = baseY) {
   if (Math.abs(r.direction.y) < 1e-9) return null;
   const t = (y0 - r.origin.y) / r.direction.y;
   return t > 0 ? [r.origin.x + r.direction.x * t, y0, r.origin.z + r.direction.z * t] : null;
@@ -309,7 +319,7 @@ function fitBox(box, dirOverride, dur) {
 }
 function modelBox() {
   const box = new THREE.Box3();
-  model.v.forEach(p => box.expandByPoint(T3(p)));
+  model.v.forEach((p, i) => { if (!visN || visN.v[i]) box.expandByPoint(T3(p)); }); if (EXT.box) EXT.box(box);
   (model.g || []).forEach(g => { if (!g.d) box.expandByPoint(T3(g.p)); });
   if (box.isEmpty()) box.setFromCenterAndSize(new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 2, 10));
   return box;
@@ -336,7 +346,7 @@ function planView(on) {
       if (Math.hypot(g[0], g[2]) < 3 && d < 22) g[0] = g[2] = 0; const c = T3(g); animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320); return;
     }
     // olha de cima para o mesmo sítio e à mesma distância: quem aproximou um canto da casa continua nesse canto
-    const c = new THREE.Vector3(target.x, 0, target.z), d = Math.max(8, camDist() * 1.05);
+    const c = new THREE.Vector3(target.x, baseY, target.z), d = Math.max(8, camDist() * 1.05);
     animateTo(c.clone().addScaledVector(T3(norm([0, 1, 0.0008])), d), c, 320);
   } else { setPlan(false); const s = modelBox(); fitBox(s, T3(norm([1, 0.85, 1.25])), 420); }
 }
@@ -390,8 +400,9 @@ function infer(x, y, o = {}) {
   const R = o.finger ? 1.5 : 1, r = setRay(x, y), A = o.anchor || null, SS = window.SkretchSettings || {};
   const pts = [];
   // pontos
-  model.v.forEach((p, i) => { const s = scr(p); if (!s.ok) return; const d = Math.hypot(s.x - x, s.y - y); if (d < 16 * R) pts.push({type: 'end', p, d, pr: 1, vi: i}); });
+  model.v.forEach((p, i) => { if (visN && visN.v[i] !== 1) return; const s = scr(p); if (!s.ok) return; const d = Math.hypot(s.x - x, s.y - y); if (d < 16 * R) pts.push({type: 'end', p, d, pr: 1, vi: i}); });
   model.e.forEach(([a, b], ei) => {
+    if (visN && visN.e[ei] !== 1) return;
     const P = model.v[a], Q = model.v[b], M = mul(add(P, Q), 0.5), s = scr(M);
     if (s.ok) { const d = Math.hypot(s.x - x, s.y - y); if (d < 12 * R) pts.push({type: 'mid', p: M, d, pr: 2, ei, dir: norm(sub(Q, P))}); }
     let C = closestOnSeg(r, P, Q);
@@ -488,7 +499,7 @@ function infer(x, y, o = {}) {
   } else if (face && !o.groundOnly) {
     res = {p: face.p, type: 'face', fi: face.fi, n: face.n};
   } else {
-    const y0 = A ? A[1] : (o.planeY || 0);
+    const y0 = A ? A[1] : (o.planeY || baseY);
     let p = rayGround(r, y0);
     if (!p) return null;
     const st = stepAt(p);
@@ -609,6 +620,7 @@ function drawSel() {
 function pickEdge(x, y, R = 10) {
   let best = null;
   model.e.forEach(([a, b], ei) => {
+    if (visN && visN.e[ei] !== 1) return;
     if (seamE && seamE.has(a < b ? a * 1048576 + b : b * 1048576 + a)) return;
     const P = scr(model.v[a]), Q = scr(model.v[b]); if (!P.ok || !Q.ok) return;
     const dx = Q.x - P.x, dy = Q.y - P.y, l2 = dx * dx + dy * dy; if (l2 < 1) return;
@@ -1685,7 +1697,8 @@ window.SkretchApp = {
   stage, cv, T3, A3,
   get meshF() { return meshF; }, get triFace() { return triFace; },   // para raios do lado de trás (Colocar)
   renderer, openModel, shot, animateTo, // v0.4 projetos
-  get lines() { return [lines, freeLines]; }, get meshB() { return meshB; }, helpers: {grid, axLines, hl, selMesh, selLines, fx, snapPt, get guides() { return guides; }}, get size() { return [W, H]; }, get ptrs() { return ptrs.size; } // v0.6 src/render
+  get lines() { return [lines, freeLines]; }, get meshB() { return meshB; }, helpers: {grid, axLines, hl, selMesh, selLines, fx, snapPt, get guides() { return guides; }}, get size() { return [W, H]; }, get ptrs() { return ptrs.size; }, // v0.6 src/render
+  get baseY() { return baseY; }, set baseY(v) { baseY = v || 0; }, grid, camDist, animateTo, faceShown: fi => !visN || visN.f[fi] > 0, faceLive: fi => !visN || visN.f[fi] === 1,   // v060-casa
 };
 window.__casa = {
   get model() { return model; }, camera, target, get tool() { return tool; }, get state() { return st; },

@@ -51,7 +51,7 @@ function segs() {
   if (cache.segs) return cache.segs;
   const w = W(), L = [];
   if (w) for (const id in w.s) {
-    const s = w.s[id], a = w.n[s.a], b = w.n[s.b]; if (!a || !b) continue;
+    const s = w.s[id], a = w.n[s.a], b = w.n[s.b]; if (!a || !b || (EXT.seg && !EXT.seg(s.y))) continue;
     const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1e-9, u = [dx / l, dz / l], n = [u[1], -u[0]];   // n = esquerda de a→b, vista de cima
     const c = s.al === 'left' ? s.t / 2 : s.al === 'right' ? -s.t / 2 : 0;
     L.push({id, s, a, b, na: s.a, nb: s.b, len: l, u, n, c, y: s.y || 0, h: s.h, t: s.t});
@@ -81,7 +81,7 @@ function copyW(m, w, d) { if (w.ids.length === 1) return SW().duplicate(m, w.id,
 const light = m => Object.assign({}, m);          // o motor nunca altera nada no sítio: para pré-visualizar basta uma cópia por cima
 const walls = set => { const seen = new Set(), out = []; set.forEach(i => { if (seen.has(i)) return; const w = wallOf(i); if (!w) return; w.ids.forEach(z => seen.add(z)); out.push(w); }); return out; };
 function info(id) { const k = 'i' + id; if (!(k in cache)) { try { cache[k] = SW().info(A.model, id); } catch (e) { console.warn(e); cache[k] = null; } } return cache[k]; }
-function rooms() { if (!cache.rooms) { try { cache.rooms = (SW() && W() && SW().rooms(A.model)) || []; } catch (e) { console.warn(e); cache.rooms = []; } } return cache.rooms; }
+function rooms() { if (!cache.rooms) { try { cache.rooms = ((SW() && W() && SW().rooms(A.model)) || []).filter(r => !EXT.seg || EXT.seg(r.y)); } catch (e) { console.warn(e); cache.rooms = []; } } return cache.rooms; }
 function facesOf(ids) { const out = []; A.model.f.forEach((f, i) => { if (f.w && ids.has(f.w)) out.push(i); }); return out; }
 function segOfFace(fi) { const f = A.model.f[fi]; return f && f.w && W() && W().s[f.w] ? f.w : null; }
 function wallVerts() { if (!cache.wv) { cache.wv = new Set(); A.model.f.forEach(f => { if (f.w) K.loopsOf(f).forEach(L => L.forEach(i => cache.wv.add(i))); }); } return cache.wv; }
@@ -93,9 +93,9 @@ const p3 = (q, y) => [q[0], y, q[1]];
 const stepW = p => { const k = A.pxPerM(p); return [0.01, 0.05, 0.1, 0.25, 0.5, 1].find(s => s * k >= 16) || 1; };
 const segPx = (x, y, P, Q) => { const a = A.scr(P), b = A.scr(Q); if (!a.ok || !b.ok) return {d: Infinity, t: 0}; const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy; const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2)); return {d: Math.hypot(a.x + t * dx - x, a.y + t * dy - y), t}; };
 function levelAt(x, y) {
-  const hf = A.hitFace(x, y); if (!hf) return {y: 0, hf: null};
+  const hf = A.hitFace(x, y); if (!hf) return {y: A.baseY, hf: null};
   const id = segOfFace(hf.fi); if (id) return {y: seg(id).y, hf, id};
-  return {y: hf.n[1] > 0.8 && Math.abs(hf.p[1]) > 1e-4 ? hf.p[1] : 0, hf};
+  return {y: hf.n[1] > 0.8 && Math.abs(hf.p[1] - A.baseY) > 1e-4 ? hf.p[1] : A.baseY, hf};
 }
 function snap(x, y, o) {
   const yb = o.yb || 0, R = o.finger ? 1.45 : 1, a = o.anchor || null, ex = o.exclude || {}, exS = ex.segs || new Set(), exN = ex.nodes || new Set();

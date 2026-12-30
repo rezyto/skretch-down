@@ -348,6 +348,39 @@
   const faceUnder = (c, x, z) => c.m.f.find(f => !f.w && f.o.every(i => Math.abs(c.m.v[i][1]) < 1e-4) && c.K.inRegion([x, z], f.o.map(i => [c.m.v[i][0], c.m.v[i][2]]), []));
   const matAt = (c, x, z) => { const f = faceUnder(c, x, z); return !!(f && f.mat); }, nmat = c => c.m.f.filter(f => !f.w && f.mat).length;
 
+  /* ---- Casa: telhado, segundo piso e escada (v0.6) ---- */
+  const casinha = (K, m, h) => { h.room(m, 0, 0, 7, 5, {t: 0.25}); h.floor(m, 'carvalho'); h.open(m, 'porta-entrada', [2, 0.125], [0, 1]); h.open(m, 'janela-batente-2', [5, 0.125], [0, 1]); h.open(m, 'janela-batente-2', [5.2, -5.125], [0, -1]); };
+  const HP = c => c.vis(c.$('#housePanel')), roofR = c => (c.m.roofs || [])[0] || null, lvs = c => c.m.levels || [], ups = c => c.rooms().filter(r => r.y > 1), gen = (c, g) => c.insts('casa-' + g), casaV = c => (c.m.meta && c.m.meta.casa) || {};
+  L(5, 'telhado', 'Pôr o telhado', 2, 'Forma, inclinação e esconder para ver dentro', 'telhado cobertura aguas telha inclinacao beiral cumeeira empena mansarda casa', {
+    done: 'O telhado assenta nas paredes: se as mudares, ele refaz-se sozinho.', seed: casinha, view: {box: [[-0.6, 0, -5.6], [7.6, 5, 0.6]], dir: 'frente'},
+    steps: [
+      {live: true, stay: true, start: 'select', say: 'Em *Casa*, escolhe *Telhado*.', do: [{tool: 'roof', ok: c => HP(c) || !!roofR(c)}], check: c => HP(c) && !!roofR(c), good: 'Já se vê, ainda sem estar feito.'},
+      {live: true, stay: true, need: HP, say: 'Escolhe a forma: *2 águas*.', do: [{tap: '#housePanel [data-v=duas]'}], check: c => !!roofR(c) && roofR(c).type === 'duas', good: 'Duas águas e duas empenas.', hint: 'As formas estão em imagens, no cimo do painel.'},
+      {live: true, stay: true, need: HP, say: 'Carrega no *+* da inclinação até `60 %`.', do: [{tap: '#housePanel [data-up=pitch]', ok: c => !!roofR(c) && roofR(c).pitch >= 60}], check: c => !!roofR(c) && roofR(c).pitch >= 60, good: 'Mais inclinado. Ao lado vês os graus.'},
+      {stay: true, need: c => HP(c) || c.idle, say: 'Toca em *Criar telhado*.', do: [{tap: '#housePanel [data-act=ok]'}], check: c => !HP(c) && !!roofR(c) && gen(c, 'telhado').length === 1, good: 'As paredes das empenas subiram até às telhas.'},
+      {say: 'Arrasta a pega da *cumeeira* para baixo.', do: [{handle: '.hov .wh-ridge', by: [[0, 1, 0], [0, 0, 0]]}], check: c => !!roofR(c) && roofR(c).pitch < 58, good: 'A inclinação muda com a mão.', hint: 'É a pega redonda em cima do telhado.'},
+      {rail: true, say: 'Para veres dentro, toca em *R/C*, à direita.', do: [{tap: '.lvbox [data-lv="0"]'}], check: c => casaV(c).v === 'corte', good: 'Está só escondido.'},
+      {rail: true, say: 'A *casinha* mostra tudo outra vez.', do: [{tap: '.lvbox [data-lv=tudo]'}], check: c => casaV(c).v === 'tudo', good: 'Casa com telhado.'}
+    ]});
+  L(5, 'piso', 'Um segundo piso', 2, 'Acrescentar um andar e desenhar lá em cima', 'segundo piso andar primeiro andar pisos cave laje acrescentar casa sotao', {
+    done: 'Cada piso tem as suas paredes, chão e móveis. A laje faz-se sozinha.', seed: (K, m, h) => { casinha(K, m, h); K.levels.setRoof(m, 'p0', {type: 'quatro', pitch: 40}); }, view: {box: [[-0.6, 0, -5.6], [7.6, 7, 0.6]], dir: 'frente'},
+    steps: [
+      {live: true, stay: true, start: 'select', say: 'Em *Casa*, escolhe *Piso*.', do: [{tool: 'level', ok: c => HP(c) || lvs(c).length > 1}], check: c => HP(c), good: 'Traz as paredes de fora e as janelas.'},
+      {need: c => HP(c) || c.idle, say: 'Já se vê como fica. Confirma em *Acrescentar*.', do: [{tap: '#housePanel [data-act=ok]', ok: c => !HP(c)}], check: c => !HP(c) && lvs(c).length > 1, good: 'O telhado subiu para o andar novo.'},
+      {say: 'Divide o andar com uma *parede* de trás à frente.', view: {box: [[0, 2.95, -5], [7, 2.95, 0]], dir: 'alto'}, do: [{tool: 'wall'}, {tap: '#toolStrip [data-ts=room]', ok: c => !c.roomMode()}, {drag: [[3.5, 2.95, -5], [3.5, 2.95, 0]]}], check: c => ups(c).length > 1 || (c.edited() ? 'A parede tem de encostar às duas.' : false), good: 'Só o andar mudou: o R/C está igual.', hint: 'Estás no 1.º andar: o azul claro é o piso de baixo.'},
+      {rail: true, say: 'Os pisos estão à direita. Desce ao *R/C*.', do: [{tap: '.lvbox [data-lv="0"]'}], check: c => casaV(c).at === 'p0' && casaV(c).v === 'corte', good: 'O andar de cima ficou escondido.'},
+      {rail: true, say: 'Vê a casa toda: toca na *casinha*, à direita.', view: {box: [[-0.6, 0, -5.6], [7.6, 7, 0.6]], dir: 'frente'}, do: [{tool: 'select'}, {tap: '.lvbox [data-lv=tudo]'}], check: c => casaV(c).v === 'tudo' && c.tool === 'select', good: 'Dois pisos e telhado.'}
+    ]});
+  L(5, 'escada', 'A escada certa', 3, 'Medidas confortáveis e vão na laje', 'escada escadas degraus espelho cobertor conforto regras caracol patamar corrimao guarda subir', {
+    done: 'A escada calcula os degraus pela altura entre pisos. As regras são uma ajuda, não substituem um técnico.', seed: (K, m, h) => { casinha(K, m, h); const r = K.levels.add(m, {copy: 'fora', windows: true}); if (!r.ok) throw new Error(r.reason); m.meta.casa = {at: 'p0', v: 'corte'}; }, view: {box: [[-0.4, 0, -5.4], [7.4, 3, 0.4]], dir: 'dentro'},
+    steps: [
+      {live: true, stay: true, start: 'select', say: 'Em *Casa*, escolhe *Escada*.', do: [{tool: 'stair', ok: c => HP(c) || gen(c, 'escada').length > 0}], check: c => HP(c) && gen(c, 'escada').length > 0, good: 'Encostou-se sozinha a uma parede livre.'},
+      {live: true, stay: true, need: HP, say: 'Escolhe a forma *Em L*.', do: [{tap: '#housePanel [data-set=type][data-v=l]'}], check: c => gen(c, 'escada').some(i => c.def(i).params.type === 'l'), good: 'Vira num patamar.', hint: 'Desliza as imagens para o lado, se não a vires.'},
+      {live: true, stay: true, need: HP, say: 'Vê as contas em *Conforto*.', do: [{tap: '#housePanel [data-tab=b]'}], check: c => c.vis(c.$('#housePanel .hcf')), good: 'Dois espelhos e um cobertor somam 60 a 65 cm.'},
+      {stay: true, need: c => HP(c) || c.idle, say: 'Toca em *Colocar escada*.', do: [{tap: '#housePanel [data-act=ok]'}], check: c => !HP(c) && gen(c, 'escada').length === 1, good: 'Feita, com o vão na laje.'},
+      {rail: true, say: 'Sobe: toca em *1.º*, à direita.', do: [{tap: '.lvbox [data-lv="1"]'}], check: c => casaV(c).at !== 'p0' && casaV(c).v !== 'tudo' && !!lvs(c)[1].cut, good: 'O chão abriu e ficou com guarda à volta.'}
+    ]});
+
   const PLAN = '<svg viewBox="30 22 316 226" role="img" aria-label="Planta de duas divisões, medidas por dentro: 3,50 e 2,50 metros de largura, 4,00 de fundo; porta em baixo à esquerda, janela em cima à direita"><g class="w"><path d="M40 34h238v158H40z"/><path d="M178 34v158"/></g><g class="o"><path d="M70 192h38"/><path d="M205 34h48"/></g><g class="d"><path d="M70 192v-36a36 36 0 0 1 38 36"/><path d="M205 31h48M205 37h48"/></g><g class="k"><path d="M44 212h130M44 207v10M174 207v10"/><path d="M182 212h92M182 207v10M274 207v10"/><path d="M298 38v150M293 38h10M293 188h10"/></g><g class="t"><text x="109" y="243">3,50</text><text x="228" y="243">2,50</text><text transform="translate(314 113) rotate(90)">4,00</text></g></svg>';
   L(5, 'desafio', 'Copia esta planta', 4, 'Sem ajudas, com avaliação das medidas', 'desafio copiar planta teste avaliacao medidas exercicio treino', {
     shot: {dir: 'dentro'}, done: 'As medidas são as de dentro. Repete até bater tudo certo.', view: {box: [[0, 0, -4.2], [6.2, 0, 0]]},
@@ -399,6 +432,10 @@
     rotate: {name: 'Rodar', lesson: 'mover', how: ['Toca num objeto.', 'Cada toque roda 90°.']},
     offset: {name: 'Contorno', lesson: 'contorno', how: ['Carrega numa face, junto à borda.', 'Afasta para dentro.', 'Puxa a faixa para fazer um muro.']},
     library: {name: 'Mobília', lesson: 'mobilar', how: ['Escolhe um móvel.', 'Toca onde o queres.', 'Junto à parede, encosta sozinho.']},
+    level: {name: 'Piso', lesson: 'piso', how: ['Escolhe o que vem do piso de baixo.', 'Vê como fica e acrescenta.', 'Muda de piso na coluna da direita.']},
+    roof: {name: 'Telhado', lesson: 'telhado', how: ['Escolhe a forma nas imagens.', 'Acerta a inclinação e o beiral.', 'Toca num lado para o tornar empena.']},
+    stair: {name: 'Escada', lesson: 'escada', how: ['Escolhe a forma.', 'Arrasta-a para outra parede.', 'As contas dos degraus fazem-se sozinhas.']},
+    rail: {name: 'Guarda', lesson: 'piso', how: ['Varanda, alpendre ou guarda.', 'Arrasta ao longo da parede.']},
     place: {name: 'Colocar', lesson: 'mobilar', how: ['Toca onde queres o móvel.', 'Junto à parede, encosta sozinho.', 'Roda 90° no botão de baixo.']},
     floor: {name: 'Chão', lesson: 'chao', how: ['Escolhe o material.', 'Toca no chão da divisão.']},
     skirt: {name: 'Rodapé', lesson: 'chao', how: ['Toca no chão da divisão.', 'O rodapé dá a volta e salta as portas.']},
@@ -433,6 +470,8 @@
     else if (tool === 'offset') { const k = sg(0.14, 0.42), u = sg(0.56, 0.8), d = 0.4 * k, a = -1.8, z = -1.3; if (u > 0.01) { box(a, z, 3.6, d, 0, 0.8 * u, true); box(a, z, d, 2.6, 0, 0.8 * u, true); box(a + 3.6 - d, z, d, 2.6, 0, 0.8 * u, true); box(a, z + 2.6 - d, 3.6, d, 0, 0.8 * u, true); } else { poly([[a, 0, z], [a + 3.6, 0, z], [a + 3.6, 0, z + 2.6], [a, 0, z + 2.6]], C.card); if (k > 0) poly([[a + d, 0, z + d], [a + 3.6 - d, 0, z + d], [a + 3.6 - d, 0, z + 2.6 - d], [a + d, 0, z + 2.6 - d]], C.soft, C.acc); } hand([0, 0.8 * u, 1.3 - (u > 0 ? 0.2 : d)], (t > 0.1 && t < 0.45) || (t > 0.54 && t < 0.82)); }
     else if (tool === 'floor' || tool === 'skirt' || tool === 'paint') { const on = t > 0.42, a = -1.9, z = -1.6, hi = tool === 'paint' && on; poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 0, z + 3.2], [a, 0, z + 3.2]], tool === 'floor' && on ? '#cfa877' : C.card); if (tool === 'floor' && on) for (let i = 1; i < 8; i++) line([[a, 0, z + i * 0.4], [a + 3.8, 0, z + i * 0.4]], 'rgba(80,50,20,.35)', 1); poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 1.7, z], [a, 1.7, z]], hi ? '#b5653b' : C.top); poly([[a, 0, z], [a, 0, z + 3.2], [a, 1.7, z + 3.2], [a, 1.7, z]], C.side);
       if (tool === 'skirt') { const k = sg(0.42, 0.8); poly([[a, 0, z], [a + 3.8 * k, 0, z], [a + 3.8 * k, 0.22, z], [a, 0.22, z]], C.acc, C.acc); poly([[a, 0, z], [a, 0, z + 3.2 * k], [a, 0.22, z + 3.2 * k], [a, 0.22, z]], C.acc, C.acc); } const q = sg(0.12, 0.34), p = tool === 'paint' ? [0, 0.9, z] : [0, 0, 0]; hand([p[0] + (1 - q) * 1.6, p[1], p[2] + (1 - q) * 1.2], t > 0.36 && t < 0.48); }
+    else if (tool === 'level' || tool === 'roof' || tool === 'rail') { box(-1.6, -1.2, 3.2, 2.4, 0, 1.1); const k = sg(0.2, 0.6), y = 1.1 + 1.6 * (1 - k); if (tool === 'level') box(-1.6, -1.2, 3.2, 2.4, y, 1, true); else if (tool === 'roof') { const a = [[-1.8, y, -1.4], [1.8, y, -1.4], [1.8, y, 1.4], [-1.8, y, 1.4]], r = [[-0.6, y + 1.1, 0], [0.6, y + 1.1, 0]]; poly([a[0], a[1], r[1], r[0]], C.side, C.acc); poly([a[1], a[2], r[1]], C.top, C.acc); poly([a[2], a[3], r[0], r[1]], C.side, C.acc); } else { box(1.6, -0.9, 0.9, 1.8, 0.95 * k, 0.12, true); box(2.4, -0.9, 0.08, 1.8, 0.95 * k, 0.6, true); } }
+    else if (tool === 'stair') { const n = Math.round(9 * sg(0.1, 0.7)); for (let i = 0; i < n; i++) box(1.5 - i * 0.36, -0.6, 0.36, 1.2, 0, 0.2 * (i + 1), i === n - 1); }
     else if (tool === 'erase') { const off = t > 0.46; box(-1.8, -1.2, 1.4, 1.4, 0, 0.8); if (!off || t > 0.84) box(0.4, -0.4, 1.4, 1.4, 0, 0.8, t > 0.32 && t < 0.5); const q = sg(0.12, 0.34); hand([1.1 + (1 - q) * 1.4, 0.8, 0.3 + (1 - q)], t > 0.4 && t < 0.5); }
     else { const a = -1.9, z = -1.6, on = t > 0.5; poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 0, z + 3.2], [a, 0, z + 3.2]], C.card); poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 1.7, z], [a, 1.7, z]], C.top); const q = sg(0.1, 0.42), zz = on ? z + 0.02 : 1.2 - 2 * q; g.globalAlpha = on ? 1 : 0.55; box(-1, zz, 2.2, 0.9, 0, 0.42, !on); box(-1, zz, 2.2, 0.2, 0.42, 0.5, !on); g.globalAlpha = 1; hand([0.1, 0.42, zz + 0.6], t > 0.46 && t < 0.56); }
   }

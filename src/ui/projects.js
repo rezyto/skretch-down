@@ -105,10 +105,11 @@
     const V = m.v, F = Array.isArray(m.f) ? m.f : [];
     let minY = Infinity; for (const p of V) if (p && p[1] < minY) minY = p[1];
     const ar = L => { let s = 0; for (let i = 0; i < L.length; i++) { const a = V[L[i]], b = V[L[(i + 1) % L.length]]; if (!a || !b) return 0; s += a[0] * b[2] - b[0] * a[2]; } return Math.abs(s) / 2; };
+    const Ys = Array.isArray(m.levels) && m.levels.length ? m.levels.map(l => l.y) : [minY];   // v0.6: o chão de todos os pisos
     let up = 0, dn = 0;
     for (const f of F) {
       if (!f || !Array.isArray(f.o) || f.o.length < 3) continue;
-      if (!f.o.every(i => V[i] && Math.abs(V[i][1] - minY) < 0.02)) continue;
+      if (!f.o.every(i => V[i]) || !Ys.some(y => f.o.every(i => Math.abs(V[i][1] - y) < 0.02))) continue;
       let n; try { n = K.faceNormal(m, f); } catch (e) { continue; }
       const a = ar(f.o) - (f.h || []).reduce((s, L) => s + ar(L), 0);
       if (n[1] > 0.9) up += a; else if (n[1] < -0.9) dn += a;
@@ -616,6 +617,8 @@
       {k: 't1', b: 'Casa T1', s: '48 m²'},
       {k: 't2', b: 'Casa T2', s: '72 m²'},
       {k: 'moradia', b: 'Moradia T3', s: '115 m²'},
+      {k: 'duplex', b: 'T3 dois pisos', s: '140 m²'},
+      {k: 'garagem', b: 'T4 com garagem', s: '176 m²'},
     ];
     let sel = preset || 'empty';
     const tiles = h('div', {class: 'pj-tpls', role: 'radiogroup', 'aria-label': 'Modelo'});
