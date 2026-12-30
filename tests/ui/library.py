@@ -36,7 +36,7 @@ async def main():
         chips = await pg.evaluate("document.querySelectorAll('#libCats .lb-chip').length")
         await pg.wait_for_timeout(500)
         imgs = await pg.evaluate("[...document.querySelectorAll('#libGrid .lb-card img')].slice(0,4).filter(i=>i.complete&&i.naturalWidth>0).length")
-        rec('L1', '61 peças' in t and n == 61 and chips == 16 and imgs == 4, f'{t!r}; {n} cartões, {chips} chips, miniaturas visíveis carregadas {imgs}/4')  # 0.4.3: +1 chip «Os meus móveis»
+        rec('L1', '124 peças' in t and n == 124 and chips == 19 and imgs == 4, f'{t!r}; {n} cartões, {chips} chips, miniaturas visíveis carregadas {imgs}/4')  # 0.4.3: +1 chip «Os meus móveis»
         await shot('biblioteca-claro.png')
 
         # pesquisa sem acentos e com sinónimos (pela API e pela interface)
@@ -124,7 +124,7 @@ async def main():
         await pg.evaluate("document.getElementById('lbBody').scrollTop=0"); await pg.wait_for_timeout(300)
         await shot('biblioteca-escuro-tudo.png')
         api = await pg.evaluate("[SkretchLibrary.items().length, SkretchLibrary.thumbUrl('sofa-3'), Object.keys(SkretchLibrary.search('mesa')[0]||{}).join(',')]")
-        rec('L10', ok == 'sofas' and api[0] == 61 and api[1].endswith('sofa-3.webp') and not errs, f'open(cat) → {ok}; API {api}; erros {errs[:2]}')
+        rec('L10', ok == 'sofas' and api[0] == 124 and api[1].endswith('sofa-3.webp') and not errs, f'open(cat) → {ok}; API {api}; erros {errs[:2]}')
         await b.close()
     bad = [k for k, o in RES if not o]
     print(f'\n{len(RES) - len(bad)}/{len(RES)} passaram' + (' — falharam: ' + ', '.join(bad) if bad else ''))

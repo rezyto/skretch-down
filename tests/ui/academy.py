@@ -247,7 +247,7 @@ async def t_screen(b):
     ctx, pg, hand = await fresh(b)
     await pg.evaluate("SkretchFeatures.openSettings()"); await click(pg, '#set_tour'); r = await pg.evaluate("({on:document.querySelector('#academy').classList.contains('show'),n:document.querySelectorAll('.acL').length,img:0})"); await pg.wait_for_timeout(600)
     r['img'] = await pg.evaluate("[...document.querySelectorAll('.acL img')].filter(i=>{i.loading='eager'; return true}).length"); await pg.wait_for_timeout(900); r['img'] = await pg.evaluate("[...document.querySelectorAll('.acL img')].filter(i=>i.naturalWidth>100).length")
-    rec('A7.3', r['on'] and r['n'] == 28 and r['img'] == 28, f'Definições → Academia: {r}')
+    rec('A7.3', r['on'] and r['n'] == 30 and r['img'] == 30, f'Definições → Academia: {r}')
     await click(pg, '#acClose'); await click(pg, '#menu'); await click(pg, '#mTour'); rec('A7.4', await pg.evaluate("document.querySelector('#academy').classList.contains('show')"), 'menu do projeto → Academia'); await pg.evaluate("history.back()"); await pg.wait_for_timeout(300); rec('A7.5', not await pg.evaluate("document.querySelector('#academy').classList.contains('show')"), 'Voltar fecha a Academia')
     want = {'como fazer uma janela': 'Porta e janela', 'como fazer uma cozinha': 'Cozinha por módulos', 'porque é que a face não fecha': None, 'como mudo o comprimento de uma parede': 'Corrigir uma parede', 'como por moveis': None, 'rodapé': None}
     got = {}

@@ -303,8 +303,9 @@
     return {geo, parts, slots, params: P, warnings, dims: {w: mx[0] - mn[0], h: mx[1] - mn[1], d: mx[2] - mn[2], box: [mn, mx]}};
   }
 
+  const SHAPES = {};
   // eixos ('x','y','z') nas posições fixas de cada forma são texto literal, não variáveis
-  const LIT = {cyl: [0], ext: [0], rbox: [7]};
+  const LIT = {cyl: [0], ext: [0], rbox: [7], loft: [0]};
   function evalGeo(kind, geo, s) { const L = LIT[kind] || []; return geo.map((x, k) => (L.includes(k) ? x : evalIn(x, s))); }
   function shape(g, kind, a, o) {
     const [ox, oy, oz] = o;
@@ -325,7 +326,7 @@
       case 'slab': return g.slab(a[0] + ox, a[1] + ox, a[2] + oy, a[3] + oy, a[4] + oz, a[5] + oz, (a[6] || []).map(h => [h[0] + ox, h[1] + ox, h[2] + oz, h[3] + oz]));
       // rev: [cx, cz, [[r,y],...], segmentos]
       case 'rev': return g.revolve(a[0] + ox, a[1] + oz, a[2].map(p => [p[0], p[1] + oy]), a[3] || 20);
-      default: throw new Error('Forma desconhecida: ' + kind);
+      default: { const f = Object.prototype.hasOwnProperty.call(SHAPES, kind) ? SHAPES[kind] : null; if (!f) throw new Error('Forma desconhecida: ' + kind); return f(g, a, o); }   // v060: formas curvas registadas (furn2-shapes.js)
     }
   }
 
@@ -351,5 +352,5 @@
     return evalVars(tpl.vars, makeScope(P));
   }
 
-  return {version: '2.0.0-proto', build, scopeOf, normalize, compile, evalIn, toGroups, G, rrect, FN};
+  return {version: '2.0.0-proto', build, scopeOf, normalize, compile, evalIn, toGroups, G, rrect, FN, SHAPES};
 });

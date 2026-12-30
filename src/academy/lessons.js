@@ -332,6 +332,30 @@
   // centro da frente de uma prateleira interior que se veja
   const shelf = c => { const L = c.insts().map(i => { const b = c.def(i).box, P = [0, 1].map(k => new c.THREE.Vector3(...b[k]).applyMatrix4(new c.THREE.Matrix4().fromArray(i.T))); const lo = P.map(p => p.toArray()), min = [0, 1, 2].map(k => Math.min(lo[0][k], lo[1][k])), max = [0, 1, 2].map(k => Math.max(lo[0][k], lo[1][k])); return {min, max}; }).filter(b => b.max[1] - b.min[1] < 0.06 && b.min[1] > 0.5 && b.max[1] < 1.85 && b.max[0] - b.min[0] > 0.3).sort((a, b) => Math.abs(a.min[1] - 1.05) - Math.abs(b.min[1] - 1.05)); const b = L[0]; return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.max[2]] : null; };
 
+  /* ---- rua e jardim (v0.6) ---- */
+  const SS = () => window.SkretchSite, sheetOn = c => c.vis(c.$('#siteSheet.show')), site = c => c.m.site || {surfaces: [], runs: [], pools: []}, mode = k => !!(SS().mode && SS().mode.k === k), c5 = () => mode('gate') && SS().mode.type === 'pedonal';
+  const go = (card, on, tool) => [{tap: '#tools [data-tool=site]', ok: c => c.tool === 'site' || sheetOn(c) || on(c)}, {tap: '[data-ss=sheet]', ok: c => sheetOn(c) || on(c)}, {tap: '[data-go="' + card + '"]', ok: on}].filter((g, i) => i !== 1 || tool);
+  const moradia = (K, m, h) => { h.room(m, -4, 3, 8, 6, {}); h.floor(m, 'carvalho'); h.open(m, 'porta-entrada', [1, 3.075], [0, 1]); h.open(m, 'janela-batente-2', [-2, 3.075], [0, 1]); };
+  L(4, 'terreno', 'Terreno e muro', 3, 'O lote da casa, com muro e porta para a rua', 'terreno lote muro vedacao portao porta rua exterior relva grade pavimento', {
+    done: 'Se empurrares uma parede, a relva recorta-se outra vez sozinha.', seed: moradia, view: {box: [[-7.5, 0, -5], [7.5, 2.7, 13]]},
+    steps: [
+      {say: 'Abre *Rua* e escolhe *Terreno*.', do: go('plot', () => mode('plot')), check: () => mode('plot'), good: 'Podes desenhá-lo ou escrever as medidas.'},
+      {say: 'Em *Medidas*, escolhe `15 × 25`.', do: go('plot', c => mode('plot') || !!site(c).plot).concat([{tap: '[data-ss=dims]', ok: c => !!c.$('#sitePop') || !!site(c).plot}, {tap: '[data-wd="15,25"]', ok: c => !!site(c).plot}]), check: c => { const p = site(c).plot; return p ? c.near(area(p.poly.map(q => [q[0], 0, q[1]])), 375, 1) || 'Ficou com outra medida. Anula e escolhe 15 × 25.' : false; }, good: 'Fica à volta da casa, que se recorta sozinha.', hint: 'Também podes arrastar no chão de um canto ao outro.'},
+      {say: 'Agora o muro: *Mais* e *Muro com grade*.', do: go('run:grade', () => mode('run'), 1), check: () => mode('run'), good: 'Desenha-se como uma parede.'},
+      {say: 'Toca nos dois cantos da *frente* e em *Concluir*.', view: {box: [[-7.5, 0, 3], [7.5, 1.5, 13]]}, do: go('run:grade', c => mode('run') || site(c).runs.length > 0).concat([{pen: [-7.5, 0, 12.5], ok: c => !!c.st || site(c).runs.length > 0}, {pen: [7.5, 0, 12.5], ok: c => site(c).runs.length > 0}, {tap: '#doneBtn', ok: c => c.idle}]), check: c => { const r = site(c).runs[0]; if (!r || !c.idle) return false; const l = c.K.site.runInfo(r).len; return l > 14 || 'Ficou curto. Continua da ponta até ao outro canto.'; }, good: 'Encaixa nos cantos do terreno.'},
+      {say: 'Escolhe *Porta* e toca no muro, em frente da entrada.', do: go('gate:pedonal', () => c5() || !!SS().mode).slice(0, 2).concat([{tap: '[data-ss="g:pedonal"]', ok: c5}, {pen: [1, 0.3, 12.5]}]), check: c => site(c).runs.some(r => r.gates.length > 0), good: 'O muro abre-se e ganha pilares.', hint: 'Toca mesmo em cima do muro.'}
+    ]});
+  L(4, 'jardim', 'Jardim e piscina', 3, 'Água, árvores e um jardim completo num toque', 'jardim piscina arvore arvores oliveira relva plantas flores exterior pronto', {
+    done: 'O jardim pronto é um ponto de partida: cada peça muda-se como as outras.', view: {box: [[-9, 0, -11], [9, 2.7, 9]]},
+    seed: (K, m, h) => { moradia(K, m, h); K.site.setPlot(m, [[-9, 8], [9, 8], [9, -11], [-9, -11]]); K.site.addSurface(m, [[0.2, 8], [1.8, 8], [1.8, 3], [0.2, 3]], 'calcada'); },
+    steps: [
+      {say: 'Abre *Rua* e escolhe *Piscina*.', do: go('pool:ret', () => mode('pool')), check: () => mode('pool'), good: 'Há também em L e de forma livre.'},
+      {say: 'Arrasta de um canto ao outro, *atrás da casa*.', view: {box: [[-9, 0, -11], [9, 0, -3]], dir: 'alto'}, do: go('pool:ret', c => mode('pool') || site(c).pools.length > 0).concat([{drag: [[-4, 0, -5.5], [3, 0, -9]]}]), check: c => { const p = site(c).pools[0]; return p ? c.K.site.poolInfo(p).area > 8 || 'Ficou pequena. Anula e arrasta mais longe.' : false; }, good: 'Um buraco a sério, com água e degraus.'},
+      {say: 'Uma *oliveira* para a frente, à esquerda.', view: {box: [[-9, 0, 2], [9, 3, 8]]}, do: go('item:oliveira', c => c.tool === 'place', 1).concat([{pen: [-5, 0, 5.8]}]), check: c => c.insts('oliveira').length > 0, good: 'Em *Medidas* mudas a altura e a idade.'},
+      {say: 'Queres tudo de uma vez? Em *Rua*, toca em *Moderno*.', view: {box: [[-9, 0, -11], [9, 2.7, 8]]}, do: go('garden:moderno', c => !!(c.m.site && c.m.site.auto)), check: c => !!(c.m.site && c.m.site.auto), good: 'O que já tinhas posto fica onde estava.'},
+      {say: 'Não era isto? *Anular* tira o jardim todo.', do: [{tap: '#undo'}], check: c => !(c.m.site && c.m.site.auto) && c.insts('oliveira').length > 0, good: 'Foi um só passo: podes experimentar os quatro.'}
+    ]});
+
   /* ==================================================================== NÍVEL 5 — Projetos completos */
   L(5, 't1', 'Um T1 do princípio ao fim', 4, 'Paredes, portas, chão e móveis', 't1 apartamento casa completa projeto planta quarto sala casa de banho principio fim', {
     done: 'Uma casa de 40 m², feita por ti. Se gostas dela, guarda-a como projeto.', keep: 'O meu T1', shot: {dir: 'dentro'}, view: {box: [[0, 0, -5.2], [8.2, 0, 0]]},
@@ -439,6 +463,7 @@
     place: {name: 'Colocar', lesson: 'mobilar', how: ['Toca onde queres o móvel.', 'Junto à parede, encosta sozinho.', 'Roda 90° no botão de baixo.']},
     floor: {name: 'Chão', lesson: 'chao', how: ['Escolhe o material.', 'Toca no chão da divisão.']},
     skirt: {name: 'Rodapé', lesson: 'chao', how: ['Toca no chão da divisão.', 'O rodapé dá a volta e salta as portas.']},
+    site: {name: 'Rua', lesson: 'terreno', how: ['Escolhe um cartão: terreno, muro, piscina…', 'Arrasta, toca nos cantos ou escreve as medidas.', 'Com Selecionar, mudas o que fizeste.']},
     paint: {name: 'Pintar', lesson: 'chao', how: ['Escolhe a cor.', 'Toca em cada face.']},
     erase: {name: 'Apagar', lesson: 'corrigir', how: ['Toca no que está a mais.', 'Enganaste-te? Anular repõe.']}
   };
@@ -472,6 +497,7 @@
       if (tool === 'skirt') { const k = sg(0.42, 0.8); poly([[a, 0, z], [a + 3.8 * k, 0, z], [a + 3.8 * k, 0.22, z], [a, 0.22, z]], C.acc, C.acc); poly([[a, 0, z], [a, 0, z + 3.2 * k], [a, 0.22, z + 3.2 * k], [a, 0.22, z]], C.acc, C.acc); } const q = sg(0.12, 0.34), p = tool === 'paint' ? [0, 0.9, z] : [0, 0, 0]; hand([p[0] + (1 - q) * 1.6, p[1], p[2] + (1 - q) * 1.2], t > 0.36 && t < 0.48); }
     else if (tool === 'level' || tool === 'roof' || tool === 'rail') { box(-1.6, -1.2, 3.2, 2.4, 0, 1.1); const k = sg(0.2, 0.6), y = 1.1 + 1.6 * (1 - k); if (tool === 'level') box(-1.6, -1.2, 3.2, 2.4, y, 1, true); else if (tool === 'roof') { const a = [[-1.8, y, -1.4], [1.8, y, -1.4], [1.8, y, 1.4], [-1.8, y, 1.4]], r = [[-0.6, y + 1.1, 0], [0.6, y + 1.1, 0]]; poly([a[0], a[1], r[1], r[0]], C.side, C.acc); poly([a[1], a[2], r[1]], C.top, C.acc); poly([a[2], a[3], r[0], r[1]], C.side, C.acc); } else { box(1.6, -0.9, 0.9, 1.8, 0.95 * k, 0.12, true); box(2.4, -0.9, 0.08, 1.8, 0.95 * k, 0.6, true); } }
     else if (tool === 'stair') { const n = Math.round(9 * sg(0.1, 0.7)); for (let i = 0; i < n; i++) box(1.5 - i * 0.36, -0.6, 0.36, 1.2, 0, 0.2 * (i + 1), i === n - 1); }
+    else if (tool === 'site') { const k = sg(0.08, 0.42), q = sg(0.52, 0.82), a = [-2.6, 0, -2.1], b = [-2.6 + 5.2 * k, 0, -2.1 + 4.2 * k]; if (k > 0.01) poly([a, [b[0], 0, a[2]], b, [a[0], 0, b[2]]], '#a9c57e', k < 1 ? C.acc : C.ink); if (k > 0.9) box(-1, -1.2, 1.9, 1.4, 0, 1); if (q > 0.02) { box(-2.6, 2.02, 5.2 * q, 0.14, 0, 0.55, q < 1); tag([0, 0.55, 2.1], '5,20'); } hand(q > 0 ? [-2.6 + 5.2 * q, 0.5, 2.1] : b, (t > 0.06 && t < 0.44) || (t > 0.5 && t < 0.84)); }
     else if (tool === 'erase') { const off = t > 0.46; box(-1.8, -1.2, 1.4, 1.4, 0, 0.8); if (!off || t > 0.84) box(0.4, -0.4, 1.4, 1.4, 0, 0.8, t > 0.32 && t < 0.5); const q = sg(0.12, 0.34); hand([1.1 + (1 - q) * 1.4, 0.8, 0.3 + (1 - q)], t > 0.4 && t < 0.5); }
     else { const a = -1.9, z = -1.6, on = t > 0.5; poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 0, z + 3.2], [a, 0, z + 3.2]], C.card); poly([[a, 0, z], [a + 3.8, 0, z], [a + 3.8, 1.7, z], [a, 1.7, z]], C.top); const q = sg(0.1, 0.42), zz = on ? z + 0.02 : 1.2 - 2 * q; g.globalAlpha = on ? 1 : 0.55; box(-1, zz, 2.2, 0.9, 0, 0.42, !on); box(-1, zz, 2.2, 0.2, 0.42, 0.5, !on); g.globalAlpha = 1; hand([0.1, 0.42, zz + 0.6], t > 0.46 && t < 0.56); }
   }

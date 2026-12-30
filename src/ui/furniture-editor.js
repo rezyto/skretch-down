@@ -185,7 +185,7 @@
     const res = S.view3d, fmf = FMF(), sel = S.sel ? S.sel.keys : null, iso = S.iso;
     const doorParts = S.mode === 'v2' ? doorSet(res) : new Set();
     if (S.mode === 'v1') {
-      const r = fmf.forDef({geo: res.geo}, 'studio'), m = new THREE.Mesh(r.g, r.mats); m.castShadow = m.receiveShadow = true; G.world.add(m); G.meshes.push(m);
+      const vg = S.item && S.item.veg && window.ExtMats, r = vg ? {g: ExtMats.vegGeo(S.item.veg, S.params), mats: ExtMats.veg()} : fmf.forDef({geo: res.geo}, 'studio'), m = new THREE.Mesh(r.g, r.mats); m.castShadow = m.receiveShadow = true; G.world.add(m); G.meshes.push(m);
     } else for (const p of res.parts) {
       if (iso && !iso.has(p.key)) continue;
       if (S.doors === 'hide' && doorParts.has(p.key)) continue;

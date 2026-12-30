@@ -229,10 +229,13 @@ function defGeom(id, def) {
   if (c && c.def === def) return c;
   // v043 mobília v2: móveis v2 desenham-se com materiais por face (furn-matfactory.js); a chave inclui as ranhuras
   const FMF = def.v === 2 && window.FurnMatFactory;
+  // v060 plantas: a malha cheia desenha-se por instâncias (ExtMats.vegDraw); aqui fica só a silhueta invisível para tocar e medir
+  const VG = window.ExtMats && ExtMats.vegSpec(def);
   const key = (def.geo.v.length) + ':' + (def.geo.f.length) + ':' + JSON.stringify(def.params || {}) + ':' + geoHash(def.geo) + (FMF ? ':m' + JSON.stringify(def.slots || {}) : '');
   if (!c || c.key !== key) {
     if (c) { c.g.dispose(); c.e.dispose(); }
-    if (FMF) { const r = FMF.forDef(def, 'main'); c = {key, g: r.g, mats: r.mats, e: FMF.edges(r.g), bb: null}; }
+    if (VG) { c = {key, g: geoTris(def.geo), mats: VEG_HIDE, e: NO_EDGES, bb: null, veg: VG}; c.bb = ExtMats.vegGeo(VG.id, VG.params).boundingBox; }
+    else if (FMF) { const r = FMF.forDef(def, 'main'); c = {key, g: r.g, mats: r.mats, e: FMF.edges(r.g), bb: null}; }
     else c = {key, g: geoTris(def.geo), e: geoEdges(def.geo), bb: null};
     defCache.set(id, c);
   }
@@ -241,13 +244,15 @@ function defGeom(id, def) {
 }
 /* objetos desenhados de forma incremental (R-14): cada instância guarda os seus Object3D e só se criam ou
    apagam quando a instância aparece, desaparece ou muda de definição; o resto é copiar a matriz */
+const VEG_HIDE = new THREE.MeshBasicMaterial({visible: false}), NO_EDGES = new THREE.BufferGeometry(); NO_EDGES.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
+const vegDraw = window.ExtMats ? ExtMats.vegDraw(scene) : null;
 const instObjs = new Map(); // instId -> {c, mesh, ed, bh}
 function dropObjs(o) { instGroup.remove(o.mesh, o.ed); if (o.bh) { instGroup.remove(o.bh); o.bh.geometry.dispose(); } }
 function setObjT(o, T) {
   for (const ob of [o.mesh, o.ed, o.bh]) { if (!ob) continue; ob.matrix.fromArray(T); if (ob.userData.local) ob.matrix.multiply(ob.userData.local); ob.matrixWorld.copy(ob.matrix); ob.matrixWorldNeedsUpdate = true; }
 }
 // mover/rodar um objeto na pré-visualização: só muda a matriz (sem rebuild)
-function setInstT(id, T) { const o = instObjs.get(id); if (o) { setObjT(o, T); A.req(); } }
+function setInstT(id, T) { const o = instObjs.get(id); if (o) { setObjT(o, T); if (o.c.veg) vegDraw.setT(id, T); A.req(); } }
 function drawInsts(opts) {
   // pré-visualização da geometria solta (push/pull, mover vértices): os objetos não mudaram
   if (!(opts && opts.geom)) {
@@ -260,6 +265,7 @@ function drawInsts(opts) {
       if (!o) {
         const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id; mesh.userData.c = c; // c: geometria e definição (src/render faz daqui a versão realista)
         const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false;
+        if (c.veg) mesh.visible = ed.visible = false;
         o = {c, mesh, ed, bh: null}; instGroup.add(mesh, ed); instObjs.set(it.id, o);
       }
       const want = selInst.has(it.id);
@@ -275,6 +281,7 @@ function drawInsts(opts) {
       seen.add(it.id);
     });
     instObjs.forEach((o, id) => { if (!seen.has(id)) { dropObjs(o); instObjs.delete(id); } });
+    if (vegDraw) vegDraw.sync((m.inst || []).map(it => { const o = instObjs.get(it.id); return o && o.c.veg ? {id: it.id, v: o.c.veg, T: it.T} : null; }).filter(Boolean));
     // definições que já não existem no modelo: libertar a geometria da cache
     if (defCache.size > 64) defCache.forEach((c, id) => { if (!m.defs || !m.defs[id]) { c.g.dispose(); c.e.dispose(); defCache.delete(id); } });
     selBar();
@@ -595,6 +602,8 @@ function openItem(item, params, instId) {
 }
 /* pré-visualização do objeto: luz de estúdio, sombra suave; arrastar com o dedo roda o objeto */
 let pv = null, pvAng = 0;
+// v060: plantas e peças v2 mostram-se como vão ficar (folhas, materiais), não só a silhueta
+function fullLook(b) { if (b.veg && window.ExtMats) return {g: ExtMats.vegGeo(b.veg.id, b.veg.params), mats: ExtMats.veg(), shared: true}; if (b.v2 && window.FurnMatFactory) { const r = window.FurnMatFactory.forDef(b.v2, 'main'); return {g: r.g, mats: r.mats, e: window.FurnMatFactory.edges(r.g)}; } return null; }
 function drawPreview() {
   const cvs = $('libPrev'), ST = window.SkretchStudio && window.SkretchStudio.can;
   if (!pv && ST) pv = {st: 1, def: null, raf: 0};
@@ -613,11 +622,12 @@ function drawPreview() {
   }
   let built; try { built = curItem.build(curParams); } catch (e) { console.warn(e); return; }
   if (pv.st) { pv.def = Object.assign({cat: curItem.cat, gen: curItem.id}, built); pv.sp = true; }
-  if (pv.obj) { pv.sc.remove(pv.obj); pv.obj.children.forEach(c => c.geometry.dispose()); }
+  if (pv.obj) { pv.sc.remove(pv.obj); pv.obj.children.forEach(c => { if (!c.userData.shared) c.geometry.dispose(); }); }
   let bb; if (pv.st) { bb = new THREE.Box3(); built.geo.v.forEach(p => bb.expandByPoint(new THREE.Vector3(p[0], p[1], p[2]))); }
   else {
-    const g = geoTris(built.geo), grp = new THREE.Group();
-    grp.add(new THREE.Mesh(g, instFront), new THREE.LineSegments(geoEdges(built.geo), instEdge));
+    const X = fullLook(built), g = X ? X.g : geoTris(built.geo), grp = new THREE.Group();
+    if (X) { const q = new THREE.Mesh(X.g, X.mats); q.userData.shared = X.shared; grp.add(q); if (X.e) grp.add(new THREE.LineSegments(X.e, instEdge)); }
+    else grp.add(new THREE.Mesh(g, instFront), new THREE.LineSegments(geoEdges(built.geo), instEdge));
     pv.sc.add(grp); pv.obj = grp;
     bb = new THREE.Box3().setFromBufferAttribute(g.attributes.position); pv.sp = bb.getBoundingSphere(new THREE.Sphere());
   }
@@ -690,6 +700,8 @@ function defForCur(built) {
     for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.my === curItem.id && d.myRev === curItem.myRev) return id; }
     const id = K.defFromGeo(m, curItem.myDef); m.defs[id].my = curItem.id; m.defs[id].myRev = curItem.myRev; return id;
   }
+  // v060: peças de rua e plantas
+  if ((curItem.toTpl || curItem.veg) && !curItem.v2) return L().defFor(K, m, curItem, curParams);
   // v043 mobília v2: móvel personalizado no editor (definição v2 pronta); reaproveita a mesma ao colocar várias vezes
   if (curItem.v2) { if (curItem.defId && m.defs[curItem.defId]) return curItem.defId; return (curItem.defId = K.defFromGeo(m, curItem.v2)); }
   for (const id in (m.defs || {})) { const d = m.defs[id]; if (d && d.gen === curItem.id && JSON.stringify(d.params || {}) === pj && JSON.stringify(d.cut || null) === JSON.stringify(built.cut || null)) return id; }
@@ -830,6 +842,7 @@ function placementAt(x, y, built) {
     let p = h && h.n[1] > 0.8 ? h.p : A.rayGround(R);
     if (!p) return null;
     const st = A.stepAt(p); p = [A.roundTo(p[0], st), p[1], A.roundTo(p[2], st)];
+    if (K.site && A.model.site && Math.abs(p[1]) < 1e-6) p[1] = K.site.heightAt(A.model, [p[0], p[2]]);   // v060: em cima de um deck mais alto
     if (floorItem && h) p = nudgeFromWalls(h.p, p, ang, bb);
     pos = p;
   }
@@ -843,7 +856,8 @@ A.registerTool({
     ghostRot = 0; clearGhost();
     let built; try { built = buildCur(); } catch (e) { return; }
     ghost = new THREE.Group(); const gm = geoTris(built.geo);
-    ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0x1a6fe0, transparent: true, opacity: 0.9, depthTest: false})));
+    if (built.veg && window.ExtMats) { const gv = new THREE.Mesh(ExtMats.vegGeo(built.veg.id, built.veg.params).clone(), ExtMats.veg().clone()); gv.material.transparent = true; gv.material.opacity = 0.8; ghost.add(gv, new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.01, 0.01, 0.01)), new THREE.LineBasicMaterial({color: 0x1a6fe0}))); gm.dispose(); }
+    else ghost.add(new THREE.Mesh(gm, new THREE.MeshLambertMaterial({vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false})), new THREE.LineSegments(geoEdges(built.geo), new THREE.LineBasicMaterial({color: 0x1a6fe0, transparent: true, opacity: 0.9, depthTest: false})));
     ghost.children[1].renderOrder = 20;
     ghost.matrixAutoUpdate = false; ghost.visible = false; scene.add(ghost);
     $('placeBar').style.display = 'flex'; $('placeName').textContent = curItem.name;
