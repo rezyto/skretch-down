@@ -173,7 +173,7 @@ $('settingsBtn').onclick = () => openSettings();
 $('setClose').onclick = closeSet;
 
 /* ================= componentes: desenho e escolha ================= */
-const instGroup = new THREE.Group(); scene.add(instGroup);
+const instGroup = new THREE.Group(); scene.add(instGroup); A.EXT.instGroup = instGroup;
 const defCache = new Map(); // defId -> {key, mesh geometry, edges geometry}
 const instFront = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1});
 const instEdge = new THREE.LineBasicMaterial({color: 0x2a2b2e, transparent: true, opacity: 0.55});
@@ -258,7 +258,7 @@ function drawInsts(opts) {
       let o = instObjs.get(it.id);
       if (o && o.c !== c) { dropObjs(o); o = null; }
       if (!o) {
-        const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id;
+        const mesh = new THREE.Mesh(c.g, c.mats || instFront); mesh.matrixAutoUpdate = false; mesh.userData.inst = it.id; mesh.userData.c = c; // c: geometria e definição (src/render faz daqui a versão realista)
         const ed = new THREE.LineSegments(c.e, instEdge); ed.matrixAutoUpdate = false;
         o = {c, mesh, ed, bh: null}; instGroup.add(mesh, ed); instObjs.set(it.id, o);
       }
@@ -884,7 +884,7 @@ function matTexture(mat) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
   texCache.set(mat.id, t); return t;
 }
-const matGroup = new THREE.Group(); scene.add(matGroup);
+const matGroup = new THREE.Group(); scene.add(matGroup); A.EXT.matGroup = matGroup;
 const matMatCache = new Map(); // um material por textura (antes criava-se um novo a cada rebuild e nunca era libertado)
 function drawMaterials() {
   while (matGroup.children.length) { const c = matGroup.children.pop(); c.geometry.dispose(); }

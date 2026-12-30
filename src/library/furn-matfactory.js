@@ -175,6 +175,6 @@
   function dispose() { matCache.forEach(m => m.dispose()); matCache.clear(); texCache.forEach(t => t && t.dispose()); texCache.clear(); }
   function stats() { return {materials: matCache.size, textures: texCache.size}; }
 
-  Object.assign(api, {material, texture, finishOf, roughness, hasGrain, faceGeometry, forDef, partSpecs, edges, dispose, stats, FINS});
+  Object.assign(api, {material, texture, finishOf, roughness, hasGrain, faceGeometry, pushFaces, forDef, partSpecs, edges, dispose, stats, FINS});
   root.FurnMatFactory = api;
 })(typeof window !== 'undefined' ? window : this);
