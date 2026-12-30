@@ -153,7 +153,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
   function setLamps() {
     const w = W3, N = q().lamps, on = clamp(w.look.night, 0, 1); w.lampList = lampsOf(); w.lampsDirty = false;
     const real = on > .02 ? w.lampList.filter(l => !l.auto && !l.tv && !l.strip).sort((a, b) => b.lm - a.lm).slice(0, N) : []; w.lampList.forEach(l => { l.vol = !real.includes(l); });
-    if (on > .02 || w.lamps.length) while (w.lamps.length < N) { const p = new T.PointLight(0xffffff, 0, 8, 2); p.castShadow = true; p.shadow.autoUpdate = false; p.shadow.mapSize.set(q().cube, q().cube); p.shadow.bias = -.004; p.shadow.normalBias = .03; p.shadow.radius = 3; p.shadow.camera.near = .06; p.shadow.camera.far = 9; w.sc.add(p); w.lamps.push(p); }
+    if (on > .02 || w.lamps.length) while (w.lamps.length < N) { const p = new T.PointLight(0xffffff, 0, 8, 2); p.castShadow = true; p.shadow.autoUpdate = false; p.shadow.needsUpdate = true; /* mesmo apagado precisa de um mapa: sem ele o desenho falha */ p.shadow.mapSize.set(q().cube, q().cube); p.shadow.bias = -.004; p.shadow.normalBias = .03; p.shadow.radius = 3; p.shadow.camera.near = .06; p.shadow.camera.far = 9; w.sc.add(p); w.lamps.push(p); }
     w.lamps.forEach((p, i) => { const l = real[i]; p.intensity = 0; if (!l) return; const c = cd(l), m = Math.max(...c); p.color.setRGB(c[0] / m, c[1] / m, c[2] / m); p.intensity = m * on; p.distance = l.range + 2; p.position.fromArray(l.p); p.userData.p = l.p; p.shadow.needsUpdate = true; });
     const G = w.P.GLOWS; G.abajur.value = .85 * on; G.lampada.value = 4 * on; G.led.value = .25 + 3.2 * on; G.ecra.value = .1 + 1.3 * on; w.dirty = true;
   }
@@ -179,7 +179,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     for (const g of [w.insts, w.ext]) for (const o of g.children) { if (!o.visible || o.isInstancedMesh && !o.count) continue; if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); t.copy(o.boundingBox).applyMatrix4(o.matrixWorld); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); t.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); } if (isFinite(t.min.x) && t.max.x - t.min.x < 120) b.union(t); }
     if (b.isEmpty()) b.set(new T.Vector3(-3, 0, -3), new T.Vector3(3, 1, 3));
     aimSun(w.dir);
-    if (w.lamps.length) w.lamps.forEach(p => { p.shadow.needsUpdate = p.intensity > 0; });
+    if (w.lamps.length) w.lamps.forEach(p => { if (p.intensity > 0) p.shadow.needsUpdate = true; });
   }
   const _v = new T.Vector3(), _m = new T.Matrix4(), _c = new T.Vector3();
   function aimSun(dir) { // caixa da sombra justa à casa, vista do sol
@@ -231,7 +231,7 @@ void main(){ vec2 u = REG.xy+vUv*REG.zw; vec3 c = textureLod(C, u*VP.xy, 0.).rgb
     const b = W3.box; c.updateMatrixWorld(); wc.fov = c.fov; wc.aspect = c.aspect; wc.zoom = c.zoom; wc.matrixWorld.copy(c.matrixWorld); wc.matrixWorldInverse.copy(c.matrixWorldInverse); wc.position.copy(c.position); wc.quaternion.copy(c.quaternion);
     const p = _v.setFromMatrixPosition(c.matrixWorld), d = b.isEmpty() ? 2 : b.distanceToPoint(p); wc.near = clamp(Math.min(d, Math.abs(p.y) + .3) * .45, .04, 40); wc.far = Math.max(420, d * 2 + 400); wc.updateProjectionMatrix(); return wc;
   }
-  function restSun() { const w = W3; if (w.sunJ) { aimSun(w.dir); w.sunJ = false; w.lamps.forEach(p => { if (p.userData.p) { p.position.fromArray(p.userData.p); p.shadow.needsUpdate = p.intensity > 0; } }); } }
+  function restSun() { const w = W3; if (w.sunJ) { aimSun(w.dir); w.sunJ = false; w.lamps.forEach(p => { if (p.userData.p) { p.position.fromArray(p.userData.p); if (p.intensity > 0) p.shadow.needsUpdate = true; } }); } }
   // uma amostra para acumular: desvio de subpíxel, do sol (penumbra) e do ruído da oclusão
   function sample(cam, i, n, tg, acc, region, soften) {
     cam = worldCam(cam); const w = W3, W0 = tg.width, H0 = tg.height, jx = halton(i + 1, 2) - .5, jy = halton(i + 1, 3) - .5, r = region || [W0, H0, 0, 0];
