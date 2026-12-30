@@ -468,7 +468,7 @@
     const st = wrap.scrollTop, active = projects.filter(p => !p.deletedAt), trashN = projects.length - active.length;
     wrap.textContent = '';
     // barra
-    const logo = h('img', {src: 'ui/logo.svg', alt: ''});
+    const logo = h('img', {src: 'ui/logo.webp', alt: ''});
     wrap.append(h('div', {class: 'pj-bar'},
       h('div', {class: 'pj-brand'}, logo, h('span', {text: 'Skretch Down'})),
       h('button', {class: 'pj-ib', 'aria-label': 'Importar ficheiro', title: 'Importar ficheiro', html: icon('down'), onclick: () => pickFile()}),
@@ -1009,10 +1009,22 @@
         let name = fileName;
         for (let i = 2; i < 50; i++) { try { await FS.stat({path: folder + '/' + name, directory: dir}); name = stem + ' (' + i + ')' + ext; } catch (e) { break; } }
         const r = await FS.writeFile({path: folder + '/' + name, data, directory: dir, recursive: true});
-        return {where: label, path: label + ' › ' + name, uri: r && r.uri, native: true, name};
+        return {where: label, path: label + ' › ' + name, uri: r && r.uri, native: true, name, blob};
       } catch (e) { console.warn('guardar em', dir, e); }
     }
     throw new Error('Não foi possível guardar o ficheiro neste telemóvel.');
+  }
+  /* Partilhar do Android (WhatsApp, Drive, e-mail…). Só existe a partir do APK 0.5.1; devolve null se não houver. A cópia vai para a
+     cache da app, que o Android deixa entregar às outras apps sem pedir autorizações. */
+  function sharePlugin() {
+    const C = window.Capacitor; if (!C || !isNative()) return null;
+    try { if (C.isPluginAvailable && !C.isPluginAvailable('Share')) return null; return (C.registerPlugin && C.registerPlugin('Share')) || (C.Plugins && C.Plugins.Share) || null; } catch (e) { return null; }
+  }
+  async function shareFile(blob, name) {
+    const SH = sharePlugin(), FS = fsPlugin(); if (!SH || !FS) return false;
+    const w = await FS.writeFile({path: 'partilhar/' + name, data: await blobToBase64(blob), directory: 'CACHE', recursive: true});
+    try { await SH.share({title: name, files: [w.uri], dialogTitle: 'Partilhar ' + name}); } catch (e) { if (!/cancel/i.test(String(e && e.message))) throw e; }
+    return true;
   }
   function openWith(uri, type) {
     const C = window.Capacitor; if (!C || !uri) return;
@@ -1125,7 +1137,9 @@
       h('p', {style: 'margin:0;color:var(--e-ink-3);font-size:14.5px', text: r.native ? 'Encontras o ficheiro na app Os meus ficheiros:' : 'Está na pasta de transferências do navegador.'}),
       r.native ? h('div', {class: 'pj-path', text: r.path}) : null));
     if (r.native && r.uri && r.kind === 'png') s.foot.append(h('button', {class: 'pj-btn sec', text: 'Abrir', onclick: () => { s.close(); openWith(r.uri, r.type); }}));
-    s.foot.append(h('button', {class: 'pj-btn pri', text: 'OK', onclick: () => s.close()}));
+    const can = r.blob && sharePlugin();
+    s.foot.append(h('button', {class: 'pj-btn ' + (can ? 'sec' : 'pri'), text: 'OK', onclick: () => s.close()}));
+    if (can) s.foot.append(h('button', {class: 'pj-btn pri', text: 'Partilhar', onclick: () => { s.close(); shareFile(r.blob, r.name).catch(e => { console.warn(e); A.toast('Não deu para partilhar. O ficheiro está guardado no telemóvel.'); }); }}));
   }
 
   /* ================= Voltar do Android ================= */
@@ -1262,7 +1276,7 @@
     flush: flushNow, get status() { return status; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     // para testes e para outras partes da app
-    _: {saveFile, statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
+    _: {saveFile, shareFile, statsOf, readProjectFile, buildSkretch, exportGLB, exportPNG, exportOBJ, validateModel, store: () => store, saveThumb, rel},
   };
   init().catch(e => { console.warn('projetos: arranque falhou', e); emit('unavailable'); }).then(() => bootDone());
 })();

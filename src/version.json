@@ -1,5 +1,5 @@
 {
-  "version": "0.5.0",
-  "minNative": "0.3.0",
-  "notes": "Paredes inteligentes: cada parede fica feita logo, toca nela para a empurrar, esticar ou escrever a medida, e as vizinhas, portas, janelas e móveis acompanham. Ferramenta Divisão, nomes e m² na Planta, e plantas prontas com portas e janelas. Academia: 25 lições interativas do básico ao avançado, num treino que não toca nos teus projetos."
+  "version": "0.5.1",
+  "minNative": "0.5.1",
+  "notes": "Ícone novo e ecrã de arranque novo. Depois de exportar, o botão Partilhar envia o ficheiro pelo WhatsApp, Drive ou e-mail. A vibração ao encaixar passa a funcionar."
 }

@@ -6,7 +6,7 @@
     "allowMixedContent": false,
     "captureInput": false,
     "webContentsDebuggingEnabled": false,
-    "backgroundColor": "#f6f4ef"
+    "backgroundColor": "#F2F3F5"
   },
   "plugins": {
     "CapacitorUpdater": {
