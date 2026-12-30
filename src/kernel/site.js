@@ -251,6 +251,7 @@
 
   /* ---- piscinas ---- */
   function poolPoly(shape, x0, z0, w, d) {
+    w = Math.max(w, 0.01); d = Math.max(d, 0.01);
     if (shape === 'L') return [[x0, z0 + d], [x0 + w, z0 + d], [x0 + w, z0 + d * 0.5], [x0 + w * 0.45, z0 + d * 0.5], [x0 + w * 0.45, z0], [x0, z0]];
     if (shape === 'livre') { const c = [x0 + w / 2, z0 + d / 2], k = [[-0.5, -0.1], [-0.28, -0.46], [0.12, -0.36], [0.4, -0.42], [0.5, 0.02], [0.3, 0.44], [-0.08, 0.3], [-0.36, 0.42]]; const P = smooth(k.map(q => [c[0] + q[0] * w, c[1] + q[1] * d]), 0.4), b = box(P); return P.map(p => [r4(x0 + (p[0] - b[0]) / (b[2] - b[0]) * w), r4(z0 + (p[1] - b[1]) / (b[3] - b[1]) * d)]); }
     return rectP(x0, z0, x0 + w, z0 + d);

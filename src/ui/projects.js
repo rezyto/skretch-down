@@ -1258,7 +1258,7 @@
   };
   practice.clean(); // sobras de um treino interrompido (a app foi fechada a meio)
 
-  window.SkretchProjects = {
+  window.SkretchProjects = {_exportScene: () => exportScene(),
     practice, booted,
     get available() { return !!store; }, get ready() { return ready; },
     current: () => (cur ? Object.assign({}, cur) : null),
